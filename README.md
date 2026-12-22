@@ -106,6 +106,9 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 | Victoria, burla y gestos | `scripts/characters/gestos.gd` |
 | Entradas al combate | `scripts/view/entrance.gd` |
 | Pantalla de escenarios | `scripts/ui/menu.gd` y la miniatura en `scripts/ui/preview.gd` |
+| Retos de combos | `scripts/core/trials.gd` (la lista), `trial.gd` (el seguimiento), `demos.gd` (generado) y `scripts/ui/trial_hud.gd` |
+| Colores | `scripts/characters/paletas.gd` |
+| Música | `tools/make_music.py`; el tempo se repite en `Sfx.BPM` |
 | Escenarios | `scripts/view/stages/` (uno por archivo) y la base común en `scripts/view/stage.gd` |
 | Efectos y proyectiles | `scripts/view/fx.gd` |
 | Filtro de película | `shaders/retro_film.gdshader` |

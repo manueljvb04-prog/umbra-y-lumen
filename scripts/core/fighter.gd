@@ -42,6 +42,7 @@ var jump_dir := 0
 var jump_momentum := 0.0
 
 var move: Move
+var source := ""                 # con qué estoy golpeando: lo leen los retos
 var contact := ""                # "", "hit", "block"
 var hits_done := {}              # índice de golpe -> true
 var damage_scale := 1.0
@@ -922,6 +923,7 @@ func _command_grab() -> void:
 				break
 	elif frame == g.time:
 		o.pos.y = minf(o.pos.y, -2.0)
+		source = grab_id
 		o.set_state(St.AIR_HIT)
 		o.apply_hit(g.hit, self, facing, 1.0, o.pos + Vector2(0, -80))
 	elif frame >= g.end:
@@ -957,6 +959,7 @@ func _grab() -> void:
 		var h := HitData.make({"damage": data.throw_damage, "level": 4, "launch": Vector2(7.5, -11),
 			"knockdown": true, "proration": 0.6, "element": data.rig.element})
 		o.pos.y = -20
+		source = grab_id
 		o.set_state(St.AIR_HIT)
 		o.apply_hit(h, self, facing, 1.0, o.pos + Vector2(0, -90))
 	if frame >= THROW_TIME + 18:
@@ -1091,7 +1094,7 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 	if combo_hits == 1 and counter:
 		game.emit({"type": "counter", "pos": at, "fighter": attacker.index})
 	game.emit({"type": "hit", "pos": at, "element": hit.element, "level": hit.level,
-		"dir": dir, "damage": dmg, "fighter": index, "ko": ko})
+		"dir": dir, "damage": dmg, "fighter": index, "ko": ko, "by": attacker.source, "combo": combo_hits, "serial": attacker.state_serial})
 
 
 ## 0.91^n con multiplicaciones: pow() puede variar entre sistemas y rompería el online.

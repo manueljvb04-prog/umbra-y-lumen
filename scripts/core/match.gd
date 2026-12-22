@@ -168,6 +168,7 @@ func _flame_through(hoop: Projectile, f: Fighter) -> bool:
 			var d: Dictionary = f.move.through.duplicate()
 			d.offset = Vector2(reach, -140.0 - f.pos.y)
 			spawn_projectile(f, d)
+			projectiles[-1].src += "*"
 			emit({"type": "hoop", "pos": hoop.pos, "fighter": f.index, "big": true})
 			return true
 	return false
@@ -236,6 +237,7 @@ func _strikes() -> void:
 		var f: Fighter = c[0]
 		var hit: HitData = c[3]
 		var dir: int = c[4]
+		f.source = f.move.id + ("*" if c[5] else "") if f.state == Fighter.St.ATTACK else f.source
 		var result := f.opp.receive(hit, f, dir, f.damage_scale, c[2])
 		if f.state == Fighter.St.ATTACK:
 			if result == "parry":
@@ -271,6 +273,7 @@ func _puppets() -> void:
 			continue
 		var hit: HitData = d.move.hits[i]
 		d.hits_done[i] = true
+		f.source = "@" + d.move.id
 		if o.receive(hit, f, d.facing, f.damage_scale, at, 1 if f.pos.x > o.pos.x else -1) == "parry":
 			d.hurt(45, -d.facing, Fighter.PARRY_FREEZE)
 		else:
@@ -312,6 +315,7 @@ func _wire(f: Fighter, o: Fighter) -> void:
 	var hit: HitData = w.hit
 	at = Vector2(o.pos.x, at.y)
 	f.hits_done[0] = true
+	f.source = f.move.id + "*"
 	var result := o.receive(hit, f, f.facing, f.damage_scale, at)
 	if result == "parry":
 		f.hitstop = Fighter.PARRY_FREEZE
@@ -377,6 +381,7 @@ func _projectile_hits() -> void:
 		if p.kind in ["beam", "maw", "storm", "parade", "strings"]:
 			at = Vector2(o.pos.x, clampf(o.pos.y - 110.0, p.rect().position.y, p.rect().end.y))
 		var data := p.final_hit if p.final_hit and p.hits_left == 1 else p.hit
+		p.owner.source = p.src
 		var result := o.receive(data, p.owner, dir, p.scale, at)
 		if result == "parry":
 			p.kill()
@@ -395,6 +400,7 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 				p.kill()
 	var p := Projectile.new()
 	p.owner = f
+	p.src = f.move.id if f.move else ""
 	p.facing = f.facing
 	p.scale = f.damage_scale
 	var off: Vector2 = d.get("offset", Vector2(90, -120))

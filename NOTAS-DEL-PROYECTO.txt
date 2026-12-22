@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.7.0. No hay nada hecho que esté sin publicar.
+Publicado en GitHub: 0.8.0. No hay nada hecho que esté sin publicar.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -35,6 +35,8 @@ Versiones:
          de Flambé. No es compatible online con las anteriores.
 - 0.7.0  Madame Filomena y Don Astilla, el Teatro del Hilo Rojo y selección en dos filas.
          No es compatible online con las anteriores.
+- 0.8.0  Retos de combos con demostración, una canción por escenario y seis colores por
+         personaje. No es compatible online con las anteriores.
 
 
 3. PENDIENTE
@@ -133,6 +135,25 @@ ESCENARIOS (uno por personaje, en scripts/view/stages/)
   pausa y desde el menú de entrenamiento. En el online no se
   elige: los dos PCs deducen el mismo a partir de los personajes.
 
+
+MÚSICA (tools/make_music.py; todo compuesto por código, sin muestras de nadie)
+  Almenas: marcha heroica. Catedral: órgano y campanas. Muelle: jiga marinera de acordeón.
+  Metrópolis: electro-swing. Ladera: tambores y flauta. Camposanto: vals de xilófono.
+  Circo: galop de calíope. Dojo: koto, flauta de bambú y taiko. Teatro: tango de caja de
+  música. La Sala Blanca usa el tema de combate de siempre.
+  Al señalar un escenario en su pantalla, suena su canción.
+
+COLORES (scripts/characters/paletas.gd)
+  Seis por personaje; la última, «Cine Mudo», se calcula sola en blanco y negro. Se cambian
+  con el golpe medio en la selección o en el menú de práctica, y se recuerdan. Dos luchadores
+  iguales nunca salen del mismo color. En el online se usan siempre los de serie.
+
+RETOS DE COMBOS (scripts/core/trials.gd)
+  Seis por personaje, de menos a más. El rival es siempre Aurelio en la Sala Blanca y se
+  recupera en cuanto puede, así que solo valen combos de verdad.
+  Las demostraciones (scripts/core/demos.gd) las encuentra un buscador automático:
+  tests.tscn -- solve <personaje>. Si un cambio de equilibrio rompe un reto, la prueba
+  "trials" lo avisa y hay que volver a buscarlo.
 
 PERSONALIDAD
   Cada uno tiene su entrada: Aurelio saluda, Morvane brota de su sombra, a Salitre lo

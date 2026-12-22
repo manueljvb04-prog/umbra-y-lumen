@@ -83,7 +83,7 @@ static func _moves(c: CharacterData) -> void:
 	# Tirón de Hilos: de cerca es un latigazo corto; lo bueno pasa entre ella y el muñeco
 	var pulls := {
 		"L": [12, 18, {"damage": 60, "level": 3, "guard": "low", "launch": Vector2(1, -10), "push": 6.0}, [-72.0, -4.0]],
-		"M": [15, 20, {"damage": 72, "level": 4, "pull": true, "push": 8.0}, [-196.0, -50.0]],
+		"M": [15, 16, {"damage": 72, "level": 5, "pull": true, "push": 8.0}, [-196.0, -50.0]],
 		"H": [20, 22, {"damage": 48, "level": 3, "trap": 50}, [-196.0, -50.0]]}
 	for k: String in pulls:
 		var t: Array = pulls[k]

@@ -36,6 +36,7 @@ func add(id: String, d: Dictionary) -> Move:
 static func load_by_key(k: String) -> CharacterData:
 	var c := _build(k)
 	Gestos.add(c)
+	Paletas.add(c)
 	return c
 
 

@@ -7,6 +7,8 @@ var film_mat := ShaderMaterial.new()
 var iris := Iris.new()
 var mode := "cpu"
 var last_pair := ["aurelio", "morvane"]
+var last_tints := [0, 0]
+var school := Training.school()   # la práctica de los retos, con sus propias condiciones
 var fresh := false               # combate recién elegido: toca presentación
 var place := "sala"              # escenario del combate en marcha
 var net := Online.new()
@@ -114,6 +116,7 @@ func _physics_process(_d: float) -> void:
 		return
 	if not queued.is_empty():
 		last_pair = [Menu.ROSTER[queued[0]], Menu.ROSTER[queued[1]]]
+		last_tints = [0, 1 if queued[0] == queued[1] else 0]
 		fresh = true
 		# Sin mensajes extra: los dos PCs deducen el mismo escenario de los personajes elegidos.
 		place = Stage.NAMES.keys()[queued[(queued[0] + queued[1]) % 2]]
@@ -132,11 +135,25 @@ func _physics_process(_d: float) -> void:
 			if mode == "training":
 				menu.training = training
 				menu.picks = [Menu.ROSTER.find(last_pair[0]), Menu.ROSTER.find(last_pair[1])]
-			menu.open({"online": "net_pause", "training": "train"}.get(mode, "pause"))
+			menu.training = school if mode == "trials" else training
+			menu.open({"online": "net_pause", "training": "train", "trials": "trial_pause"}.get(mode, "pause"))
+		elif mode == "trials":
+			_trial_keys(f1, f3, lab)
 		elif battle.mode == "training":
 			_training_keys(f1, f2, f3, lab)
 		elif f1:
 			battle.fx.show_boxes = not battle.fx.show_boxes
+
+
+func _trial_keys(f1: bool, f3: bool, lab: Array) -> void:
+	var t := school.trial
+	if f1:
+		school.opts.boxes = 1 - int(school.opts.boxes)
+	if f3:
+		battle.set_trial(t.index)
+	if lab[0]: battle.set_trial(t.index - 1)
+	if lab[1]: battle.set_trial(t.index, not t.demo_on)
+	if lab[2]: battle.set_trial(t.index + 1)
 
 
 func _training_keys(f1: bool, f2: bool, f3: bool, lab: Array) -> void:
@@ -176,13 +193,34 @@ func _on_menu(what: String, value: Variant) -> void:
 			menu.online = false
 			menu.two_players = mode == "versus"
 			menu.for_training = mode == "training"
+			menu.for_trials = mode == "trials"
 			menu.picks = [0, 1]
 			iris.go(Vector2(640, 380), func() -> void: menu.open("select"))
 		"fight":
 			last_pair = value
+			last_tints = [menu.tint(0), menu.tint(1)]
 			place = menu.pick_place(place)
 			fresh = true
 			iris.go(Vector2(640, 380), start_battle)
+		"trial":
+			# El rival es siempre el mismo: así un reto mide igual para todos
+			var who: String = Menu.ROSTER[menu.picks[0]]
+			last_pair = [who, "aurelio"]
+			last_tints = [menu.tint(0), 1 if who == "aurelio" and menu.tint(0) == 0 else 0]
+			place = "sala"
+			school.trial = Trial.new(who, value)
+			fresh = false
+			iris.go(Vector2(640, 380), start_battle)
+		"trial_go":
+			menu.visible = false
+			battle.paused = false
+			battle.deaf = false
+			battle.set_trial(value[0], value[1])
+		"trial_list":
+			iris.go(Vector2(640, 380), func() -> void:
+				_drop_battle()
+				Sfx.music("title")
+				menu.open("trials"))
 		"resume":
 			menu.visible = false
 			battle.paused = false
@@ -191,6 +229,7 @@ func _on_menu(what: String, value: Variant) -> void:
 		"train_chars":
 			# Cambio de personaje al vuelo, sin salir del menú.
 			last_pair = value
+			last_tints = [menu.tint(0), menu.tint(1)]
 			start_battle()
 			battle.paused = true
 			battle.deaf = true
@@ -199,10 +238,12 @@ func _on_menu(what: String, value: Variant) -> void:
 		"place":
 			place = value
 			battle.set_place(place)
+			Sfx.stage_music(place)
 		"train_reset": battle.reset_positions()
 		"select":
 			iris.go(Vector2(640, 380), func() -> void:
 				_drop_battle()
+				Sfx.music("title")
 				menu.open("select"))
 		"title":
 			iris.go(Vector2(640, 380), func() -> void:
@@ -243,6 +284,7 @@ func _net_select() -> void:
 	iris.finish()
 	iris.go(Vector2(640, 380), func() -> void:
 		_drop_battle()
+		Sfx.music("title")
 		net.roll = null
 		menu.open("select")
 		_net_picked()
@@ -279,11 +321,11 @@ func start_battle() -> void:
 	menu.visible = false
 	battle = Battle.new()
 	battle.film = film_mat
-	if mode == "training":
+	if mode in ["training", "trials"]:
 		training.frozen = false
-		battle.training = training
+		battle.training = school if mode == "trials" else training
 	add_child(battle)
-	battle.start(last_pair[0], last_pair[1], mode, menu.level, place, fresh)
+	battle.start(last_pair[0], last_pair[1], "training" if mode == "trials" else mode, menu.level, place, fresh, last_tints)
 	fresh = false
 	battle.finished.connect(_on_finished)
 	if mode == "online":
@@ -291,12 +333,12 @@ func start_battle() -> void:
 		battle.hud.my_side = net.side()
 		menu.waiting = false
 		menu.rival_waiting = false
-	Sfx.music("fight")
+	Sfx.stage_music(place)
 
 
 func _on_finished(w: int) -> void:
 	menu.winner_name = "EMPATE" if w < 0 else "GANA " + battle.game.fighters[w].data.display_name
 	menu.winner_key = "" if w < 0 else battle.game.fighters[w].data.key
-	menu.winner_palette = 1 if w == 1 and last_pair[0] == last_pair[1] else 0
+	menu.winner_palette = last_tints[maxi(w, 0)]
 	menu.quote = "" if w < 0 else Voces.win(menu.winner_key, battle.game.fighters[1 - w].data.key)
 	menu.open("result")

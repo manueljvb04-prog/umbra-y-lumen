@@ -26,6 +26,7 @@ enum Tape { OFF, RECORD, PLAY }
 enum Cell { FREE, STARTUP, ACTIVE, RECOVERY, HIT, BLOCK, DOWN, MOVE }
 
 var opts := DEFAULTS.duplicate()
+var trial: Trial                # reto en marcha, si lo hay
 var frozen := false              # pausa frame a frame
 var spot := 0                    # -1 esquina izquierda, 0 centro, 1 derecha
 var tape: Array[int] = []        # entradas grabadas, relativas a hacia dónde mira
@@ -53,6 +54,14 @@ func _init() -> void:
 		opts[k] = int(Prefs.read("entrenamiento", k, DEFAULTS[k]))
 
 
+## Condiciones fijas para los retos: rival quieto que se recupera en cuanto puede.
+static func school() -> Training:
+	var t := Training.new()
+	t.opts = DEFAULTS.duplicate()
+	t.opts.meter = 0
+	return t
+
+
 func change(key: String, step: int) -> void:
 	for o: Array in OPTIONS:
 		if o[0] == key:
@@ -77,6 +86,9 @@ func clear() -> void:
 
 
 func place(game: Match) -> void:
+	if trial:
+		trial.setup(game)
+		return
 	if spot == 0:
 		return
 	game.fighters[1].pos.x = spot * 920.0
@@ -104,6 +116,8 @@ static func to_rel(bits: int, facing: int) -> int:
 ## Reparte las entradas de este frame. "cpu" se llama solo si hace falta.
 func inputs(game: Match, mine: int, cpu: Callable) -> Array:
 	var d := game.fighters[1]
+	if trial and trial.demo_on:
+		return [trial.demo_bits(), to_abs(_dummy(game, d), d.facing)]
 	match tape_mode:
 		Tape.RECORD:
 			# Al grabar manejo yo al rival y mi luchador se queda quieto.

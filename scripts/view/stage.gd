@@ -69,9 +69,9 @@ func step(cam: Vector2) -> void:
 			l.queue_redraw()
 
 
-## Pulso de la música (196 por minuto): 0 justo en el golpe, hasta 1.
+## Pulso de la música que suena: 0 justo en el golpe, hasta 1.
 func beat() -> float:
-	return Sfx.bgm.get_playback_position() * 196.0 / 60.0 if Sfx.bgm.playing else clock / 18.4
+	return Sfx.bgm.get_playback_position() * float(Sfx.BPM.get(Sfx.song, 196.0)) / 60.0 if Sfx.bgm.playing else clock / 18.4
 
 
 # --- Pinceles de decorado ----------------------------------------------------

@@ -153,7 +153,7 @@ func read(player: int) -> int:
 
 
 ## Lectura fija para los menús: funciona aunque se hayan cambiado los controles.
-## Cruz/A acepta (L) y círculo/B vuelve (H).
+## Cruz/A acepta (L), círculo/B vuelve (H) y cuadrado/X cambia el color (M).
 func read_menu(player: int, arrows: bool) -> int:
 	var bits := 0
 	if arrows:
@@ -164,12 +164,12 @@ func read_menu(player: int, arrows: bool) -> int:
 	if player < pads.size():
 		var dev: int = pads[player]
 		for p: Array in [[JOY_BUTTON_DPAD_UP, UP], [JOY_BUTTON_DPAD_DOWN, DOWN], [JOY_BUTTON_DPAD_LEFT, LEFT],
-				[JOY_BUTTON_DPAD_RIGHT, RIGHT], [JOY_BUTTON_A, L], [JOY_BUTTON_B, H]]:
+				[JOY_BUTTON_DPAD_RIGHT, RIGHT], [JOY_BUTTON_A, L], [JOY_BUTTON_B, H], [JOY_BUTTON_X, M]]:
 			if Input.is_joy_button_pressed(dev, p[0]):
 				bits |= p[1]
 		bits |= _stick(dev)
 	# Del teclado propio valen las direcciones, el golpe ligero y el fuerte.
-	for a: int in [UP, DOWN, LEFT, RIGHT, L, H]:
+	for a: int in [UP, DOWN, LEFT, RIGHT, L, M, H]:
 		for k: int in binds[player][a]:
 			if Input.is_physical_key_pressed(k as Key):
 				bits |= a

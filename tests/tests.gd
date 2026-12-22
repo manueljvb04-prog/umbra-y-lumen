@@ -1,6 +1,6 @@
 extends Node
 ## Pruebas sin gráficos. Uso:
-##   godot --headless --path . res://tests/tests.tscn -- rules|new|frames|flow|net [semilla]|lobby host/join|soak [semilla] [-v]
+##   godot --headless --path . res://tests/tests.tscn -- rules|new|frames|trials|solve <quién>|probe|flow|net [semilla]|lobby host/join|soak [semilla] [-v]
 
 const F := 1 << 16
 const B := 1 << 17
@@ -23,6 +23,9 @@ func _ready() -> void:
 		"soak": soak(int(args[1]) if args.size() > 1 else 1, int(args[2]) if args.size() > 2 and args[2].is_valid_int() else 0)
 		"frames": frames()
 		"new": novelties()
+		"solve": solve(args[1])
+		"probe": probe(args[1], args.slice(2))
+		"trials": trials()
 		"training": training()
 		"flow": await flow()
 		"net": net(int(args[1]) if args.size() > 1 else 1)
@@ -1455,6 +1458,54 @@ func flow() -> void:
 	await _tap(KEY_J)
 	await _wait(80)
 	ok(main.menu.screen == "title" and main.battle == null, "vuelta al menú")
+	# Retos: elegir a Kaze con otro color, ver la demostración y salir a otro reto
+	main.menu.index = 3
+	await _tap(KEY_J)
+	await _wait(70)
+	ok(main.menu.screen == "select" and main.menu.for_trials, "los retos piden un solo personaje")
+	for i in 7: await _tap(KEY_D)
+	ok(main.menu.picks[0] == 7, "Kaze señalada")
+	await _tap(KEY_K)
+	await _tap(KEY_K)
+	ok(main.menu.tint(0) == 2, "el golpe medio cambia el color")
+	await _tap(KEY_J)
+	ok(main.menu.screen == "trials" and main.menu.index == 0, "lista de retos")
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.battle != null and main.battle.training.trial != null and main.battle.game.fighters[0].data.key == "kaze", "empieza el reto")
+	if main.battle == null or main.battle.training.trial == null: return
+	ok(main.battle.views[0].puppet.pal == main.battle.game.fighters[0].data.rig.palettes[2], "con el color elegido")
+	await _tap(KEY_F5)
+	ok(main.battle.training.trial.demo_on, "F5 enseña la demostración")
+	await _wait(80)
+	ok(not Trial.solved("kaze", 0), "verla no cuenta como conseguido")
+	await _wait(130)
+	ok(not main.battle.training.trial.demo_on and main.battle.training.trial.index == 0, "y luego te toca a ti")
+	main.battle.set_trial(1)
+	for i in 6: await get_tree().physics_frame
+	await _tap(KEY_K)
+	await _wait(40)
+	ok(Trial.solved("kaze", 1), "un Kime a su distancia supera el segundo reto")
+	await _wait(130)
+	ok(main.battle.training.trial.index == 2, "y pasa solo al siguiente")
+	await _tap(KEY_F4)
+	ok(main.battle.training.trial.index == 1, "F4 vuelve al anterior")
+	await _tap(KEY_ESCAPE)
+	ok(main.menu.screen == "trial_pause" and main.battle.paused, "pausa de los retos")
+	main.menu.index = 5
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.menu.screen == "trials" and main.battle == null and main.menu.index == 0, "vuelta a la lista")
+	# La música acompaña al escenario
+	main.mode = "cpu"
+	main.place = "circo"
+	main.last_pair = ["flambe", "flambe"]
+	main.last_tints = [3, 4]
+	main.start_battle()
+	ok(Sfx.song == "circo", "suena la del circo")
+	main._on_menu("place", "dojo")
+	ok(Sfx.song == "dojo", "y cambia al cambiar de escenario")
+	main._drop_battle()
 	main.queue_free()
 	await _wait(3)
 
@@ -1682,3 +1733,190 @@ func _until(cond: Callable, frames_: int) -> bool:
 			return true
 		await get_tree().physics_frame
 	return cond.call()
+
+
+# --- Retos de combos ---------------------------------------------------------
+
+## Entradas (relativas) para cada paso, con las variantes que merece la pena probar.
+func _ways(id: String, cd: CharacterData) -> Array:
+	var D := Controls.DOWN
+	var U := Controls.UP
+	if id == "~salto": return [[[U | F, 5]], [[U, 5]]]
+	if id == "~dash": return [[[Controls.DASH | F, 2], [F, 6]], [[Controls.DASH | F, 2], [F, 11]], [[Controls.DASH | F, 2], [F, 16]]]
+	if id == "~aire": return [[[Controls.DASH | F, 2]]]
+	id = id.trim_prefix("~")
+	if id in ["U", "UO", "UD"]: return [[[Controls.U, 2]]]
+	if id == "throw": return [[[Controls.THROW, 2]]]
+	if id == "super": return [[[D, 2], [D | F, 2], [F, 2], [D, 2], [D | F, 2], [F, 1], [F | Controls.H, 3]]]
+	if id.begins_with("@"):
+		var sent: String = {"@roll": "214L", "@leap": "214M", "@spin": "214H"}.get(id, "")
+		if sent == "": return [[[Controls.U | {"L": Controls.L, "M": Controls.M, "H": Controls.H}[id.right(1)], 2]]]
+		id = sent
+	id = id.trim_suffix("*")
+	var level := id.count("+")
+	var bare := id.replace("+", "")
+	var air := bare.begins_with("j")
+	var btn: int = {"L": Controls.L, "M": Controls.M, "H": Controls.H}.get(bare.right(1), Controls.M)
+	var cmd := bare.trim_prefix("j").rstrip("LMH")
+	var dirs: Array = {"": [0], "5": [0], "2": [D], "3": [D | F], "6": [F], "4": [B], "236": [D, D | F, F], "214": [D, D | B, B], "623": [F, D, D | F],
+		"63214": [F, D | F, D, D | B, B]}[cmd]
+	var hold := 3
+	if level > 0:
+		var h: Dictionary = cd.moves[bare].hold
+		hold = int(h.at) + int(h.levels[level - 1]) + 3
+	var seq: Array = []
+	if dirs.size() > 1:
+		for d: int in dirs: seq.append([d, 2])
+	seq.append([int(dirs[-1]) | btn, hold])
+	return [seq] if not air or dirs.size() > 1 else [seq]
+
+
+var _tape: Array = []
+var _budget := 0
+var _deep := 0                   # hasta qué paso se ha llegado
+
+
+func _run_step(m: Match, tr: Trial, school: Training, bits_: int) -> String:
+	var pair := school.inputs(m, bits_, func() -> int: return 0)
+	m.tick(pair[0], pair[1])
+	_budget -= 1
+	return tr.feed(m, m.take_events())
+
+
+func _keep(m: Match, tr: Trial) -> Array:
+	return [StateIO.save(m), tr.at, tr.done, tr.struck, tr.broken, tr.last_by, tr.last_serial, _tape.size(), tr.seen.duplicate()]
+
+
+func _back(m: Match, tr: Trial, k: Array) -> void:
+	StateIO.restore(m, k[0])
+	tr.at = k[1]; tr.done = k[2]; tr.struck = k[3]; tr.broken = k[4]; tr.last_by = k[5]; tr.last_serial = k[6]; tr.seen = k[8].duplicate()
+	_deep = maxi(_deep, tr.at)
+	_tape.resize(k[7])
+
+
+## Busca a fondo: para cada paso, prueba esperas hasta que el golpe entre sin cortar el combo.
+func _search(m: Match, tr: Trial, school: Training) -> bool:
+	if tr.done: return true
+	var i := tr.at
+	var shot := _keep(m, tr)
+	for wait: int in ([0] if i == 0 else [0, 2, 4, 6, 9, 12, 15, 18, 22, 26, 31, 37]):
+		for way: Array in _ways(tr.steps[i], m.fighters[0].data):
+			if _budget <= 0: return false
+			_back(m, tr, shot)
+			var bad := false
+			var line: Array = [[0, wait]] if wait > 0 else []
+			line.append_array(way)
+			line.append([0, 75 if tr.steps[i] != "super" and not "63214" in tr.steps[i] else 230])
+			var last := line.size() - 1
+			for q in line.size():
+				for n in int(line[q][1]):
+					var out := bits(m.fighters[0], line[q][0])
+					_tape.append(out)
+					if _run_step(m, tr, school, out) == "fail": bad = true
+					if bad or tr.broken or (tr.at > i and q == last) or (tr.at > i and tr.done): break
+				if bad or tr.broken or tr.done: break
+			if not bad and not tr.broken and tr.at > i and _search(m, tr, school):
+				return true
+	return false
+
+
+func _lesson(who: String, i: int) -> Array:
+	var m := Match.new()
+	m.setup(CharacterData.load_by_key(who), CharacterData.load_by_key("aurelio"), true)
+	var school := Training.school()
+	var tr := Trial.new(who, i)
+	school.trial = tr
+	tr.setup(m)
+	m.take_events()
+	return [m, tr, school]
+
+
+## Para diseñar retos: probe <quién> <pasos,separados,por,comas:gap:tinta:esquina:muñeco> ...
+func probe(who: String, tries: PackedStringArray) -> void:
+	for text: String in tries:
+		var q := text.split(":")
+		var l := _lesson(who, 0)
+		var tr: Trial = l[1]
+		tr.spec = {"name": text, "gap": float(q[1]) if q.size() > 1 else 130.0, "meter": float(q[2]) if q.size() > 2 else 0.0, "corner": q.size() > 3 and q[3] == "1"}
+		if q.size() > 4: tr.spec.doll = float(q[4])
+		tr.steps = Array(q[0].split(","))
+		tr.setup(l[0])
+		_tape = []
+		_budget = 30000
+		_deep = 0
+		var good := _search(l[0], tr, l[2])
+		print("PROBE %s %s -> %s  paso %d, daño %d" % [who, text, "SÍ" if good else "no", _deep, l[0].fighters[1].combo_damage])
+
+
+func solve(who: String) -> void:
+	for i in Trials.LIST[who].size():
+		var l := _lesson(who, i)
+		_tape = []
+		_budget = 45000
+		var good := _search(l[0], l[1], l[2])
+		ok(good, "%s %d «%s» sin solución (quedan %d)" % [who, i + 1, l[1].spec.name, _budget])
+		var out: Array = []
+		if good:
+			for b_: int in _tape:
+				if not out.is_empty() and out[-1][0] == b_: out[-1][1] += 1
+				else: out.append([b_, 1])
+		print("DEMO ", JSON.stringify([who, i, out, l[0].fighters[1].combo_hits, l[0].fighters[1].combo_damage]))
+
+
+## Cada reto se completa con su demostración, y no se completa por error.
+func trials() -> void:
+	for who: String in ALL:
+		ok(Trials.LIST.has(who) and Trials.LIST[who].size() == 6, who + ": seis retos")
+		var cd := CharacterData.load_by_key(who)
+		for i in Trials.LIST[who].size():
+			var l := _lesson(who, i)
+			var tr: Trial = l[1]
+			var title := "%s %d «%s»" % [who, i + 1, tr.spec.name]
+			for st: String in tr.steps:
+				var id: String = st.trim_prefix("~").trim_suffix("*")
+				ok(st in ["~salto", "~dash", "~aire"] or (cd.doll and id.begins_with("@") and cd.doll.moves.has(id.substr(1))) or cd.moves.has(id), "%s: paso %s desconocido" % [title, st])
+				ok(not TrialHud.tokens(st).is_empty(), "%s: %s sin dibujo" % [title, st])
+			ok(tr.has_demo(), title + " tiene demostración")
+			if not tr.has_demo(): continue
+			tr.demo_on = true
+			var won := false
+			for t in tr.demo_length() + 5:
+				if _run_step(l[0], tr, l[2], 0) == "done": won = true
+			ok(won, title + " se completa con su demostración")
+			# Quedarse quieto o aporrear el ligero no lo resuelve
+			if tr.steps.size() > 1:
+				l = _lesson(who, i)
+				for t in 240: _run_step(l[0], l[1], l[2], Controls.L if t % 9 < 2 else 0)
+				ok(not l[1].done, title + " no sale aporreando")
+	# Cortar el combo o colar otro golpe obliga a repetir
+	var c := _lesson("aurelio", 0)
+	var said := ""
+	for t in 120: said += _run_step(c[0], c[1], c[2], Controls.L if t < 2 else (Controls.M if t in [70, 71] else 0))
+	ok("fail" in said and not c[1].done, "si se corta, se repite")
+	c = _lesson("aurelio", 0)
+	for t in 60: _run_step(c[0], c[1], c[2], {0: Controls.L, 1: Controls.L, 12: Controls.H, 13: Controls.H}.get(t, 0))
+	ok(c[1].at == 0 and not c[1].done, "un golpe fuera de orden no cuenta")
+	# Paletas: seis, completas y distintas
+	for who: String in ALL:
+		var cd := CharacterData.load_by_key(who)
+		for d: CharacterData in ([cd, cd.doll] if cd.doll else [cd]):
+			ok(d.rig.palettes.size() == Paletas.COUNT, "%s: %d colores" % [d.key, d.rig.palettes.size()])
+			for p: Dictionary in d.rig.palettes:
+				ok(p.keys().size() == d.rig.palettes[0].keys().size() and d.rig.palettes[0].keys().all(func(k: String) -> bool: return p.has(k)), d.key + ": paleta completa")
+		var seen := {}
+		for i in Paletas.COUNT: seen[str(Paletas.swatch(cd, i))] = Paletas.name_of(who, i)
+		ok(seen.size() == Paletas.COUNT, who + ": colores distintos")
+	# Dos iguales nunca salen con el mismo color
+	var mn := Menu.new()
+	for k: String in ALL:
+		for p in 2: mn.tints[p][k] = 0
+	mn.picks = [3, 3]
+	ok(mn.tint(0) != mn.tint(1), "mismo personaje, distinto color")
+	for i in 8:
+		mn.turn_tint(i % 2)
+		ok(mn.tint(0) != mn.tint(1), "tras cambiar siguen distintos")
+	mn.free()
+	# Cada escenario tiene su canción y su tempo
+	for id: String in Stage.NAMES:
+		var song: String = "fight" if id == "sala" else id
+		ok(ResourceLoader.exists("res://assets/audio/music_%s.wav" % song) and Sfx.BPM.has(song), id + ": tiene música")

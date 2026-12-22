@@ -20,6 +20,9 @@ var picks := [0, 1]
 var locked := [false, false]
 var two_players := false
 var for_training := false
+var for_trials := false          # se elige solo un personaje y luego su reto
+var tints := [{}, {}]            # color preferido de cada jugador para cada personaje
+var heard := 0                   # frames con el mismo escenario señalado
 var list_who := 0
 var chars: Array[CharacterData] = []
 var winner_name := ""
@@ -54,8 +57,29 @@ func _ready() -> void:
 		chars.append(CharacterData.load_by_key(k))
 	place = _recall("combate", "")
 	lab_place = _recall("entrenamiento", "sala")
+	for p in 2:
+		for k: String in ROSTER:
+			tints[p][k] = clampi(int(Prefs.read("colores%d" % p, k, 0)), 0, Paletas.COUNT - 1)
 	preview.cast.paint = _preview_cast
 	add_child(preview)
+
+
+## Paleta que lleva cada jugador. Si los dos coinciden en todo, el segundo coge la siguiente.
+func tint(p: int) -> int:
+	var same: bool = picks[0] == picks[1]
+	if online:
+		return 1 if p == 1 and same else 0
+	var t: int = tints[p][ROSTER[picks[p]]]
+	return (t + 1) % Paletas.COUNT if p == 1 and same and t == tint(0) else t
+
+
+func turn_tint(p: int) -> void:
+	var k: String = ROSTER[picks[p]]
+	tints[p][k] = (tint(p) + 1) % Paletas.COUNT
+	if p == 1 and picks[0] == picks[1] and tints[1][k] == tint(0):
+		tints[p][k] = (tints[p][k] + 1) % Paletas.COUNT
+	Prefs.write("colores%d" % p, k, tints[p][k])
+	Sfx.play("ui_move", 1.3)
 
 
 ## Los ajustes guardan el nombre del escenario, no su número: así añadir uno no los mueve.
@@ -79,13 +103,17 @@ func open(s: String) -> void:
 		locked = [false, false]
 	elif s == "stage":
 		index = _slot()
+	elif s == "trials":
+		# El primero que falte por hacer
+		var who: String = ROSTER[picks[0]]
+		while index < Trials.LIST[who].size() - 1 and Trial.solved(who, index): index += 1
 	visible = true
 	queue_redraw()
 
 
 func items() -> Array:
 	match screen:
-		"title": return ["1 JUGADOR", "2 JUGADORES", "ENTRENAMIENTO", "JUGAR ONLINE", "DIFICULTAD: " + LEVELS[level], "AJUSTES", "SALIR"]
+		"title": return ["1 JUGADOR", "2 JUGADORES", "ENTRENAMIENTO", "RETOS DE COMBOS", "JUGAR ONLINE", "DIFICULTAD: " + LEVELS[level], "AJUSTES", "SALIR"]
 		"settings": return ["VOLUMEN GENERAL", "MÚSICA", "EFECTOS", "CAMBIAR CONTROLES", "CÓMO SE JUEGA",
 			"PANTALLA COMPLETA: " + ("SÍ" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "NO"), "VOLVER"]
 		"train":
@@ -97,6 +125,8 @@ func items() -> Array:
 			for a: int in Controls.ACTIONS: rows.append(Controls.ACTION_NAMES[a])
 			return rows + ["RESTAURAR ESTA TABLA", "VOLVER"]
 		"online": return ["CREAR PARTIDA POR INTERNET", "CREAR PARTIDA EN RED LOCAL O VPN", "UNIRSE A UNA PARTIDA", "VOLVER"]
+		"trials": return Trials.LIST[ROSTER[picks[0]]].map(func(t: Dictionary) -> String: return t.name)
+		"trial_pause": return ["CONTINUAR", "VER DEMOSTRACIÓN", "RETO:  ‹  %d DE %d  ›" % [training.trial.index + 1, Trials.LIST[training.trial.key].size()], "MOVIMIENTOS", "AJUSTES", "ELEGIR OTRO RETO", "MENÚ PRINCIPAL"]
 		"net_pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "ABANDONAR"]
 		"notice": return ["VOLVER"]
 		"pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "ESCENARIO:  ‹  " + Stage.NAMES[here].to_upper() + "  ›", "REINICIAR", "MENÚ PRINCIPAL"]
@@ -143,7 +173,18 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 		index = (index - 1 + n) % n
 		Sfx.play("ui_move")
 	var turn := int(bool(any & Controls.RIGHT)) - int(bool(any & Controls.LEFT))
-	if screen == "title" and index == 4 and (turn != 0 or yes):
+	if screen == "train" and index < 2 and any & Controls.M:
+		turn_tint(index)
+		chosen.emit("train_chars", [ROSTER[picks[0]], ROSTER[picks[1]]])
+		return
+	if screen == "trial_pause" and index == 2 and (turn != 0 or yes):
+		chosen.emit("trial_go", [training.trial.index + (turn if turn != 0 else 1), false])
+		return
+	if no and screen == "trials":
+		Sfx.play("ui_move")
+		open("select")
+		return
+	if screen == "title" and index == 5 and (turn != 0 or yes):
 		level = posmod(level + (turn if turn != 0 else 1), 3)
 		Sfx.play("ui_move")
 		return
@@ -163,7 +204,7 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 	if no and screen == "net_pause":
 		chosen.emit("resume", null)
 		return
-	if no and screen == "pause":
+	if no and screen in ["pause", "trial_pause"]:
 		chosen.emit("resume", null)
 		return
 	if not yes:
@@ -175,9 +216,10 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 				0: chosen.emit("mode", "cpu")
 				1: chosen.emit("mode", "versus")
 				2: chosen.emit("mode", "training")
-				3: open("online")
-				5: _open_settings()
-				6: chosen.emit("quit", null)
+				3: chosen.emit("mode", "trials")
+				4: open("online")
+				6: _open_settings()
+				7: chosen.emit("quit", null)
 		"online":
 			match index:
 				0: chosen.emit("net_host", true)
@@ -193,6 +235,17 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 				2: _open_settings()
 				3: chosen.emit("net_leave", null)
 		"notice": chosen.emit("title", null)
+		"trials": chosen.emit("trial", index)
+		"trial_pause":
+			match index:
+				0: chosen.emit("resume", null)
+				1: chosen.emit("trial_go", [training.trial.index, true])
+				3:
+					list_who = ROSTER.find(training.trial.key)
+					open("moves")
+				4: _open_settings()
+				5: chosen.emit("trial_list", null)
+				6: chosen.emit("title", null)
 		"pause":
 			match index:
 				0: chosen.emit("resume", null)
@@ -364,6 +417,7 @@ func _stage_input(any: int, yes: bool, no: bool) -> void:
 	var turn := int(bool(any & (Controls.DOWN | Controls.RIGHT))) - int(bool(any & (Controls.UP | Controls.LEFT)))
 	if no:
 		Sfx.play("ui_move")
+		Sfx.music("title")
 		open("select")
 	elif yes:
 		Sfx.play("ui_ok")
@@ -390,7 +444,7 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 		_net_select_input(e1, enter, no)
 		return
 	# Con un solo jugador, P1 elige primero el suyo y luego el rival.
-	var turns := [[0, e1], [1, e2]] if two_players else [[1 if locked[0] else 0, e1 | e2]]
+	var turns := [[0, e1], [1, e2]] if two_players else [[1 if locked[0] and not for_trials else 0, e1 | e2]]
 	if no:
 		Sfx.play("ui_move")
 		if locked[1]: locked[1] = false
@@ -404,11 +458,15 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 		if t[1] & DIRS:
 			picks[p] = _roam(picks[p], t[1])
 			Sfx.play("ui_move")
+		if t[1] & Controls.M:
+			turn_tint(p)
 		if t[1] & Controls.L or (enter and p == (1 if locked[0] else 0)):
 			locked[p] = true
 			Sfx.play("ui_ok")
 			break
-	if locked[0] and locked[1]:
+	if for_trials and locked[0]:
+		open("trials")
+	elif locked[0] and locked[1]:
 		open("stage")
 
 
@@ -419,7 +477,11 @@ func _process(_d: float) -> void:
 		if screen == "stage":
 			# Al azar: la vista previa va saltando de uno a otro
 			var k := index - 1 if index > 0 else (clock / 45) % ROSTER.size()
-			preview.show_place(Stage.NAMES.keys()[k])
+			var id: String = Stage.NAMES.keys()[k]
+			heard = heard + 1 if preview.id == id else 0
+			preview.show_place(id)
+			# Si te paras en uno, suena su música
+			if index > 0 and heard == 24: Sfx.stage_music(id)
 			preview.step()
 		queue_redraw()
 
@@ -429,6 +491,8 @@ func _draw() -> void:
 		"title": _title()
 		"select": _select()
 		"stage": _stage()
+		"trials": _trials()
+		"trial_pause": _panel_list("RETO", 760)
 		"pause": _panel_list("PAUSA", 820)
 		"result":
 			_panel_list(winner_name, 760)
@@ -506,7 +570,7 @@ func _companion(cd: CharacterData, lady: Puppet, lady_pose: Dictionary, lx: Tran
 func _preview_cast(c: CanvasItem) -> void:
 	for i in 2:
 		Ink.disc(c, Vector2(-200 + i * 400, 6), Vector2(66, 11), Color(0.1, 0.07, 0.08, 0.42))
-		_fighter(picks[i], Vector2(-200 + i * 400, 0), 1 - i * 2, 1.0, "idle", 1 if i == 1 and picks[0] == picks[1] else 0, c)
+		_fighter(picks[i], Vector2(-200 + i * 400, 0), 1 - i * 2, 1.0, "idle", tint(i), c)
 
 
 func _stage() -> void:
@@ -561,7 +625,7 @@ func _title() -> void:
 	Ink.text(self, Vector2(-w2 / 2 + 84, 96), "LUMEN", 104, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 26)
 	Ink.text(self, Vector2(-w2 / 2 - 8, 88), "&", 70, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 	draw_set_transform(Vector2.ZERO)
-	_list(Vector2(640, 354), 42, 28)
+	_list(Vector2(640, 342), 39, 27)
 	Ink.text_center(self, Vector2(640, 690), "Direcciones para moverse  ·  Intro o golpe ligero para aceptar  ·  Esc para volver", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
 
 
@@ -600,15 +664,17 @@ func _select() -> void:
 	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f"), Color("43263a")]
 	for k in ROSTER.size():
 		var r := _tile(k)
-		var picked := [picks[0] == k, picks[1] == k and (two_players or locked[0])]
+		var picked := [picks[0] == k, picks[1] == k and (two_players or locked[0]) and not for_trials]
 		draw_rect(r.grow(8), Ink.INK)
 		draw_rect(r, fills[k])
 		draw_rect(r.grow(-6), Ink.GOLD, false, 2.5)
 		var zoom_: float = {"toki": 0.6, "morvane": 0.6, "salitre": 0.64, "osario": 0.7, "flambe": 0.64, "kaze": 0.72, "voltia": 0.74, "filomena": 0.62}.get(ROSTER[k], 0.68)
-		_fighter(k, Vector2(r.get_center().x + [-20, 24, 2, 4, 0, 0, 0, 0, 26][k], r.end.y - 53), -1 if k in [1, 3] else 1, zoom_, "idle")
+		_fighter(k, Vector2(r.get_center().x + [-20, 24, 2, 4, 0, 0, 0, 0, 26][k], r.end.y - 53), -1 if k in [1, 3] else 1, zoom_, "idle", tint(0) if picked[0] else (tint(1) if picked[1] else 0))
 		draw_rect(Rect2(r.position.x + 6, r.end.y - 50, r.size.x - 12, 44), Color(Ink.INK, 0.9))
 		Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 30), chars[k].display_name, 18, Ink.PAPER, 0)
 		Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 12), chars[k].epithet, 13, Ink.GOLD, 0, Ink.body())
+		for p in 2:
+			if picked[p] and not online: _swatches(k, p, r)
 		for p in 2:
 			if not picked[p]:
 				continue
@@ -626,7 +692,55 @@ func _select() -> void:
 	var hint := "Cada jugador elige con sus direcciones y su golpe ligero" if two_players else ("Elige a tu rival" if locked[0] else "Elige a tu luchador")
 	if online:
 		hint = "Esperando a que elija tu rival" if locked[side] else "Elige a tu luchador  ·  Esc para salir"
+	if for_trials: hint = "Elige con quién quieres practicar"
+	if not online: hint += "  ·  Golpe medio: cambiar de color"
 	Ink.text_center(self, Vector2(640, 690), hint, 22, Ink.PAPER, 0, Ink.body())
+
+
+## Muestrario de colores del personaje señalado; el elegido va más grande y con su nombre.
+func _swatches(k: int, p: int, r: Rect2) -> void:
+	var now := tint(p)
+	var x := r.position.x + 24 if p == 0 else r.end.x - 24
+	# Si los dos señalan al mismo, cada uno tiene su columna a su lado
+	for i in Paletas.COUNT:
+		var at := Vector2(x, r.position.y + 90 + i * 17.0)
+		var s := Paletas.swatch(chars[k], i)
+		var on := i == now
+		if on: Ink.dot(self, at, 11.5, Ink.GOLD)
+		Ink.dot(self, at, 8.5 if on else 6.5, Ink.INK)
+		Ink.dot(self, at, 6.5 if on else 4.5, s[0])
+		draw_circle_arc_half(at, 6.5 if on else 4.5, s[1])
+	Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 58 - (17 if p == 1 and picks[0] == picks[1] else 0)), Paletas.name_of(ROSTER[k], now), 15, Color("ecc05a") if p == 0 else Color("f0a08a"), 6, Ink.body())
+
+
+func draw_circle_arc_half(at: Vector2, rad: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 9: pts.append(at + Vector2.from_angle(-PI * 0.25 + PI * i / 8.0) * rad)
+	draw_colored_polygon(pts, col)
+
+
+## Retos de un personaje: lista con su sello y, abajo, los pasos del señalado.
+func _trials() -> void:
+	_backdrop()
+	var who: String = ROSTER[picks[0]]
+	var list: Array = Trials.LIST[who]
+	Ink.text_center(self, Vector2(640, 72), "RETOS DE " + chars[picks[0]].display_name, 44, Ink.PAPER, 16)
+	Ink.text_center(self, Vector2(640, 106), "%d de %d conseguidos" % [Trial.count(who), list.size()], 20, Ink.GOLD, 7, Ink.body())
+	for i in list.size():
+		var y := 164.0 + i * 58.0
+		var on := i == index
+		var j := sin(clock * 0.12) * 3.0 if on else 0.0
+		Ink.shape(self, PackedVector2Array([Vector2(60, y - 27), Vector2(690 + j, y - 30), Vector2(684 + j, y + 21), Vector2(54, y + 19)]), Ink.BLOOD if on else Color("33262b"), 5.0)
+		var ok_ := Trial.solved(who, i)
+		Ink.shape(self, Ink.star(Vector2(94, y - 4), 8.0, 18.0, 5, -PI / 2), Ink.GOLD if ok_ else Color("56464a"), 4.5)
+		Ink.text(self, Vector2(128, y + 5), "%d.  %s" % [i + 1, list[i].name], 25, Ink.PAPER if on or ok_ else Ink.PAPER.darkened(0.25), HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
+	Ink.disc(self, Vector2(985, 496), Vector2(130, 18), Color(0, 0, 0, 0.45))
+	_fighter(picks[0], Vector2(985, 492), -1, 1.5 if who != "toki" else 1.25, "idle", tint(0))
+	Ink.shape(self, PackedVector2Array([Vector2(40, 520), Vector2(1240, 520), Vector2(1240, 648), Vector2(40, 648)]), Color("2b2024"), 7.0)
+	draw_rect(Rect2(48, 528, 1184, 112), Ink.GOLD, false, 2.0)
+	TrialHud.row(self, Vector2(640, 566), list[index].steps, -1, clock, 1120.0)
+	Ink.text_center(self, Vector2(640, 626), list[index].tip, 20, Ink.PAPER, 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 690), "Golpe ligero o Intro para empezar  ·  Esc para elegir a otro", 20, Ink.PAPER, 0, Ink.body())
 
 
 func _settings() -> void:
@@ -671,7 +785,7 @@ func _train() -> void:
 		if tall:
 			Ink.text(self, Vector2(292, mid), it[i], 22, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
 			for k in ROSTER.size():
-				_face(k, Vector2(514 + k * 42, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
+				_face(k, Vector2(514 + k * 42, mid - 7), picks[i] == k, tint(i) if picks[i] == k else 0, 1 if i == 0 else -1)
 			var who := chars[picks[i]].display_name.get_slice(" ", 1)
 			Ink.text(self, Vector2(880, mid), who, 20, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
 			y += 70.0

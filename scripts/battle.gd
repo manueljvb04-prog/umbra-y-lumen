@@ -26,10 +26,13 @@ var zoom := 1.15
 var drama := 0.0
 var paused := false
 var over := false
+var tints := [0, 0]              # paleta de cada uno
+var trial_wait := 0              # frames hasta recolocar en los retos
 var forced: Array = [-1, -1]     # entradas inyectadas (pruebas)
 
 
-func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", grand := false) -> void:
+func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", grand := false, colors: Array = []) -> void:
+	tints = colors if not colors.is_empty() else [0, 1 if p1 == p2 else 0]
 	mode = mode_
 	var a := CharacterData.load_by_key(p1)
 	var b := CharacterData.load_by_key(p2)
@@ -42,13 +45,13 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 	add_child(puddles)
 	for i in 2:
 		var v := FighterView.new()
-		v.setup(game.fighters[i], 1 if i == 1 and p1 == p2 else 0)
+		v.setup(game.fighters[i], tints[i])
 		add_child(v)
 		views.append(v)
 		fx.glows[i] = v.puppet.pal.glow
 		if game.fighters[i].doll:
 			dolls[i] = DollView.new()
-			dolls[i].setup(game.fighters[i].doll, v, 1 if i == 1 and p1 == p2 else 0)
+			dolls[i].setup(game.fighters[i].doll, v, tints[i])
 			add_child(dolls[i])
 	fx.game = game
 	fx.views = views
@@ -132,8 +135,11 @@ func advance() -> void:
 		fx.show_boxes = training.opts.boxes == 1
 	else:
 		game.tick(_inputs(0), _inputs(1))
-	for e in game.take_events():
+	var events := game.take_events()
+	for e in events:
 		_event(e)
+	if training and training.trial:
+		_follow_trial(events)
 	_show()
 
 
@@ -312,6 +318,41 @@ func _event(e: Dictionary) -> void:
 		"match_end":
 			over = true
 			finished.emit(e.winner)
+
+
+## Retos: anota lo conseguido, recoloca tras un fallo y pasa al siguiente tras un acierto.
+func _follow_trial(events: Array) -> void:
+	var t := training.trial
+	match t.feed(game, events):
+		"done":
+			trial_wait = 120
+			Sfx.play("bell")
+			if t.demo_on:
+				hud.show_card("ASÍ SE HACE", "Ahora tú", 90)
+			else:
+				Trial.mark(t.key, t.index)
+				hud.show_card("¡CONSEGUIDO!", t.spec.name if Trial.count(t.key) < Trials.LIST[t.key].size() else "Has completado todos sus retos", 100)
+		"fail":
+			trial_wait = 36
+	if t.demo_on and trial_wait == 0 and t.demo_frame > t.demo_length() + 90:
+		trial_wait = 1
+	if trial_wait > 0:
+		trial_wait -= 1
+		if trial_wait == 0:
+			if t.done and not t.demo_on and t.index + 1 < Trials.LIST[t.key].size():
+				set_trial(t.index + 1)
+			else:
+				t.demo_on = false
+				reset_positions()
+
+
+func set_trial(i: int, demo := false) -> void:
+	var n: int = Trials.LIST[training.trial.key].size()
+	training.trial = Trial.new(training.trial.key, posmod(i, n))
+	training.trial.demo_on = demo and training.trial.has_demo()
+	trial_wait = 0
+	hud.card = {}
+	reset_positions()
 
 
 func reset_positions() -> void:

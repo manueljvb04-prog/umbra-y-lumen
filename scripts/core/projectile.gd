@@ -4,6 +4,7 @@ extends RefCounted
 
 var kind := "sun"                # sun | wave | beam | maw | net | hook | storm | rock | boulder | quake | pillar | colossus | soul | corpse | parade | flame | hoop | firework | phoenix | blast | strings
 var owner: Fighter
+var src := ""                    # movimiento que lo lanzó
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var facing := 1
@@ -69,6 +70,7 @@ func tick() -> void:
 ## Orden de Osario: el ánima se lanza contra el rival y el cadáver salta de su fosa.
 func obey(d: Dictionary) -> void:
 	loosed = true
+	src = "UO"
 	hits_left = 1
 	cooldown = 0
 	hit = HitData.make(d[kind])

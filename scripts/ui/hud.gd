@@ -18,6 +18,7 @@ var my_side := -1                # marca "TÚ" en online
 var clock := 0
 var portraits: Array[Portrait] = []
 var lab: TrainingHud
+var school: TrialHud
 var hurt_shake := [0.0, 0.0]
 var speech := {}                 # bocadillo {side, text, age, life}
 var script_: Array = []          # diálogo previo al combate
@@ -78,7 +79,7 @@ func setup(battle: Battle) -> void:
 	b = battle
 	for i in 2:
 		var p := Portrait.new()
-		p.setup(b.game.fighters[i], i, 1 if i == 1 and b.game.fighters[0].data.key == b.game.fighters[1].data.key else 0)
+		p.setup(b.game.fighters[i], i, b.tints[i])
 		p.view = b.views[i]
 		add_child(p)
 		portraits.append(p)
@@ -86,6 +87,10 @@ func setup(battle: Battle) -> void:
 		lab = TrainingHud.new()
 		lab.b = b
 		add_child(lab)
+		if b.training.trial:
+			school = TrialHud.new()
+			school.b = b
+			add_child(school)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -173,6 +178,8 @@ func step() -> void:
 		p.step(clock)
 	if lab:
 		lab.step(clock)
+	if school:
+		school.step(clock)
 	queue_redraw()
 
 
@@ -359,7 +366,7 @@ func _tilted(at: Vector2, ang: float, s: String, sz: int, col: Color) -> void:
 func _card() -> void:
 	var a := minf(1.0, card.age / 7.0) * minf(1.0, (card.life - card.age) / 7.0)
 	var h := (92.0 if card.sub == "" else 118.0) * a
-	var cy := 300.0
+	var cy := 356.0 if school else 300.0      # en los retos, por debajo de la tira de pasos
 	draw_rect(Rect2(0, cy - h, 1280, h * 2), Color(Ink.INK, 0.90))
 	for s: float in [-1.0, 1.0]:
 		draw_line(Vector2(0, cy + s * (h - 10)), Vector2(1280, cy + s * (h - 10)), Ink.GOLD, 4.0)

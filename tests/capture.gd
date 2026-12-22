@@ -749,3 +749,78 @@ func theatre() -> void:
 	me.start_move("super")
 	_run(b, 0, 0, 84)
 	await _shot(b, "fil_6_super")
+
+
+class Swatches extends Node2D:
+	var menu: Menu
+	func _draw() -> void:
+		draw_rect(Rect2(0, 0, 1280, 720), Color("d8cfba"))
+		for k in Menu.ROSTER.size():
+			for i in Paletas.COUNT:
+				var at := Vector2(72 + (k % 5) * 252 + (i % 3) * 76, 168 + (k / 5) * 358 + (i / 3) * 172)
+				menu._fighter(k, at, 1, 0.62 if Menu.ROSTER[k] != "toki" else 0.52, "idle", i, self)
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+				Ink.text_center(self, at + Vector2(0, 16), Paletas.name_of(Menu.ROSTER[k], i), 10, Color.BLACK, 0, Ink.body())
+
+
+func colors() -> void:
+	var m := Menu.new()
+	add_child(m)
+	m.visible = false
+	var sh := Swatches.new()
+	sh.menu = m
+	add_child(sh)
+	for i in 5: await get_tree().process_frame
+	await snap("colores")
+	sh.queue_free()
+	m.queue_free()
+
+
+func lessons() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	m.menu.for_trials = true
+	m.menu.picks = [6, 1]
+	m.menu.tints[0]["flambe"] = 2
+	Trial.mark("flambe", 0)
+	Trial.mark("flambe", 1)
+	m.menu.open("trials")
+	m.menu.index = 3
+	for i in 4: await get_tree().process_frame
+	await snap("ret_0_lista")
+	m.menu.for_trials = false
+	m.menu.two_players = true
+	m.menu.picks = [7, 7]
+	m.menu.tints[0]["kaze"] = 3
+	m.menu.tints[1]["kaze"] = 2
+	m.menu.open("select")
+	for i in 4: await get_tree().process_frame
+	await snap("ret_1_colores")
+	m.mode = "trials"
+	m.last_pair = ["voltia", "aurelio"]
+	m.last_tints = [4, 0]
+	m.place = "sala"
+	m.school.trial = Trial.new("voltia", 4)
+	m.start_battle()
+	var b: Battle = m.battle
+	b.set_physics_process(false)
+	b.set_trial(4, true)
+	for i in 400:
+		b.advance()
+		if b.training.trial.at == 4: break
+	for i in 5: b.advance()
+	await _shot(b, "ret_2_marcha")
+	for i in 200:
+		b.advance()
+		if b.training.trial.done: break
+	for i in 14: b.advance()
+	await _shot(b, "ret_3_demo")
+	m.menu.training = m.school
+	m.menu.open("trial_pause")
+	for i in 4: await get_tree().process_frame
+	await snap("ret_4_pausa")
+	m.menu.open("title")
+	m._drop_battle()
+	for i in 4: await get_tree().process_frame
+	await snap("ret_5_titulo")
