@@ -8,7 +8,7 @@ var iris := Iris.new()
 var mode := "cpu"
 var last_pair := ["aurelio", "morvane"]
 var fresh := false               # combate recién elegido: toca presentación
-var place := "sala"              # escenario del combate; el entrenamiento usa siempre la sala blanca
+var place := "sala"              # escenario del combate en marcha
 var net := Online.new()
 var training := Training.new()   # opciones y grabación sobreviven al cambio de personaje
 var queued: Array = []           # inicio online a la espera de que acabe la transición
@@ -127,6 +127,7 @@ func _physics_process(_d: float) -> void:
 			# En online el combate sigue: solo se dejan de leer mis botones.
 			battle.paused = mode != "online"
 			battle.deaf = true
+			menu.here = place
 			menu.list_who = Menu.ROSTER.find(last_pair[net.side() if mode == "online" else 0])
 			if mode == "training":
 				menu.training = training
@@ -195,6 +196,9 @@ func _on_menu(what: String, value: Variant) -> void:
 			battle.deaf = true
 			menu.visible = true
 			battle._show()
+		"place":
+			place = value
+			battle.set_place(place)
 		"train_reset": battle.reset_positions()
 		"select":
 			iris.go(Vector2(640, 380), func() -> void:
@@ -279,7 +283,7 @@ func start_battle() -> void:
 		training.frozen = false
 		battle.training = training
 	add_child(battle)
-	battle.start(last_pair[0], last_pair[1], mode, menu.level, "sala" if mode == "training" else place, fresh)
+	battle.start(last_pair[0], last_pair[1], mode, menu.level, place, fresh)
 	fresh = false
 	battle.finished.connect(_on_finished)
 	if mode == "online":

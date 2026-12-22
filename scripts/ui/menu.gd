@@ -38,7 +38,11 @@ var training: Training
 var home := "title"              # a dónde vuelven los ajustes
 var waiting := false             # ya he votado revancha
 var rival_waiting := false
-var place := 0                   # 0 = al azar; después, los de Stage.NAMES
+# Escenario preferido: 0 = al azar; después, los de Stage.NAMES. La práctica recuerda el suyo.
+var place := 0
+var lab_place := Stage.NAMES.size()
+var here := "sala"               # el del combate en marcha
+var preview := Preview.new()
 
 
 func _ready() -> void:
@@ -47,6 +51,9 @@ func _ready() -> void:
 	for k: String in ROSTER:
 		chars.append(CharacterData.load_by_key(k))
 	place = clampi(int(Prefs.read("combate", "escenario", 0)), 0, Stage.NAMES.size())
+	lab_place = clampi(int(Prefs.read("entrenamiento", "escenario", Stage.NAMES.size())), 0, Stage.NAMES.size())
+	preview.cast.paint = _preview_cast
+	add_child(preview)
 
 
 func open(s: String) -> void:
@@ -56,6 +63,8 @@ func open(s: String) -> void:
 	index = 0
 	if s == "select":
 		locked = [false, false]
+	elif s == "stage":
+		index = _slot()
 	visible = true
 	queue_redraw()
 
@@ -68,7 +77,7 @@ func items() -> Array:
 		"train":
 			var list: Array = ["MI PERSONAJE", "RIVAL"]
 			for o: Array in Training.OPTIONS: list.append(o[1])
-			return list + ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "MENÚ PRINCIPAL"]
+			return list + ["ESCENARIO", "CONTINUAR", "MOVIMIENTOS", "AJUSTES", "MENÚ PRINCIPAL"]
 		"remap":
 			var rows: Array = [COLUMNS[column]]
 			for a: int in Controls.ACTIONS: rows.append(Controls.ACTION_NAMES[a])
@@ -76,7 +85,7 @@ func items() -> Array:
 		"online": return ["CREAR PARTIDA POR INTERNET", "CREAR PARTIDA EN RED LOCAL O VPN", "UNIRSE A UNA PARTIDA", "VOLVER"]
 		"net_pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "ABANDONAR"]
 		"notice": return ["VOLVER"]
-		"pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "REINICIAR", "MENÚ PRINCIPAL"]
+		"pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "ESCENARIO:  ‹  " + Stage.NAMES[here].to_upper() + "  ›", "REINICIAR", "MENÚ PRINCIPAL"]
 		"result": return ["REVANCHA", "CAMBIAR PERSONAJE", "MENÚ PRINCIPAL"]
 	return []
 
@@ -90,6 +99,9 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 	var no := esc or bool(any & Controls.H)
 	if screen == "select":
 		_select_input(e1, e2, enter, no)
+		return
+	if screen == "stage":
+		_stage_input(any, yes, no)
 		return
 	if screen in ["hosting", "joining"]:
 		# Aquí se escribe: las letras no cuentan como botones.
@@ -120,6 +132,9 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 	if screen == "title" and index == 4 and (turn != 0 or yes):
 		level = posmod(level + (turn if turn != 0 else 1), 3)
 		Sfx.play("ui_move")
+		return
+	if screen == "pause" and index == 3 and (turn != 0 or yes):
+		_change_here(turn if turn != 0 else 1)
 		return
 	if screen == "settings" and _settings_input(turn, yes, no):
 		return
@@ -169,8 +184,8 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 				0: chosen.emit("resume", null)
 				1: open("moves")
 				2: _open_settings()
-				3: chosen.emit("restart", null)
-				4: chosen.emit("title", null)
+				4: chosen.emit("restart", null)
+				5: chosen.emit("title", null)
 		"result":
 			if online:
 				if index == 0:
@@ -217,9 +232,14 @@ func _train_input(turn: int, yes: bool, no: bool) -> void:
 		if turn != 0 or yes:
 			training.change(Training.OPTIONS[index - 2][0], turn if turn != 0 else 1)
 			Sfx.play("ui_move")
+	elif index == first:
+		if turn != 0 or yes:
+			_change_here(turn if turn != 0 else 1)
+			lab_place = Stage.NAMES.keys().find(here) + 1
+			Prefs.write("entrenamiento", "escenario", lab_place)
 	elif yes:
 		Sfx.play("ui_ok")
-		match index - first:
+		match index - first - 1:
 			0: chosen.emit("resume", null)
 			1:
 				list_who = picks[0]
@@ -314,11 +334,39 @@ func _net_select_input(e: int, enter: bool, no: bool) -> void:
 			chosen.emit("net_pick", null)
 
 
+func _slot() -> int:
+	return lab_place if for_training else place
+
+
+## Pasa al escenario siguiente o al anterior sin parar el combate.
+func _change_here(turn: int) -> void:
+	var all: Array = Stage.NAMES.keys()
+	here = all[posmod(all.find(here) + turn, all.size())]
+	Sfx.play("ui_move")
+	chosen.emit("place", here)
+
+
+func _stage_input(any: int, yes: bool, no: bool) -> void:
+	var turn := int(bool(any & (Controls.DOWN | Controls.RIGHT))) - int(bool(any & (Controls.UP | Controls.LEFT)))
+	if no:
+		Sfx.play("ui_move")
+		open("select")
+	elif yes:
+		Sfx.play("ui_ok")
+		if for_training: lab_place = index
+		else: place = index
+		Prefs.write("entrenamiento" if for_training else "combate", "escenario", index)
+		chosen.emit("fight", [ROSTER[picks[0]], ROSTER[picks[1]]])
+	elif turn != 0:
+		index = posmod(index + turn, Stage.NAMES.size() + 1)
+		Sfx.play("ui_move")
+
+
 ## Escenario elegido. Al azar nunca repite el anterior ni sale la sala de pruebas.
 func pick_place(last: String) -> String:
 	var all: Array = Stage.NAMES.keys()
-	if place > 0:
-		return all[place - 1]
+	if _slot() > 0:
+		return all[_slot() - 1]
 	var pool := all.filter(func(k: String) -> bool: return k != last and k != "sala")
 	return pool[randi() % pool.size()]
 
@@ -327,11 +375,6 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 	if online:
 		_net_select_input(e1, enter, no)
 		return
-	var turn := int(bool((e1 | e2) & Controls.DOWN)) - int(bool((e1 | e2) & Controls.UP))
-	if turn != 0 and not for_training:
-		place = posmod(place + turn, Stage.NAMES.size() + 1)
-		Prefs.write("combate", "escenario", place)
-		Sfx.play("ui_move")
 	# Con un solo jugador, P1 elige primero el suyo y luego el rival.
 	var turns := [[0, e1], [1, e2]] if two_players else [[1 if locked[0] else 0, e1 | e2]]
 	if no:
@@ -352,13 +395,18 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 			Sfx.play("ui_ok")
 			break
 	if locked[0] and locked[1]:
-		chosen.emit("fight", [ROSTER[picks[0]], ROSTER[picks[1]]])
+		open("stage")
 
 
 func _process(_d: float) -> void:
 	if visible:
 		clock += 1
 		cool = maxi(0, cool - 1)
+		if screen == "stage":
+			# Al azar: la vista previa va saltando de uno a otro
+			var k := index - 1 if index > 0 else (clock / 45) % ROSTER.size()
+			preview.show_place(Stage.NAMES.keys()[k])
+			preview.step()
 		queue_redraw()
 
 
@@ -366,7 +414,8 @@ func _draw() -> void:
 	match screen:
 		"title": _title()
 		"select": _select()
-		"pause": _panel_list("PAUSA", 430)
+		"stage": _stage()
+		"pause": _panel_list("PAUSA", 820)
 		"result":
 			_panel_list(winner_name, 760)
 			if quote != "":
@@ -385,9 +434,11 @@ func _draw() -> void:
 		"notice": _notice()
 
 
-func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, palette := 0, t := -1) -> void:
+func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, palette := 0, c: CanvasItem = null) -> void:
+	if c == null:
+		c = self
 	var cd := chars[k]
-	var p := Puppet.new(self, cd, palette)
+	var p := Puppet.new(c, cd, palette)
 	var keys: Array = cd.anims[anim].keys
 	var pose: Dictionary = keys[0][1]
 	if anim == "idle":
@@ -397,7 +448,7 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 	var x := p.body_xform(pose, at, facing, size_)
 	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe"]:
 		# Capa sencilla para las poses de menú
-		draw_set_transform_matrix(x)
+		c.draw_set_transform_matrix(x)
 		var sh := p.shoulder(pose)
 		var w := sin(clock * 0.05) * 7.0
 		var dark := cd.key == "morvane"
@@ -407,8 +458,39 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 		var pts := PackedVector2Array([sh + Vector2(-20, 0), sh + Vector2(-46 + w * 0.5, 54)])
 		for h: Vector2 in hem: pts.append(sh + h)
 		pts.append(sh + Vector2(18, 0))
-		Ink.shape(self, pts, p.pal.cape, 5.0)
+		Ink.shape(c, pts, p.pal.cape, 5.0)
 	p.draw(pose, x, clock)
+
+
+## Los dos elegidos, plantados en la miniatura.
+func _preview_cast(c: CanvasItem) -> void:
+	for i in 2:
+		Ink.disc(c, Vector2(-200 + i * 400, 6), Vector2(66, 11), Color(0.1, 0.07, 0.08, 0.42))
+		_fighter(picks[i], Vector2(-200 + i * 400, 0), 1 - i * 2, 1.0, "idle", 1 if i == 1 and picks[0] == picks[1] else 0, c)
+
+
+func _stage() -> void:
+	_backdrop()
+	Ink.text_center(self, Vector2(640, 72), "ELIGE EL ESCENARIO", 48, Ink.PAPER, 16)
+	var names: Array = ["Al azar"] + Stage.NAMES.values()
+	for i in names.size():
+		var y := 148.0 + i * 54.0
+		var on := i == index
+		var j := sin(clock * 0.12) * 3.0 if on else 0.0
+		Ink.shape(self, PackedVector2Array([Vector2(44, y - 25), Vector2(426 + j, y - 28), Vector2(420 + j, y + 21), Vector2(38, y + 19)]), Ink.BLOOD if on else Color("2b2024"), 5.0)
+		Ink.text(self, Vector2(62, y + 5), names[i], 21, Ink.PAPER if on else Ink.PAPER.darkened(0.25), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
+	# Miniatura enmarcada como una pantalla de cine
+	var r := Rect2(478, 122, 760, 427.5)
+	draw_rect(r.grow(16), Ink.INK)
+	draw_rect(r.grow(11), Ink.GOLD, false, 4.0)
+	draw_texture_rect(preview.get_texture(), r, false)
+	var text: String = names[index]
+	var sub := "Uno distinto cada vez, entre los siete" if index == 0 else ("Para practicar sin distracciones" if index > ROSTER.size() else "La casa de " + chars[index - 1].display_name.capitalize())
+	if index == 0:
+		Ink.text_center(self, r.get_center() + Vector2(0, 10), "?", 170, Ink.PAPER, 34)
+	Ink.text_center(self, Vector2(858, 600), text, 32, Ink.PAPER, 9)
+	Ink.text_center(self, Vector2(858, 628), sub, 18, Ink.GOLD, 6, Ink.body())
+	Ink.text_center(self, Vector2(640, 690), "Arriba y abajo para verlos  ·  Golpe ligero para empezar  ·  Esc para volver", 20, Ink.PAPER, 0, Ink.body())
 
 
 func _backdrop() -> void:
@@ -486,12 +568,7 @@ func _select() -> void:
 	var hint := "Cada jugador elige con sus direcciones y su golpe ligero" if two_players else ("Elige a tu rival" if locked[0] else "Elige a tu luchador")
 	if online:
 		hint = "Esperando a que elija tu rival" if locked[side] else "Elige a tu luchador  ·  Esc para salir"
-	if online or for_training:
-		Ink.text_center(self, Vector2(640, 690), hint, 22, Ink.PAPER, 0, Ink.body())
-		return
-	Ink.text_center(self, Vector2(640, 670), hint, 20, Ink.PAPER, 0, Ink.body())
-	var where: String = "Al azar" if place == 0 else Stage.NAMES.values()[place - 1]
-	Ink.text_center(self, Vector2(640, 704), "Escenario (arriba / abajo):   %s" % where, 20, Color("ecc05a"), 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 690), hint, 22, Ink.PAPER, 0, Ink.body())
 
 
 func _settings() -> void:
@@ -539,17 +616,19 @@ func _train() -> void:
 				_face(k, Vector2(526 + k * 53, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
 			var who := chars[picks[i]].display_name.get_slice(" ", 1)
 			Ink.text(self, Vector2(880, mid), who, 20, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
-			y += 72.0
+			y += 70.0
 		elif i < 2 + Training.OPTIONS.size():
 			var o: Array = Training.OPTIONS[i - 2]
 			Ink.text(self, Vector2(300, y), it[i], 20, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
 			Ink.text_center(self, Vector2(820, y), "‹  " + o[2][training.opts[o[0]]] + "  ›", 20, Color("ecc05a") if on else Ink.PAPER, 6, Ink.body())
-			y += 34.0
-			if i == 1 + Training.OPTIONS.size():
-				y += 8.0
+			y += 31.0
+		elif i == 2 + Training.OPTIONS.size():
+			Ink.text(self, Vector2(300, y), it[i], 20, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
+			Ink.text_center(self, Vector2(820, y), "‹  " + Stage.NAMES[here].to_upper() + "  ›", 20, Color("ecc05a") if on else Ink.PAPER, 6, Ink.body())
+			y += 40.0
 		else:
 			Ink.text_center(self, Vector2(640, y), it[i], 23, col, 7)
-			y += 36.0
+			y += 35.0
 
 
 ## Cara de un personaje dentro de un medallón, para elegir rápido.

@@ -961,12 +961,39 @@ func scenery() -> void:
 		last = now
 		seen[now] = true
 	ok(seen.size() == Menu.ROSTER.size(), "al azar salen todos")
-	sel.two_players = true
-	sel._select_input(0, Controls.DOWN, false, false)
-	ok(sel.place == 1 and sel.pick_place("castillo") == "castillo", "elegir escenario fijo")
-	sel._select_input(Controls.UP, 0, false, false)
-	sel._select_input(Controls.UP, 0, false, false)
-	ok(sel.pick_place("castillo") == "sala", "la sala blanca también se puede elegir")
+	# Pantalla de escenarios: elegir, dar la vuelta, y cada modo recuerda el suyo
+	var got: Array = []
+	sel.chosen.connect(func(what: String, value: Variant) -> void: got.append([what, value]))
+	sel.open("select")
+	sel.locked = [true, false]
+	sel.input(Controls.L, 0, false, false)
+	ok(sel.screen == "stage" and got.is_empty(), "tras los personajes, el escenario")
+	sel.input(0, Controls.DOWN, false, false)
+	sel.input(Controls.L, 0, false, false)
+	ok(sel.place == 1 and sel.pick_place("castillo") == "castillo" and got == [["fight", ["aurelio", "morvane"]]], "elegir escenario fijo")
+	sel.open("stage")
+	ok(sel.index == 1, "recuerda el último")
+	sel.input(Controls.UP, 0, false, false)
+	sel.input(Controls.UP, 0, false, false)
+	ok(sel.index == Stage.NAMES.size(), "la lista da la vuelta")
+	sel.input(0, 0, false, true)
+	ok(sel.screen == "select" and not sel.locked[0] and sel.place == 1, "volver no cambia nada")
+	sel.for_training = true
+	ok(sel.pick_place("castillo") == "sala", "la práctica empieza en la sala blanca")
+	sel.open("stage")
+	sel.input(Controls.DOWN, 0, false, false)
+	sel.input(Controls.DOWN, 0, false, false)
+	sel.input(0, 0, true, false)
+	ok(sel.lab_place == 1 and sel.place == 1, "la práctica guarda el suyo")
+	# Desde la pausa se cambia al vuelo
+	got.clear()
+	sel.here = "sala"
+	sel.open("pause")
+	sel.index = 3
+	sel.input(Controls.RIGHT, 0, false, false)
+	sel.input(Controls.LEFT, 0, false, false)
+	sel.input(Controls.LEFT, 0, false, false)
+	ok(got == [["place", "castillo"], ["place", "sala"], ["place", "circo"]] and sel.screen == "pause", "la pausa cambia el escenario: %s" % [got])
 	sel.free()
 
 
@@ -1038,10 +1065,15 @@ func flow() -> void:
 	await _tap(KEY_D)
 	ok(main.menu.picks[1] == 2, "el rival puede ser Salitre")
 	await _tap(KEY_ENTER)
+	ok(main.menu.screen == "stage" and main.battle == null, "después se elige el escenario")
+	await _tap(KEY_S)
+	await _tap(KEY_S)
+	await _tap(KEY_J)
 	await _wait(80)
 	ok(main.battle != null and main.battle.game.fighters[1].data.key == "salitre" and not main.menu.visible, "empieza el combate")
 	if main.battle == null:
 		return
+	ok(main.place == "castillo" and main.battle.stage.get_script().resource_path.ends_with("castillo.gd"), "práctica en el escenario elegido")
 	var me: Fighter = main.battle.game.fighters[0]
 	var x := me.pos.x
 	_key(KEY_D, true)
@@ -1115,7 +1147,11 @@ func flow() -> void:
 	ok(main.battle.game.tick_no > t and not main.menu.visible, "sigue el entrenamiento")
 	# Ajustes desde la pausa: volumen y cambiar una tecla pulsándola
 	await _tap(KEY_ESCAPE)
-	for i in 2 + Training.OPTIONS.size() + 2: await _tap(KEY_DOWN)
+	for i in 2 + Training.OPTIONS.size(): await _tap(KEY_DOWN)
+	t = main.battle.game.tick_no
+	await _tap(KEY_RIGHT)
+	ok(main.battle.stage.get_script().resource_path.ends_with("catedral.gd") and main.battle.game.tick_no == t, "cambio de escenario en plena práctica")
+	for i in 3: await _tap(KEY_DOWN)
 	await _tap(KEY_ENTER)
 	ok(main.menu.screen == "settings", "ajustes desde la pausa")
 	var vol: int = Sfx.levels.general

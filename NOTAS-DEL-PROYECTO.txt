@@ -11,7 +11,7 @@ cosas, el estado actual y lo que falta.
 ----------
 - Juego de pelea 2D estilo airdasher, hecho en Godot 4.8.
 - Aspecto de cartoon retro de los años 30 (tipo Cuphead) con gama de colores oscura.
-- La sala blanca con cuadrícula, el primer stage, se queda para el entrenamiento.
+- La sala blanca con cuadrícula, el primer stage, es la que trae el entrenamiento de serie.
 - "Umbra & Lumen" es un nombre provisional.
 - Todo el arte se dibuja por código y los sonidos los genera un script. No hay recursos
   de terceros. Los rótulos usan la fuente Rockwell si el PC la tiene, y si no, otra.
@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.5.0. No hay nada hecho que esté sin publicar.
+Publicado en GitHub: 0.5.1. No hay nada hecho que esté sin publicar.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -29,6 +29,8 @@ Versiones:
          electrocutar, y Miss Voltia corre más rápido (de 15.5 a 19.5).
 - 0.5.0  Monsieur Flambé, siete escenarios, presentaciones con diálogos, frases de
          victoria, gestos y burla. No es compatible online con la 0.4.0.
+- 0.5.1  Selector de escenarios con vista previa, también en práctica y desde la pausa.
+         Compatible online con la 0.5.0.
 
 
 3. PENDIENTE
@@ -98,7 +100,9 @@ ESCENARIOS (uno por personaje, en scripts/view/stages/)
   Ladera de los Guardianes (Toki): los moáis siguen el combate con la mirada.
   Camposanto Danzante (Osario): los esqueletos del fondo bailan al ritmo de la música.
   Gran Circo Ceniza (Flambé): carpa, trapecios y un público que bota con la música.
-  Se eligen con arriba y abajo en la selección; por defecto, al azar. En el online no se
+  Se eligen en su propia pantalla, tras los personajes, con vista previa animada. Los
+  combates y la práctica recuerdan cada uno el suyo. También se cambian al vuelo desde la
+  pausa y desde el menú de entrenamiento. En el online no se
   elige: los dos PCs deducen el mismo a partir de los personajes.
 
 

@@ -88,6 +88,12 @@ func menus() -> void:
 		m.menu.open(s)
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
+	for k in 3:
+		m.menu.picks = [4, 6]
+		m.menu.open("stage")
+		m.menu.index = [5, 0, 8][k]
+		for i in 40: await get_tree().process_frame
+		await snap("menu_stage_%d" % k)
 	for s: String in ["select", "moves", "controls", "settings", "remap"]:
 		m.menu.open(s)
 		if s == "moves": m.menu.list_who = 6
@@ -622,3 +628,19 @@ func fire() -> void:
 	while b.game.projectiles.is_empty(): _run(b, 0, 0, 1)
 	_run(b, 0, 0, 14)
 	await _shot(b, "fla_8_boom")
+
+
+## Menú de pausa con el cambio de escenario al vuelo.
+func pause() -> void:
+	place = "ladera"
+	var b := _battle("toki", "flambe", "versus", 420)
+	_run(b, 0, 0, 20)
+	var m: Node = b.get_parent()
+	m.menu.here = "ladera"
+	m.menu.open("pause")
+	m.menu.index = 3
+	for i in 4: await get_tree().process_frame
+	await snap("pause_0")
+	m.menu.input(Controls.RIGHT, 0, false, false)
+	for i in 4: await get_tree().process_frame
+	await snap("pause_1")

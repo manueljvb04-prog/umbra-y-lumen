@@ -35,9 +35,7 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 	game.grand = grand and mode != "training"
 	game.setup(a, b, mode == "training")
 	entrance = Entrance.new(self)
-	stage = Stage.make(place)
-	stage.game = game
-	add_child(stage)
+	set_place(place)
 	puddles = PuddleView.new()
 	puddles.game = game
 	add_child(puddles)
@@ -69,6 +67,17 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 	if mode == "demo":
 		cpus[0] = CpuPlayer.new(game.fighters[0], level)
 	_camera(true)
+	stage.step(cam.position)
+
+
+## Cambia el decorado, también a mitad de combate.
+func set_place(id: String) -> void:
+	if stage:
+		stage.queue_free()
+	stage = Stage.make(id)
+	stage.game = game
+	add_child(stage)
+	move_child(stage, 0)
 	stage.step(cam.position)
 
 
