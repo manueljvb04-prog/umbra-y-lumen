@@ -17,6 +17,7 @@ var air_dashes := 1
 var air_jumps := 1
 var meter_gain := 1.0
 var throw_damage := 110
+var charge_max := 0              # reserva de velocidad; 0 = no la usa
 var moves := {}
 var anims := {}
 var rig := {}                    # proporciones y paletas para FighterRig
@@ -33,4 +34,5 @@ static func load_by_key(k: String) -> CharacterData:
 	match k:
 		"morvane": return Morvane.build()
 		"salitre": return Salitre.build()
+		"voltia": return Voltia.build()
 		_: return Aurelio.build()

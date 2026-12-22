@@ -45,10 +45,18 @@ func hand(p: Dictionary) -> Vector2:
 func blade(p: Dictionary, x: Transform2D) -> Array:
 	var dir := Vector2.from_angle(deg_to_rad(p.sw)) * float(p.sl)
 	var h := hand(p)
+	if key == "voltia":
+		return [x * (h + dir * (rig.blade_to + p.ln) * 0.5), x * (h + dir * (rig.blade_to + p.ln))]
 	if key == "salitre":
 		var reach: float = (118.0 if p.prop == "anchor" else rig.blade_to + p.ln)
 		return [x * (h + dir * reach * 0.6), x * (h + dir * reach)]
 	return [x * (h + dir * lerpf(rig.blade_from, rig.blade_to, 0.38)), x * (h + dir * (rig.blade_to + 6.0))]
+
+
+## Lo mismo para una patada: de la rodilla a la punta del pie.
+func kick(p: Dictionary, x: Transform2D) -> Array:
+	var foot: Vector2 = p.ff + Vector2(22, -8).rotated(deg_to_rad(p.ffa))
+	return [x * (p.hip as Vector2).lerp(foot, 0.62), x * foot]
 
 
 func draw(p: Dictionary, x: Transform2D, t: int) -> void:
@@ -59,17 +67,21 @@ func draw(p: Dictionary, x: Transform2D, t: int) -> void:
 	var hf: Vector2 = sh + p.hf
 	var hb: Vector2 = sh + p.hb
 	var sdir := Vector2.from_angle(deg_to_rad(p.sw))
-	hb = hb.lerp(hf - sdir * {"aurelio": 14.0, "morvane": 24.0}.get(key, 30.0), p.grip)
+	hb = hb.lerp(hf - sdir * {"aurelio": 14.0, "morvane": 24.0, "voltia": 12.0}.get(key, 30.0), p.grip)
 	var lean := deg_to_rad(p.lean)
-	var wide: float = {"aurelio": 10.0, "morvane": 20.0}.get(key, 22.0)
+	var wide: float = {"aurelio": 10.0, "morvane": 20.0, "voltia": 9.0}.get(key, 22.0)
 	var far_sh := sh + Vector2(wide, 9).rotated(lean)
 	var near_sh := sh + Vector2(-wide, 10).rotated(lean)
-	var arm_col: Color = {"aurelio": pal.cloth_hi, "morvane": pal.cloth}.get(key, pal.plate_lo)
+	var arm_col: Color = {"aurelio": pal.cloth_hi, "morvane": pal.cloth, "voltia": pal.cloth_hi}.get(key, pal.plate_lo)
 	var leg_col: Color = pal.cloth
 	# Brazo lejano
 	Ink.hose(c, Ink.hose_curve(far_sh, hb, rig.arm, 1.0), rig.arm_w, arm_col.darkened(0.28))
 	if p.grip < 0.5:
 		_glove(hb, (hb - far_sh).angle(), true)
+	# Llamas de las botas
+	if p.get("jet", 0.0) > 0.05:
+		_jet(p.fb, p.fba, p.jet, t)
+		_jet(p.ff, p.ffa, p.jet, t + 3)
 	# Piernas
 	# Cada muslo sale del lado de la cadera hacia el que va su pie, sin cruzarse.
 	var side := clampf((p.ff.x - p.fb.x) * 0.12, -8.0, 8.0)
@@ -81,6 +93,7 @@ func draw(p: Dictionary, x: Transform2D, t: int) -> void:
 	match key:
 		"aurelio": _torso_light(t)
 		"morvane": _torso_dark(t)
+		"voltia": _torso_volt(t)
 		_: _torso_water(t)
 	var hx := x * Transform2D(deg_to_rad(p.lean * 0.4 + p.head), sh + Vector2(0, -rig.neck).rotated(lean * 0.8) + p.hoff)
 	c.draw_set_transform_matrix(hx)
@@ -90,6 +103,7 @@ func draw(p: Dictionary, x: Transform2D, t: int) -> void:
 	match key:
 		"aurelio": _sword_light(p.sl, t)
 		"morvane": _sword_dark(p.sl, t)
+		"voltia": _baton(p.ln, t)
 		_: _tackle(p, hf, x, t)
 	c.draw_set_transform_matrix(x)
 	if p.grip >= 0.5:
@@ -111,6 +125,8 @@ func _leg(from: Vector2, foot: Vector2, ang: float, col: Color, far: bool) -> vo
 	var pts: Array
 	if key == "aurelio":
 		pts = [Vector2(-13, -30), Vector2(9, -30), Vector2(11, -20), Vector2(28, -17), Vector2(33, -6), Vector2(27, 0), Vector2(-12, 0), Vector2(-16, -10)]
+	elif key == "voltia":
+		pts = [Vector2(-12, -34), Vector2(9, -34), Vector2(9, -20), Vector2(26, -15), Vector2(34, -5), Vector2(29, 0), Vector2(-13, 0), Vector2(-17, -9)]
 	elif key == "salitre":
 		pts = [Vector2(-18, -36), Vector2(15, -36), Vector2(16, -24), Vector2(34, -21), Vector2(42, -8), Vector2(36, 0), Vector2(-16, 0), Vector2(-20, -12)]
 	else:
@@ -119,6 +135,13 @@ func _leg(from: Vector2, foot: Vector2, ang: float, col: Color, far: bool) -> vo
 	Ink.blob(c, pts, boot)
 	c.draw_set_transform_matrix(_x)
 	# Vuelta de la bota
+	if key == "voltia":
+		# Bota cromada con suela de neón y tobillera
+		var neon: Color = pal.glow.darkened(0.3 if far else 0.0)
+		c.draw_line(foot + Vector2(-13, -2).rotated(a), foot + Vector2(29, -2).rotated(a), neon, 4.5)
+		c.draw_line(foot + Vector2(-12, -24).rotated(a), foot + Vector2(9, -24).rotated(a), Ink.INK, 9.0)
+		c.draw_line(foot + Vector2(-11, -24).rotated(a), foot + Vector2(8, -24).rotated(a), neon, 3.5)
+		return
 	var cuff := Vector2(-19, 16) if key == "salitre" else Vector2(-15, 12)
 	var l := foot + Vector2(cuff.x, -31).rotated(a)
 	var r := foot + Vector2(cuff.y, -31).rotated(a)
@@ -140,6 +163,14 @@ func _glove(at: Vector2, ang: float, far: bool) -> void:
 		Ink.ellipse(c, at + d * 2.0, Vector2(15, 14), col, 5.0)
 		for k in [-5.0, 0.0, 5.0]:
 			c.draw_line(at + d * 5.0 + n * k, at + d * 11.0 + n * k, Ink.INK, 2.2)
+	elif key == "voltia":
+		# Guantelete cromado con anillo de bobina
+		var cuff := at - d * 13.0
+		c.draw_line(cuff - n * 11.0, cuff + n * 11.0, Ink.INK, 13.0)
+		c.draw_line(cuff - n * 9.0, cuff + n * 9.0, pal.glow.darkened(0.2 if far else 0.0), 5.0)
+		Ink.ellipse(c, at + d * 2.0, Vector2(13, 12), col, 4.5)
+		for k in [-4.0, 1.0]:
+			c.draw_line(at + d * 5.0 + n * k, at + d * 10.0 + n * k, Ink.INK, 2.2)
 	elif key == "salitre":
 		# Manaza desnuda con la manga remangada
 		var cuff := at - d * 15.0
@@ -163,6 +194,11 @@ func _pauldron(at: Vector2, lean: float) -> void:
 		Ink.blob(c, [Vector2(-17, 9), Vector2(-15, -9), Vector2(1, -16), Vector2(16, -7), Vector2(16, 9), Vector2(0, 14)], pal.plate)
 		Ink.arc(c, Vector2(0, 2), 11.0, PI * 1.1, PI * 1.7, 8, pal.trim, 4.0)
 		Ink.dot(c, Vector2(1, 5), 3.5, pal.trim)
+	elif key == "voltia":
+		# Hombrera esférica de aerodeslizador
+		Ink.ellipse(c, Vector2(0, 0), Vector2(14, 14), pal.plate, 4.5)
+		Ink.arc(c, Vector2(0, 0), 8.0, PI * 1.05, PI * 1.65, 6, pal.hair_hi, 3.0)
+		c.draw_line(Vector2(-11, 5), Vector2(11, 5), pal.glow, 3.5)
 	elif key == "salitre":
 		# Hombro del jersey a rayas
 		Ink.blob(c, [Vector2(-21, 11), Vector2(-20, -10), Vector2(-2, -20), Vector2(18, -11), Vector2(20, 9), Vector2(0, 17)], pal.plate, 5.0)
@@ -337,12 +373,67 @@ func _mesh(at: Vector2, r: float, t: int) -> void:
 	Ink.draw_net(c, at, Vector2(r, r), t * 0.03, pal.hair)
 
 
+# --- Voltia ------------------------------------------------------------------
+
+func _jet(foot: Vector2, ang: float, power: float, t: int) -> void:
+	var a := deg_to_rad(ang)
+	var from := foot + Vector2(-14, -8).rotated(a)
+	var out := Vector2(-1, 0.25).rotated(a)
+	var n := out.orthogonal()
+	var L := power * (30.0 + 12.0 * sin(t * 1.3))
+	Ink.shape(c, PackedVector2Array([from - n * 9.0, from + out * L * 0.5 - n * 6.0, from + out * L * 1.25, from + out * L * 0.5 + n * 6.0, from + n * 9.0]), pal.glow, 4.0)
+	c.draw_line(from, from + out * L * 0.7, Color(1, 1, 1), 5.0)
+
+
+func _torso_volt(t: int) -> void:
+	# Mono de piloto con placas cromadas
+	Ink.blob(c, [Vector2(-15, 10), Vector2(-14, -10), Vector2(-19, -36), Vector2(-17, -60), Vector2(-4, -68), Vector2(14, -65), Vector2(22, -50), Vector2(19, -32), Vector2(14, -12), Vector2(17, 9), Vector2(1, 14)], pal.cloth, 5.0)
+	_soft([Vector2(-12, 7), Vector2(-11, -10), Vector2(-15, -36), Vector2(-13, -56), Vector2(-6, -40), Vector2(-5, 8)], pal.cloth.darkened(0.3))
+	# Peto con el rayo
+	Ink.blob(c, [Vector2(-15, -54), Vector2(-2, -65), Vector2(14, -62), Vector2(23, -48), Vector2(17, -34), Vector2(2, -29), Vector2(-13, -36)], pal.plate, 4.5)
+	Ink.shape(c, PackedVector2Array([Vector2(9, -60), Vector2(-1, -46), Vector2(6, -46), Vector2(0, -33), Vector2(15, -49), Vector2(8, -49), Vector2(14, -60)]), pal.gem, 3.0)
+	# Costuras de neón
+	var pulse := 0.65 + 0.35 * sin(t * 0.2)
+	c.draw_line(Vector2(5, -26), Vector2(3, -8), Color(pal.glow, pulse), 3.0)
+	c.draw_line(Vector2(-11, -28), Vector2(-9, -8), Color(pal.glow, pulse * 0.7), 3.0)
+	# Cinturón con pila
+	c.draw_line(Vector2(-16, -3), Vector2(16, -3), Ink.INK, 12.0)
+	c.draw_line(Vector2(-14, -3), Vector2(14, -3), pal.plate_lo, 6.0)
+	Ink.ellipse(c, Vector2(4, -3), Vector2(7.5, 7.5), pal.gem, 3.5)
+	Ink.dot(c, Vector2(4, -3), 3.0, Color(1, 1, 1, pulse))
+
+
+## Vara Tesla: mango, espiras y bola. Con "ln" escupe un filo de rayo.
+func _baton(ln: float, t: int) -> void:
+	var L: float = rig.blade_to
+	if ln > 4.0:
+		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L + ln, 0), 13.0, t / 2, 11.0, pal.glow)
+		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L + ln * 0.8, 0), 20.0, t / 2 + 50, 4.0, pal.gem, false)
+	c.draw_line(Vector2(-18, 0), Vector2(L - 8, 0), Ink.INK, 13.0)
+	c.draw_line(Vector2(-16, 0), Vector2(16, 0), pal.cloth_hi, 6.0)
+	c.draw_line(Vector2(18, 0), Vector2(L - 10, 0), pal.steel, 6.0)
+	for k in 3:
+		var x := 24.0 + k * 11.0
+		c.draw_line(Vector2(x, -9), Vector2(x + 2, 9), Ink.INK, 7.5)
+		c.draw_line(Vector2(x, -8), Vector2(x + 2, 8), pal.trim, 3.5)
+	Ink.ellipse(c, Vector2(L - 4, 0), Vector2(10, 10), pal.glow, 4.5)
+	Ink.dot(c, Vector2(L - 7, -3), 3.5, Color.WHITE)
+	if t % 14 < 6:
+		var a := noise_angle(t / 14)
+		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L - 4, 0) + Vector2.from_angle(a) * 27.0, 6.0, t / 3, 3.0, pal.gem, false)
+
+
+static func noise_angle(i: int) -> float:
+	return Ink.noise(i * 3 + 1) * TAU
+
+
 # --- Cabezas -----------------------------------------------------------------
 
 func head(face: String, t: int) -> void:
 	match key:
 		"aurelio": _head_light(face, t)
 		"morvane": _head_dark(face, t)
+		"voltia": _head_volt(face, t)
 		_: _head_water(face, t)
 
 
@@ -564,3 +655,72 @@ func _head_water(face: String, t: int) -> void:
 	c.draw_line(Vector2(-34, -13), Vector2(-14, -19), pal.cape.lightened(0.25), 3.5)
 	Ink.ellipse(c, Vector2(17, -40), Vector2(5, 5), pal.gem, 3.5)
 	Ink.arc(c, Vector2(21, -33), 5.0, -0.6, PI * 0.9, 7, pal.hair_hi, 2.8)
+
+
+func _head_volt(face: String, t: int) -> void:
+	var bob := snappedf(sin(t * 0.14) * 2.0, 0.5)
+	var hair: Color = pal.hair
+	# Melena corta por detrás, cortada en punta de rayo
+	Ink.blob(c, [Vector2(-2, -36), Vector2(-26, -30), Vector2(-38, -10), Vector2(-36, 6), Vector2(-50 + bob, 14), Vector2(-33, 17), Vector2(-40 + bob, 30), Vector2(-22, 25), Vector2(-8, 20)], hair.darkened(0.2), 5.0)
+	# Cara
+	Ink.blob(c, [Vector2(-22, -14), Vector2(-2, -30), Vector2(20, -25), Vector2(31, -6), Vector2(29, 13), Vector2(17, 28), Vector2(8, 31), Vector2(-8, 24), Vector2(-20, 10)], pal.skin, 5.0)
+	_soft([Vector2(-18, 4), Vector2(-12, 16), Vector2(4, 27), Vector2(13, 26), Vector2(4, 18), Vector2(-9, 8)], pal.skin.darkened(0.18))
+	Ink.dot(c, Vector2(1, 12), 4.5, Color(0.75, 0.25, 0.25, 0.32))
+	var e1 := Vector2(7, -1)
+	var e2 := Vector2(23, -1)
+	match face:
+		"hurt":
+			for e: Array in [[e1, 1.0], [e2, -1.0]]:
+				var s: float = e[1]
+				c.draw_polyline(PackedVector2Array([e[0] + Vector2(-6 * s, -7), e[0] + Vector2(5 * s, 0), e[0] + Vector2(-6 * s, 7)]), Ink.INK, 4.5)
+		"ko":
+			_cross(e1, 6.0)
+			_cross(e2, 5.5)
+		"happy":
+			for e: Vector2 in [e1, e2]:
+				Ink.arc(c, e + Vector2(0, 4), 7.0, PI * 1.05, PI * 1.95, 8, Ink.INK, 4.5)
+		_:
+			var blink := t % 130 < 6 and face in ["calm", "smug"]
+			_pie_eye(e1, Vector2(8, 12), Color("f7f3e6"), Vector2(2.0, 1.5), blink)
+			_pie_eye(e2, Vector2(6.5, 11.5), Color("f7f3e6"), Vector2(1.8, 1.5), blink)
+			# Pestañas de estrella de cine
+			for l: Array in [[Vector2(-1, -8), Vector2(-8, -13)], [Vector2(2, -12), Vector2(-3, -19)], [Vector2(28, -9), Vector2(34, -13)]]:
+				c.draw_line(l[0], l[1], Ink.INK, 3.5)
+	var brow := 4.0 if face in ["angry", "shout"] else (-3.0 if face == "hurt" else 1.0)
+	c.draw_line(Vector2(0, -18 - brow), Vector2(13, -17 + brow), hair.darkened(0.55), 4.0)
+	c.draw_line(Vector2(20, -17 + brow), Vector2(30, -18 - brow), hair.darkened(0.55), 4.0)
+	# Nariz y boca
+	Ink.blob(c, [Vector2(27, 1), Vector2(33, 3), Vector2(38, 7), Vector2(33, 11), Vector2(27, 10)], pal.skin.lightened(0.05), 3.5)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(23, 1), Vector2(29, 2), Vector2(29, 9), Vector2(23, 9)]), pal.skin)
+	match face:
+		"shout":
+			Ink.blob(c, [Vector2(10, 14), Vector2(25, 13), Vector2(24, 22), Vector2(16, 26), Vector2(10, 21)], Color("4a1420"), 4.0)
+			c.draw_line(Vector2(13, 15.5), Vector2(23, 14.7), Color("f4eedb"), 3.0)
+		"hurt", "ko":
+			c.draw_polyline(PackedVector2Array([Vector2(9, 21), Vector2(13, 17), Vector2(18, 21), Vector2(23, 17)]), Ink.INK, 4.0)
+		"angry":
+			c.draw_line(Vector2(11, 19), Vector2(23, 17), Ink.INK, 4.5)
+		_:
+			# Media sonrisa de quien ya ha llegado antes que tú
+			Ink.arc(c, Vector2(15, 9), 10.0, PI * 0.08, PI * 0.62, 8, Ink.INK, 4.0)
+			c.draw_line(Vector2(24, 10), Vector2(27, 7), Ink.INK, 3.0)
+	# Flequillo asimétrico
+	Ink.blob(c, [Vector2(-28, 2), Vector2(-34, -18), Vector2(-22, -38), Vector2(2, -46), Vector2(24, -42), Vector2(36, -26 + bob), Vector2(30, -20), Vector2(38, -8 + bob), Vector2(24, -18), Vector2(8, -23), Vector2(-6, -19), Vector2(-13, -6), Vector2(-15, 10), Vector2(-22, 12)], hair, 5.0)
+	c.draw_polyline(Ink.hose_curve(Vector2(-20, -24), Vector2(14, -38), 40.0, -1.0), pal.hair_hi, 4.5)
+	Ink.shape(c, PackedVector2Array([Vector2(8, -42), Vector2(0, -30), Vector2(7, -30), Vector2(3, -20), Vector2(16, -33), Vector2(9, -33), Vector2(15, -42)]), pal.glow, 3.0)
+	# Visor subido a la frente
+	Ink.brush(c, PackedVector2Array([Vector2(-27, -20), Vector2(-6, -31)]), 11.0, Ink.INK)
+	Ink.brush(c, PackedVector2Array([Vector2(-27, -20), Vector2(-6, -31)]), 5.0, pal.plate_lo)
+	# Auricular con bobina y antena
+	Ink.ellipse(c, Vector2(-19, 0), Vector2(11, 12), pal.plate, 4.5)
+	Ink.ellipse(c, Vector2(-19, 0), Vector2(5.5, 6), pal.gem, 3.0)
+	var tip := Vector2(-31, -54)
+	c.draw_line(Vector2(-22, -10), tip, Ink.INK, 8.0)
+	c.draw_line(Vector2(-22, -10), tip, pal.steel, 3.5)
+	for k: float in [0.35, 0.6]:
+		var q := Vector2(-22, -10).lerp(tip, k)
+		c.draw_line(q + Vector2(-7, -1), q + Vector2(7, 2), Ink.INK, 6.0)
+		c.draw_line(q + Vector2(-6, -1), q + Vector2(6, 2), pal.trim, 2.8)
+	Ink.ellipse(c, tip, Vector2(7, 7), pal.glow, 4.0)
+	if t % 22 < 7:
+		Ink.bolt(c, tip, tip + Vector2.from_angle(noise_angle(t / 22 + 9)) * 26.0, 6.0, t / 3, 3.0, pal.gem, false)

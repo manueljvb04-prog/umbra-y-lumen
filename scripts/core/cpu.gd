@@ -148,6 +148,9 @@ func _follow_up() -> void:
 	if hit and who != "salitre" and me.meter >= 50.0 and m.special_cancel and _chance(0.5 if me.opp.hp < 350 else 0.2):
 		_special("super", Controls.H)
 		return
+	if who == "voltia":
+		_voltia_follow(m, hit)
+		return
 	match m.id:
 		"5L", "2L":
 			if who == "salitre" and _chance(0.3):
@@ -221,6 +224,9 @@ func _ground_plan(dist: float) -> void:
 	if who == "salitre":
 		_salitre_plan(dist, r)
 		return
+	if who == "voltia":
+		_voltia_plan(dist, r)
+		return
 	if dist > 520.0:
 		if r < 0.30: _special("236", _any())
 		elif r < 0.70: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(12, 26)]]
@@ -284,3 +290,51 @@ func _salitre_plan(dist: float, r: float) -> void:
 		elif r < 0.78: _press(Controls.M)
 		elif r < 0.86: _press(FWD | Controls.H)
 		else: wait = rng.randi_range(4, 22 - level * 6)
+
+
+## Voltia: siempre encima. Mezcla alto, bajo, agarre y aparecer por la espalda.
+func _voltia_plan(dist: float, r: float) -> void:
+	if dist > 420.0:
+		if r < 0.55: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(10, 20)]]
+		elif r < 0.72: queue = [[Controls.UP | FWD, 5], [FWD, 3], [Controls.DASH | FWD, 2], [0, 7], [Controls.H, 2]]
+		elif r < 0.82: _special("236", Controls.M)
+		elif r < 0.90 and me.charge >= Fighter.CHARGE * 2: queue = [[Controls.U, 2], [0, 6], [Controls.DASH | FWD, 2], [FWD, 8]]
+		else: wait = rng.randi_range(4, 14)
+	elif dist > 170.0:
+		if r < 0.28: queue = [[Controls.DASH | FWD, 2], [FWD, 6], [Controls.DOWN | Controls.L, 2], [0, 3]]
+		elif r < 0.42: queue = [[Controls.DASH | FWD, 2], [FWD, 6], [Controls.M, 2], [0, 3]]
+		elif r < 0.52: queue = [[Controls.DASH | FWD, 2], [FWD, 7], [Controls.THROW, 2], [0, 3]]
+		elif r < 0.68: queue = [[Controls.UP | FWD, 5], [FWD, 3], [Controls.DASH | FWD, 2], [0, 5], [Controls.M, 2], [0, 6], [Controls.H, 2]]
+		elif r < 0.78: _special("214", _any())
+		elif r < 0.86: _special("236", Controls.L)
+		elif r < 0.93: _press(Controls.DOWN | Controls.M)
+		else: queue = [[Controls.DASH | BACK, 2], [0, 10]]
+	else:
+		if r < 0.24: _press(Controls.L)
+		elif r < 0.46: _press(Controls.DOWN | Controls.L)
+		elif r < 0.56: _press(FWD | Controls.H)
+		elif r < 0.68 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.80: _press(Controls.DOWN | Controls.M)
+		elif r < 0.90: _special("214", Controls.L if _chance(0.6) else Controls.H)
+		else: queue = [[Controls.UP, 5], [0, 14], [Controls.M, 2]]
+
+
+func _voltia_follow(m: Move, hit: bool) -> void:
+	match m.id:
+		"5L", "2L":
+			if _chance(0.4): _press(Controls.L)
+			else: _press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M":
+			if hit and _chance(0.45): _press(Controls.DOWN | Controls.H)
+			else: _press(Controls.H)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 4], [Controls.M, 2]]
+			elif me.charge >= Fighter.CHARGE: _press(Controls.U | BACK)
+		"5H":
+			# El destello alarga el combo o mantiene la presión
+			if me.charge >= Fighter.CHARGE and _chance(0.65):
+				queue = [[Controls.U, 3], [0, 15], [Controls.L if hit else Controls.DOWN | Controls.L, 2]]
+			else:
+				_special("236", Controls.H if hit else Controls.L)
+		"6H":
+			if hit and me.charge >= Fighter.CHARGE: queue = [[Controls.U, 3], [0, 15], [Controls.M, 2]]

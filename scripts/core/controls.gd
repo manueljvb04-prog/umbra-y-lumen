@@ -53,7 +53,7 @@ const PAD_NAMES := {
 	JOY_BUTTON_DPAD_LEFT: "Cruceta izq.", JOY_BUTTON_DPAD_RIGHT: "Cruceta der.",
 }
 ## Teclas que el juego usa para menús: no se pueden asignar.
-const RESERVED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F2, KEY_F3, KEY_F11, KEY_BACKSPACE]
+const RESERVED := [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F11, KEY_BACKSPACE]
 const STICK := 0.45
 
 ## Cuatro columnas de asignaciones: teclado J1, teclado J2, mando J1, mando J2.

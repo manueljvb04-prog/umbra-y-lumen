@@ -16,6 +16,7 @@ var net_wait := false
 var my_side := -1                # marca "TÚ" en online
 var clock := 0
 var portraits: Array[Portrait] = []
+var lab: TrainingHud
 var hurt_shake := [0.0, 0.0]
 
 
@@ -34,7 +35,7 @@ class Portrait extends Node2D:
 		position = Vector2(66 if i == 0 else 1214, 62)
 
 	func step(t: int) -> void:
-		var now := "smug" if f.data.key == "morvane" else "calm"
+		var now := "smug" if f.data.key in ["morvane", "voltia"] else "calm"
 		if f.in_hitstun(): now = "hurt"
 		elif f.state in [Fighter.St.KO, Fighter.St.DOWN]: now = "ko"
 		elif f.state == Fighter.St.WIN: now = "happy"
@@ -58,6 +59,10 @@ func setup(battle: Battle) -> void:
 		p.setup(b.game.fighters[i], i, 1 if i == 1 and b.game.fighters[0].data.key == b.game.fighters[1].data.key else 0)
 		add_child(p)
 		portraits.append(p)
+	if b.training:
+		lab = TrainingHud.new()
+		lab.b = b
+		add_child(lab)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -109,6 +114,8 @@ func step() -> void:
 			card = {}
 	for p in portraits:
 		p.step(clock)
+	if lab:
+		lab.step(clock)
 	queue_redraw()
 
 
@@ -120,8 +127,6 @@ func _draw() -> void:
 	_timer()
 	for i in 2:
 		_combo(i)
-	if b.mode == "training":
-		_training()
 	if net_info != "":
 		_net()
 	if not card.is_empty():
@@ -164,6 +169,13 @@ func _side(i: int) -> void:
 	for k in Match.ROUNDS_TO_WIN:
 		var at := Vector2(_mx(i, 548 - k * 34), 90)
 		Ink.shape(self, Ink.star(at, 6.5, 14.0, 5, -PI / 2), Ink.GOLD if b.game.wins[i] > k else Color("3a2c30"), 4.5)
+	# Cargas de velocidad: tres rayos que se van llenando
+	for k in f.data.charge_max / Fighter.CHARGE:
+		var u := clampf(float(f.charge - k * Fighter.CHARGE) / Fighter.CHARGE, 0.0, 1.0)
+		var o := Vector2(_mx(i, 462 - k * 38), 94)
+		var z := PackedVector2Array([o + Vector2(2, -19), o + Vector2(-13, 3), o + Vector2(-3, 3), o + Vector2(-9, 20), o + Vector2(13, -5), o + Vector2(3, -5), o + Vector2(13, -19)])
+		var lit := u >= 1.0
+		Ink.shape(self, z, Color("ffe45c") if lit and clock % 50 > 4 else Color("2b2024").lerp(Color("5aa2f5"), u * 0.75), 3.5)
 	if f.power > 0:
 		# Hambre de Sombra: lo que le queda
 		var u := float(f.power) / Fighter.HUNGER_TIME
@@ -205,7 +217,8 @@ func _combo(i: int) -> void:
 		if not live: combo_show[i] = 0
 		return
 	var pop := 1.0 + 0.45 * maxf(0.0, 1.0 - combo_age[i] / 7.0)
-	var at := Vector2(_mx(i, 176), 268)
+	# En entrenamiento la columna izquierda la ocupan las entradas.
+	var at := Vector2(_mx(i, 232 if b.training else 176), 290 if b.training else 268)
 	_tilted(at, -0.09 if i == 0 else 0.09, str(combo_show[i]), int(82 * pop), b.views[i].puppet.pal.glow.lightened(0.2))
 	_tilted(at + Vector2(0, 38), -0.09 if i == 0 else 0.09, "GOLPES", 26, Ink.PAPER)
 	_tilted(at + Vector2(0, 66), -0.09 if i == 0 else 0.09, "%d daño" % combo_dmg[i], 20, Ink.PAPER.darkened(0.12))
@@ -244,18 +257,3 @@ func _net() -> void:
 		draw_rect(Rect2(440, 330, 400, 60), Color(Ink.INK, 0.9))
 		draw_rect(Rect2(445, 335, 390, 50), Ink.GOLD, false, 2.0)
 		Ink.text_center(self, Vector2(640, 369), "Esperando al rival…", 24, Ink.PAPER, 0, Ink.body())
-
-
-func _training() -> void:
-	var adv := b.game.advantage
-	var last := b.game.fighters[0].move
-	var lines := [
-		"Ventaja: %+d" % adv,
-		"Rival: " + Battle.DUMMY_NAMES[b.dummy],
-	]
-	draw_rect(Rect2(470, 606, 340, 100), Color(Ink.INK, 0.82))
-	draw_rect(Rect2(476, 612, 328, 88), Ink.GOLD, false, 2.0)
-	var col := Color("8fc08a") if adv > 0 else (Color("e0683a") if adv < 0 else Ink.PAPER)
-	Ink.text_center(self, Vector2(640, 638), lines[0], 21, col, 0)
-	Ink.text_center(self, Vector2(640, 662), lines[1] + ("  ·  " + last.id if last else ""), 17, Ink.PAPER, 0, Ink.body())
-	Ink.text_center(self, Vector2(640, 688), "F1 cajas · F2 rival · F3 reiniciar", 15, Ink.PAPER.darkened(0.25), 0, Ink.body())

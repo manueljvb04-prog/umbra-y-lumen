@@ -2,7 +2,7 @@ class_name Projectile
 extends RefCounted
 ## Proyectil o zona de daño persistente (soles, olas de sombra, rayo del super).
 
-var kind := "sun"                # sun | wave | beam | maw | net | hook
+var kind := "sun"                # sun | wave | beam | maw | net | hook | storm
 var owner: Fighter
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -66,5 +66,5 @@ func kill() -> void:
 func spend_hit() -> void:
 	hits_left -= 1
 	cooldown = hit_gap
-	if hits_left <= 0 and not attached and kind != "maw":
+	if hits_left <= 0 and not attached and not kind in ["maw", "storm"]:
 		kill()

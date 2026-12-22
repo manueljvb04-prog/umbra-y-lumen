@@ -91,6 +91,11 @@ def sfx():
     save("zap_water", mix((noise(.2, 1500, 400, 16, .3), .8, 0), (tone(.16, 320, 820, 16, (1, .3)), .7, 0)))
     save("cast_water", mix((noise(.5, 300, 1300, 5, .3, .15), 1, 0), *drops))
     save("wave", noise(1.3, 240, 1500, 1.8, .3, .45))
+    buzz = lambda d, f, dec: [x * (1 if (i // 90) % 2 else .45) for i, x in enumerate(tone(d, f, f * .9, dec, (1, .8, .7, .6, .5, .4, .3)))]
+    save("cast_volt", mix((noise(.34, 900, 5200, 7, .2, .08), .8, 0), (buzz(.34, 130, 6), .7, 0), (tone(.3, 500, 1900, 8, (1, .4)), .4, .04)))
+    save("zap_volt", mix((buzz(.26, 118, 9), 1, 0), (noise(.24, 6000, 2500, 14, .3), .9, 0)))
+    save("blink", mix((tone(.16, 1500, 300, 15, (1, .5, .3)), .8, 0), (noise(.18, 5000, 1200, 16, .3), 1, 0)))
+    save("storm", mix((noise(1.5, 160, 90, 2.2, .3, .1), 2.2, 0), *[(buzz(.16, 110 + 12 * (k % 3), 14), .8, .15 + k * .13) for k in range(8)]))
     save("ui_ok", ok)
 
 

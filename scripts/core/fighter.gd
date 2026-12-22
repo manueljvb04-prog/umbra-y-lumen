@@ -14,6 +14,7 @@ const THROW_RANGE := 118.0
 const THROW_TECH := 10
 const THROW_TIME := 24
 const PARRY_FREEZE := 24         # lo que queda vendido quien golpea a un desvío
+const CHARGE := 240              # frames que tarda en llenarse una carga de velocidad
 const HUNGER_TIME := 420         # duración del Hambre de Morvane
 
 var index := 0
@@ -42,6 +43,8 @@ var damage_scale := 1.0
 var armor_used := 0
 var super_jump := false
 var power := 0                   # frames restantes de un refuerzo (Hambre)
+var charge := 0                  # reserva de velocidad (Voltia)
+var move_dir := 1                # -1 si el movimiento se ha dirigido hacia atrás
 var grab_id := ""                # movimiento con el que estoy agarrando
 var trapped := false             # envuelto en la red
 var net_used := false            # la red ya ha atrapado en este combo
@@ -81,6 +84,7 @@ func reset_round(x: float) -> void:
 	stun = 0
 	throw_protect = 0
 	power = 0
+	charge = mini(data.charge_max, CHARGE * 2)
 	super_jump = false
 	trapped = false
 	clear_combo()
@@ -166,7 +170,7 @@ func hurtboxes() -> Array:
 	var w: float = data.rig.get("hurt_w", 68.0)
 	var h: float = data.rig.get("hurt_h", 215.0)
 	var low := state == St.CROUCH or (state in [St.BLOCK, St.HIT] and crouching) \
-		or (state == St.ATTACK and move.id.begins_with("2"))
+		or (state == St.ATTACK and move.kind == "normal" and (move.id.begins_with("2") or move.id.begins_with("3")))
 	if state in [St.DOWN, St.KO]:
 		return out
 	if pos.y < GROUND - 0.01:
@@ -216,6 +220,9 @@ func tick() -> void:
 		guard_flash -= 1
 	if power > 0:
 		power -= 1
+	if charge < data.charge_max:
+		# Moverse deprisa recarga el triple.
+		charge = mini(data.charge_max, charge + (3 if state in [St.RUN, St.AIRDASH] else 1))
 	match state:
 		St.INTRO, St.WIN:
 			vel.x *= 0.8
@@ -463,7 +470,7 @@ func _try_attack(where: String) -> bool:
 
 
 func _can_afford(id: String) -> bool:
-	return meter >= data.moves[id].cost
+	return meter >= data.moves[id].cost and charge >= data.moves[id].charge
 
 
 ## Traduce el buffer de entrada a un identificador de movimiento (o "").
@@ -519,6 +526,10 @@ func _effect(type: String) -> void:
 			# Morvane paga vida para pegar más y robarla.
 			hp = maxi(1, hp - 50)
 			power = HUNGER_TIME
+		"lift":
+			# Reaparece en el aire con un dash disponible.
+			air_dashes = 1
+			air_jumps = 0
 	game.emit({"type": type, "pos": pos + Vector2(0, -120), "fighter": index})
 
 
@@ -533,6 +544,8 @@ func start_move(id: String) -> void:
 	contact = ""
 	hits_done = {}
 	meter -= move.cost
+	charge -= move.charge
+	move_dir = -1 if move.steer and buf.rel_x(facing) < 0 else 1
 	vel = keep_vel
 	if was_ground:
 		vel.x *= 0.55
@@ -544,7 +557,7 @@ func _attack() -> void:
 	var m := move
 	if m.motion.has(frame):
 		var v: Vector2 = m.motion[frame]
-		vel = Vector2(v.x * facing, v.y)
+		vel = Vector2(v.x * facing * move_dir, v.y)
 	elif airborne() or vel.y < 0.0:
 		if frame > m.float_until:
 			_fall(data.gravity)
@@ -552,6 +565,10 @@ func _attack() -> void:
 		vel.x *= m.friction
 	if m.stop_on_contact and contact != "" and not airborne():
 		vel.x *= 0.4
+	if m.rebound != Vector2.ZERO and contact != "":
+		vel = Vector2(m.rebound.x * facing, m.rebound.y)
+		set_state(St.AIR)
+		return
 	if m.flash == frame:
 		game.super_flash(self)
 	if m.projectile.get("frame", -1) == frame:
@@ -604,6 +621,12 @@ func _try_cancels(in_hitstop: bool) -> bool:
 		return true
 	if in_hitstop:
 		return false
+	# Destello: corta cualquier golpe que haya conectado o que ya se esté recuperando.
+	var quick := "jU" if airborne() else "U"
+	if buf.pressed(Controls.U) and data.moves.has(quick) and data.moves[quick].rush and _can_afford(quick) \
+			and move.kind != "super" and not move.rush and (contact != "" or frame >= move.startup + move.active):
+		start_move(quick)
+		return true
 	if move.free_at(frame):
 		var any := _wanted_move("air" if airborne() else "ground")
 		if any != "" and any != move.id and _can_afford(any):
@@ -804,6 +827,7 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 	if not ((attacker.state == St.ATTACK and attacker.move.kind == "super")
 			or (attacker.state == St.GRAB and attacker.grab_id == "super")):
 		attacker.gain_meter(hit.damage * 0.11 * attacker.data.meter_gain)
+	attacker.charge = mini(attacker.data.charge_max, attacker.charge + 24)
 	gain_meter(hit.damage * 0.05)
 	facing = -dir
 	hitstop = hit.hitstop() + (4 if counter else 0)

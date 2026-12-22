@@ -206,6 +206,21 @@ static func hose(c: CanvasItem, curve: PackedVector2Array, w: float, col: Color,
 			c.draw_line(curve[i - 1] + off, curve[i] + off, hi, w * 0.22)
 
 
+## Chispazo: línea quebrada con borde de tinta y alma blanca. "seed_" cambia la forma.
+static func bolt(c: CanvasItem, a: Vector2, b: Vector2, amp: float, seed_: int, w: float, col: Color, outline := true) -> void:
+	var n := maxi(3, int(a.distance_to(b) / 26.0))
+	var side := (b - a).normalized().orthogonal()
+	var pts := PackedVector2Array([a])
+	for i in range(1, n):
+		var u := float(i) / n
+		pts.append(a.lerp(b, u) + side * (noise(seed_ * 13 + i * 7) - 0.5) * 2.0 * amp * (1.0 if i % 2 else -0.6))
+	pts.append(b)
+	if outline:
+		c.draw_polyline(pts, INK, w + 5.0)
+	c.draw_polyline(pts, col, w)
+	c.draw_polyline(pts, Color(1, 1, 1, col.a), w * 0.4)
+
+
 ## Red de pesca: óvalo de malla con plomos en el borde.
 static func draw_net(c: CanvasItem, at: Vector2, r: Vector2, ang: float, rope: Color, back := 0.0) -> void:
 	if back > 0.0:

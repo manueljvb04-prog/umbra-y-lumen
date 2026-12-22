@@ -109,7 +109,8 @@ func _push_apart() -> void:
 	var a := fighters[0]
 	var b := fighters[1]
 	for f in fighters:
-		if f.state in [Fighter.St.THROWN, Fighter.St.GRAB, Fighter.St.DOWN, Fighter.St.KO]:
+		if f.state in [Fighter.St.THROWN, Fighter.St.GRAB, Fighter.St.DOWN, Fighter.St.KO] \
+				or (f.state == Fighter.St.ATTACK and f.move.phases_at(f.frame)):
 			return
 	var ra := a.push_rect()
 	var rb := b.push_rect()
@@ -204,7 +205,7 @@ func _projectile_hits() -> void:
 		if at == null:
 			continue
 		var dir := p.facing
-		if p.kind == "beam" or p.kind == "maw":
+		if p.kind in ["beam", "maw", "storm"]:
 			at = Vector2(o.pos.x, clampf(o.pos.y - 110.0, p.rect().position.y, p.rect().end.y))
 		var data := p.final_hit if p.final_hit and p.hits_left == 1 else p.hit
 		var result := o.receive(data, p.owner, dir, p.scale, at)
@@ -213,7 +214,7 @@ func _projectile_hits() -> void:
 			continue
 		if p.owner.state == Fighter.St.ATTACK and p.owner.contact != "hit":
 			p.owner.contact = result
-		p.hitstop = 0 if p.attached else (3 if p.kind == "maw" else p.hit.hitstop())
+		p.hitstop = 0 if p.attached else (3 if p.kind in ["maw", "storm"] else p.hit.hitstop())
 		p.spend_hit()
 
 

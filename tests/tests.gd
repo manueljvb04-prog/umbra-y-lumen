@@ -8,7 +8,7 @@ var fails := 0
 var checks := 0
 
 
-const ALL := ["aurelio", "morvane", "salitre"]
+const ALL := ["aurelio", "morvane", "salitre", "voltia"]
 
 
 func _ready() -> void:
@@ -23,6 +23,7 @@ func _ready() -> void:
 		"soak": soak(int(args[1]) if args.size() > 1 else 1)
 		"frames": frames()
 		"new": novelties()
+		"training": training()
 		"flow": await flow()
 		"net": net(int(args[1]) if args.size() > 1 else 1)
 		"lobby": await lobby(args[1])
@@ -113,7 +114,7 @@ func rules() -> void:
 		play(ma, [[0, 0, 4], [F, 0, 2], [0, 0, 2], [F, 0, 2]])
 		ok(fa.state == Fighter.St.AIRDASH, who + ": airdash con 66")
 		play(ma, [[0, 0, 24], [F, 0, 2], [0, 0, 2], [F, 0, 2]])
-		ok(fa.state != Fighter.St.AIRDASH, who + ": solo un airdash por salto")
+		ok((fa.state == Fighter.St.AIRDASH) == (fa.data.air_dashes > 1), who + ": número de airdashes por salto")
 		# Airdash instantáneo 9-5-6
 		var mi := new_match(who, "aurelio", 900)
 		play(mi, [[U | F, 0, 5], [0, 0, 2], [F, 0, 3]])
@@ -147,7 +148,7 @@ func rules() -> void:
 		var mc := new_match(who, "aurelio", 110)
 		top[0] = 0
 		var see := func() -> void: top[0] = maxi(top[0], mc.fighters[1].combo_hits)
-		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | B, 0, 1], [B, 0, 1], [B | Controls.L, 0, 2], [0, 0, 60]], see)
+		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | (F if who == "voltia" else B), 0, 1], [F if who == "voltia" else B, 0, 1], [(F if who == "voltia" else B) | Controls.L, 0, 2], [0, 0, 60]], see)
 		ok(top[0] >= 4, "%s: gatling de 4 golpes, salieron %d" % [who, top[0]])
 		# 2H, salto cancelado, jM, jH
 		var mj := new_match(who, "aurelio", 110)
@@ -369,6 +370,69 @@ func novelties() -> void:
 		play(m, [[0, 0, 190]], func() -> void:
 			if absf(m.fighters[1].pos.x) > Match.WALL: ok(false, id + " saca al rival del escenario"))
 		ok(m.fighters[0].state == Fighter.St.IDLE and m.fighters[1].hp < 1000, id + " en la esquina")
+	# --- Voltia: la más rápida en todo
+	var vo := CharacterData.load_by_key("voltia")
+	for who: String in ["aurelio", "morvane", "salitre"]:
+		var o := CharacterData.load_by_key(who)
+		ok(vo.run_speed > o.run_speed and vo.walk_f > o.walk_f and vo.airdash_speed > o.airdash_speed and vo.air_dashes > o.air_dashes
+			and vo.moves["5L"].startup < o.moves["5L"].startup and vo.moves["5M"].startup < o.moves["5M"].startup and vo.hp < o.hp, "Voltia más rápida y frágil que " + who)
+	# Arco Voltaico: L atraviesa, M reaparece en el aire, H golpea al cruzar
+	var m2 := new_match("voltia", "aurelio", 150)
+	m2.fighters[0].start_move("214L")
+	play(m2, [[0, 0, 26]])
+	ok(m2.fighters[0].pos.x > m2.fighters[1].pos.x + 40 and m2.fighters[0].facing == -1, "214L aparece a la espalda")
+	m2 = new_match("voltia", "aurelio", 150)
+	m2.fighters[0].start_move("214M")
+	play(m2, [[0, 0, 13]])
+	ok(m2.fighters[0].state == Fighter.St.AIR and m2.fighters[0].air_dashes == 1, "214M queda libre en el aire")
+	m2 = new_match("voltia", "aurelio", 150)
+	m2.fighters[0].start_move("214H")
+	play(m2, [[0, 0, 40]])
+	ok(m2.fighters[1].hp < 1000 and m2.fighters[0].pos.x > m2.fighters[1].pos.x, "214H golpea y cruza")
+	# En la esquina no se sale del escenario
+	m2 = new_match("voltia", "aurelio", 120)
+	m2.fighters[0].pos.x = 830
+	m2.fighters[1].pos.x = 935
+	for id: String in ["214L", "214H", "236H", "super"]:
+		m2.fighters[0].meter = 100
+		m2.fighters[0].start_move(id)
+		play(m2, [[0, 0, 160]])
+		ok(absf(m2.fighters[0].pos.x) <= Match.WALL and m2.fighters[0].state == Fighter.St.IDLE, id + " de Voltia en la esquina")
+	# Picado: al conectar rebota y puede seguir
+	m2 = new_match("voltia", "aurelio", 260)
+	m2.fighters[0].pos.y = -190
+	m2.fighters[0].set_state(Fighter.St.AIR)
+	m2.fighters[0].start_move("j236")
+	var bounce := [false]
+	play(m2, [[0, 0, 45]], func() -> void: bounce[0] = bounce[0] or (m2.fighters[0].state == Fighter.St.AIR and m2.fighters[0].vel.y < -8 and m2.fighters[1].hp < 1000))
+	ok(bounce[0], "el picado rebota al conectar")
+	# Destello: gasta carga, corta golpes conectados y recuperaciones, y con atrás retrocede
+	for t: Array in [[0, 1.0], [B, -1.0]]:
+		m2 = new_match("voltia", "aurelio", 700)
+		var x0 := m2.fighters[0].pos.x
+		play(m2, [[Controls.U | t[0], 0, 2], [t[0], 0, 8]])
+		ok(signf(m2.fighters[0].pos.x - x0) == t[1] and absf(m2.fighters[0].pos.x - x0) > 90, "destello hacia %d" % t[1])
+	m2 = new_match("voltia", "aurelio", 700)
+	play(m2, [[Controls.H, 0, 2], [0, 0, 4], [Controls.U, 0, 2]])
+	ok(m2.fighters[0].move.id == "5H", "no corta un golpe que aún no ha salido")
+	play(m2, [[0, 0, 7], [Controls.U, 0, 2], [0, 0, 1]])
+	ok(m2.fighters[0].move != null and m2.fighters[0].move.id == "U", "corta la recuperación de un golpe fallado")
+	m2 = new_match("voltia", "aurelio", 700)
+	var used := [0]
+	for i in 200:
+		m2.tick(Controls.U if i % 16 == 0 else 0, 0)
+		for e in m2.take_events(): used[0] += int(e.type == "move" and e.id == "U")
+	ok(used[0] <= 3, "las cargas se agotan: %d destellos" % used[0])
+	# Combo que solo existe gracias al destello: 5H, destello, 5L, 5M
+	m2 = new_match("voltia", "aurelio", 110)
+	var chain := [0]
+	play(m2, [[Controls.H, 0, 2], [0, 0, 9], [Controls.U, 0, 3], [0, 0, 18], [Controls.L, 0, 2], [0, 0, 10], [Controls.M, 0, 2], [0, 0, 20]], func() -> void: chain[0] = maxi(chain[0], m2.fighters[1].combo_hits))
+	ok(chain[0] >= 3, "combo con destello: %d golpes" % chain[0])
+	# Super
+	m2 = new_match("voltia", "aurelio", 180)
+	m2.fighters[0].meter = 50
+	play(m2, _cmd("super", Controls.H) + [[0, 0, 240]])
+	ok(m2.fighters[1].hp < 780 and m2.fighters[1].hp > 600 and m2.fighters[0].state == Fighter.St.IDLE, "Tormenta Perfecta: %d" % m2.fighters[1].hp)
 	# Controles: cambiar, intercambiar y restaurar
 	Controls.rebind(0, Controls.U, KEY_X)
 	ok(Controls.binds[0][Controls.U] == [KEY_X], "asignar X al Único")
@@ -389,13 +453,110 @@ func novelties() -> void:
 	ok(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("musica"))) < 0.1 and int(Prefs.read("volumen", "musica", -1)) == 10, "música al máximo")
 
 
+func training() -> void:
+	# Entrenamiento con opciones dadas; devuelve combate y ayudante.
+	var make := func(o: Dictionary, a := "aurelio", b := "morvane", gap := 120.0) -> Array:
+		var m := Match.new()
+		m.setup(CharacterData.load_by_key(a), CharacterData.load_by_key(b), true)
+		m.fighters[0].pos.x = -gap / 2
+		m.fighters[1].pos.x = gap / 2
+		var tr := Training.new()
+		tr.opts.merge(o, true)
+		return [m, tr]
+	var run := func(k: Array, script: Array, each := Callable()) -> void:
+		for s: Array in script:
+			for i in int(s[1]):
+				var p: Array = k[1].inputs(k[0], bits(k[0].fighters[0], s[0]), func() -> int: return 0)
+				k[0].tick(p[0], p[1])
+				k[1].after_tick(k[0])
+				for e: Dictionary in k[0].take_events(): k[1].on_hit(e)
+				if each.is_valid(): each.call()
+	var D := Controls.DOWN
+	var full := 950
+	# Bloqueo: nunca, todo (alto, bajo y aéreo) y tras el primer golpe
+	var k: Array = make.call({"guard": 0})
+	run.call(k, [[Controls.M, 2], [0, 14]])
+	ok(k[0].fighters[1].hp < full, "bloqueo NUNCA recibe")
+	for id: String in ["5M", "2L", "6H", "236M", "214M"]:
+		k = make.call({"guard": 1})
+		k[0].fighters[0].start_move(id)
+		var least := [full]
+		run.call(k, [[0, 60]], func() -> void: least[0] = mini(least[0], k[0].fighters[1].hp))
+		ok(least[0] >= full - 12, "bloqueo TODO contra %s: %d" % [id, least[0]])
+	k = make.call({"guard": 2})
+	run.call(k, [[Controls.L, 2], [0, 34]])
+	ok(k[0].fighters[1].combo_hits == 0 and k[1].last_damage > 0, "TRAS EL PRIMER GOLPE recibe el primero")
+	var hits := [0]
+	k[1].last_damage = 0
+	run.call(k, [[Controls.L, 2], [0, 14]])
+	ok(k[1].last_damage == 0, "y bloquea el siguiente")
+	# Recuperación aérea: el rival se levanta en el aire si el combo no es real
+	for t: Array in [[0, false], [1, true], [2, true]]:
+		k = make.call({"tech": t[0]})
+		k[0].fighters[1].pos.y = -170
+		k[0].fighters[1].set_state(Fighter.St.AIR)
+		k[0].fighters[0].start_move("5M")
+		var saw := [false, 0.0]
+		run.call(k, [[0, 110]], func() -> void:
+			if k[0].fighters[1].state == Fighter.St.TECH:
+				saw[0] = true
+				saw[1] = k[0].fighters[1].vel.x)
+		ok(saw[0] == t[1] and (t[0] != 2 or saw[1] > 0.0), "recuperación aérea %d" % t[0])
+	# Reacción tras bloquear: sale en su primer frame libre
+	for t: Array in [[1, "5L"], [2, "623M"], [3, "throw"], [4, "U"]]:
+		k = make.call({"guard": 1, "react": t[0]})
+		k[0].fighters[0].start_move("5H")
+		var did := ["", 0, 0]
+		run.call(k, [[0, 60]], func() -> void:
+			var o: Fighter = k[0].fighters[1]
+			if o.state == Fighter.St.BLOCK: did[2] = k[0].tick_no
+			if o.move and did[0] == "":
+				did[0] = o.move.id
+				did[1] = k[0].tick_no - did[2])
+		ok(did[0] == t[1] and did[1] <= 2, "reacción %s: %s a los %d" % [t[1], did[0], did[1]])
+	# Reacción al levantarse
+	k = make.call({"react": 2})
+	k[0].fighters[0].start_move("214M")
+	var up := [false]
+	run.call(k, [[0, 130]], func() -> void:
+		var o: Fighter = k[0].fighters[1]
+		up[0] = up[0] or (o.move != null and o.move.id == "623M"))
+	ok(up[0], "623 al levantarse")
+	# Escapar de agarres
+	for e in 2:
+		k = make.call({"escape": e}, "aurelio", "morvane", 90.0)
+		k[0].fighters[0].start_move("throw")
+		var least := [full]
+		run.call(k, [[0, 50]], func() -> void: least[0] = mini(least[0], k[0].fighters[1].hp))
+		ok((least[0] == full) == (e == 1), "escape de agarres %d" % e)
+	# Tinta, posiciones y barra de frames
+	k = make.call({"ink": 1})
+	run.call(k, [[0, 2]])
+	ok(k[0].fighters[0].meter == 100.0, "tinta siempre llena")
+	for s: int in [-1, 1]:
+		k[1].spot = s
+		k[1].place(k[0])
+		ok(signf(k[0].fighters[1].pos.x) == s and k[0].fighters[0].facing == s and absf(k[0].fighters[1].pos.x) <= Match.WALL, "esquina %d" % s)
+	k = make.call({}, "aurelio", "morvane", 700.0)
+	run.call(k, [[Controls.H, 1], [0, 60]])
+	var count := {}
+	for c: Array in k[1].cells: count[c[0]] = count.get(c[0], 0) + 1
+	var mv: Move = k[0].fighters[0].data.moves["5H"]
+	ok(count.get(Training.Cell.STARTUP, 0) in [mv.startup - 1, mv.startup] and count.get(Training.Cell.ACTIVE, 0) == mv.active and absi(count.get(Training.Cell.RECOVERY, 0) - mv.recovery) <= 1,
+		"la barra mide el 5H: %s" % [count])
+	k = make.call({})
+	run.call(k, [[Controls.M, 2], [0, 48]])
+	ok(k[1].history.size() >= 2 and k[1].history[1][0] == Controls.M and k[1].history[1][1] == 2, "entradas en pantalla")
+	ok(k[1].last_move == "5M" and k[1].last_damage == 48 and k[0].advantage == 1, "datos del golpe: %s %d %+d" % [k[1].last_move, k[1].last_damage, k[0].advantage])
+
+
 func frames() -> void:
 	# Ventaja real medida jugando, al bloquear y al golpear en suelo.
 	for who: String in ALL:
 		print("\n", who, "  mov   inicio activo recup | bloqueo  golpe  daño")
 		for id: String in CharacterData.load_by_key(who).moves:
 			var mv: Move = CharacterData.load_by_key(who).moves[id]
-			if id.begins_with("j") or mv.kind in ["throw", "super", "unique"] or not mv.grab.is_empty():
+			if id.begins_with("j") or mv.kind in ["throw", "super", "unique"] or not mv.grab.is_empty() or (mv.hits.is_empty() and mv.projectile.is_empty()):
 				continue
 			var res: Array = []
 			var dmg := 0
@@ -478,18 +639,61 @@ func flow() -> void:
 	ok(me.state == Fighter.St.AIRDASH or me.air_dashes == 0, "dash aéreo con O")
 	await _wait(60)
 	await _tap(KEY_F2)
-	ok(main.battle.dummy == 1, "F2 cambia el rival")
+	ok(main.training.opts.stance == 1, "F2 cambia la postura del rival")
 	await _tap(KEY_ESCAPE)
-	ok(main.battle.paused and main.menu.screen == "pause", "Esc pausa")
+	ok(main.battle.paused and main.menu.screen == "train", "Esc pausa")
 	var t: int = main.battle.game.tick_no
 	await _wait(10)
 	ok(main.battle.game.tick_no == t, "la pausa detiene la partida")
 	await _tap(KEY_ESCAPE)
 	ok(not main.battle.paused, "Esc reanuda")
+	# Avanzar frame a frame
+	await _tap(KEY_F6)
+	t = main.battle.game.tick_no
+	await _wait(10)
+	ok(main.battle.game.tick_no == t, "F6 congela")
+	await _tap(KEY_F7)
+	await _tap(KEY_F7)
+	ok(main.battle.game.tick_no == t + 2, "F7 avanza de uno en uno: %d" % (main.battle.game.tick_no - t))
+	await _tap(KEY_F6)
+	# Grabar al rival y reproducirlo
+	await _tap(KEY_F2)
+	await _tap(KEY_F2)
+	await _tap(KEY_F2)
+	ok(main.training.opts.stance == 0, "la postura da la vuelta")
+	await _tap(KEY_F3)
+	await _tap(KEY_F4)
+	var rx: float = main.battle.game.fighters[1].pos.x
+	await _tap(KEY_A, 20)
+	ok(main.battle.game.fighters[1].pos.x < rx - 20, "al grabar manejo al rival")
+	await _tap(KEY_F4)
+	await _tap(KEY_F3)
+	rx = main.battle.game.fighters[1].pos.x
+	await _tap(KEY_F5)
+	await _wait(18)
+	ok(main.battle.game.fighters[1].pos.x < rx - 20 and main.training.tape_mode == Training.Tape.PLAY, "F5 reproduce la grabación")
+	await _tap(KEY_F5)
+	# Cambio de personaje al vuelo, dentro del menú de entrenamiento
+	await _tap(KEY_ESCAPE)
+	ok(main.menu.screen == "train", "menú de entrenamiento")
+	await _tap(KEY_RIGHT)
+	ok(main.battle.game.fighters[0].data.key == "morvane" and main.menu.visible and main.battle.paused, "cambio mi personaje sin salir")
+	await _tap(KEY_DOWN)
+	await _tap(KEY_LEFT)
+	ok(main.battle.game.fighters[1].data.key == "morvane" and main.battle.views[1].puppet.pal != main.battle.views[0].puppet.pal, "cambio al rival, con otra paleta")
+	await _tap(KEY_DOWN)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_RIGHT)
+	ok(main.training.opts.guard == 1, "opción de bloqueo")
+	await _tap(KEY_LEFT)
+	me = main.battle.game.fighters[0]
+	await _tap(KEY_ESCAPE)
+	t = main.battle.game.tick_no
+	await _wait(10)
+	ok(main.battle.game.tick_no > t and not main.menu.visible, "sigue el entrenamiento")
 	# Ajustes desde la pausa: volumen y cambiar una tecla pulsándola
 	await _tap(KEY_ESCAPE)
-	await _tap(KEY_DOWN)
-	await _tap(KEY_DOWN)
+	for i in 2 + Training.OPTIONS.size() + 2: await _tap(KEY_DOWN)
 	await _tap(KEY_ENTER)
 	ok(main.menu.screen == "settings", "ajustes desde la pausa")
 	var vol: int = Sfx.levels.general
@@ -543,7 +747,8 @@ func soak(seed_: int) -> void:
 	var route := [[], []]
 	var best: Array = []
 	for n in 12:
-		var pair: Array = [["aurelio", "morvane"], ["salitre", "aurelio"], ["morvane", "salitre"], ["morvane", "aurelio"], ["aurelio", "salitre"], ["salitre", "morvane"]][n % 6]
+		var pair: Array = [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
+			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"]][n % 12]
 		var m := Match.new()
 		m.setup(CharacterData.load_by_key(pair[0]), CharacterData.load_by_key(pair[1]))
 		var c1 := CpuPlayer.new(m.fighters[0], 1 + n % 2, seed_ * 100 + n)
@@ -594,7 +799,7 @@ func net(seed_: int) -> void:
 	rng.seed = seed_
 	for cfg: Array in [[0, 0.0, 0], [45, 0.05, 20], [110, 0.15, 70], [180, 0.25, 120]]:
 		var lag: int = cfg[0]
-		var duo: Array = ["salitre", ALL[(seed_ + lag) % 3]]
+		var duo: Array = ["voltia", ALL[(seed_ + lag) % 4]]
 		var games: Array = []
 		var rolls: Array = []
 		var cpus: Array = []
@@ -645,6 +850,7 @@ func net(seed_: int) -> void:
 		var clean := Match.new()
 		clean.setup(CharacterData.load_by_key(duo[0]), CharacterData.load_by_key(duo[1]))
 		var want: Array = []
+		var last_at := -1
 		var same := true
 		var checked := 0
 		for f in n:
@@ -654,10 +860,21 @@ func net(seed_: int) -> void:
 					same = same and StateIO.checksum(r.states[f]) == StateIO.checksum(StateIO.save(clean))
 			clean.tick(a.mine[f], b.mine[f])
 			for e in clean.take_events():
-				if e.type in Rollback.CRITICAL: want.append(e.type)
+				if e.type in Rollback.CRITICAL:
+					want.append(e.type)
+					last_at = f
 		ok(same and checked > 10, "lag %d: difiere de la partida limpia (%d estados)" % [lag, checked])
 		ok(a.mine.slice(0, n) == b.theirs.slice(0, n) and b.mine.slice(0, n) == a.theirs.slice(0, n), "lag %d: entradas distintas" % lag)
 		for i in 2:
+			# Un aviso recién confirmado se entrega en el tick siguiente: al cortar aquí puede seguir en cola.
+			var r: Rollback = rolls[i]
+			if crit[i].size() < want.size():
+				print("    J%d: aviso del frame %d de %d confirmados, en cola: %s" % [i + 1, last_at, n, r.held.keys()])
+			var keys := r.held.keys()
+			keys.sort()
+			for f: int in keys:
+				if f < n:
+					for e in r.held[f]: crit[i].append(e.type)
 			ok(crit[i].slice(0, want.size()) == want and crit[i].size() <= want.size() + 1, "lag %d: avisos %s, esperados %s" % [lag, crit[i], want])
 		print("  lag %3d ms, pérdida %2d %%: %d frames en 40 s, rebobinado máx %d, en %d %% de los frames, ping medido %d ms, tick más lento %.1f ms" % [lag, cfg[1] * 100, n, worst, 100 * rewinds / steps, a.ping, slowest / 1000.0])
 

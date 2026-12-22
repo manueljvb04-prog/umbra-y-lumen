@@ -4,8 +4,6 @@ extends Node2D
 
 signal finished(winner: int)
 
-enum Dummy { STAND, CROUCH, JUMP, GUARD, CPU }
-const DUMMY_NAMES := ["DE PIE", "AGACHADO", "SALTANDO", "BLOQUEA TODO", "CPU"]
 
 var game := Match.new()
 var views: Array[FighterView] = []
@@ -16,7 +14,8 @@ var cpus: Array = [null, null]
 var mode := "cpu"                # cpu | versus | training | demo | online
 var roll: Rollback              # solo en online
 var deaf := false               # hay un menú encima: no leer mis botones
-var dummy: int = Dummy.STAND
+var training: Training           # solo en entrenamiento; Main conserva la misma entre combates
+var step_once := false
 var film: ShaderMaterial
 var shake := 0.0
 var zoom := 1.15
@@ -48,6 +47,11 @@ func start(p1: String, p2: String, mode_: String, level := 1) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
+	if mode == "training":
+		if training == null:
+			training = Training.new()
+		training.clear()
+		training.place(game)
 	hud.setup(self)
 	layer.add_child(hud)
 	if mode in ["cpu", "demo", "training"]:
@@ -64,8 +68,10 @@ func go_online(side: int) -> Rollback:
 
 
 func _physics_process(_dt: float) -> void:
-	if not paused:
-		advance()
+	if paused or (training and training.frozen and not step_once):
+		return
+	step_once = false
+	advance()
 
 
 func _advance_online() -> void:
@@ -84,21 +90,6 @@ func _advance_online() -> void:
 func _inputs(i: int) -> int:
 	if forced[i] >= 0:
 		return forced[i]
-	if mode == "training" and i == 1 and dummy != Dummy.CPU:
-		var f := game.fighters[1]
-		match dummy:
-			Dummy.CROUCH: return Controls.DOWN
-			Dummy.JUMP: return Controls.UP
-			Dummy.GUARD:
-				var o := f.opp
-				var away: int = Controls.RIGHT if o.pos.x < f.pos.x else Controls.LEFT
-				var threat := o.state == Fighter.St.ATTACK or not game.projectiles.is_empty()
-				var low := threat and not o.airborne()
-				if o.move:
-					for h: HitData in o.move.hits:
-						low = low and h.guard != "high"
-				return (away if threat or f.state == Fighter.St.BLOCK else 0) | (Controls.DOWN if low else 0)
-		return 0
 	if cpus[i]:
 		return cpus[i].read()
 	return Controls.read(i)
@@ -108,7 +99,14 @@ func advance() -> void:
 	if roll:
 		_advance_online()
 		return
-	game.tick(_inputs(0), _inputs(1))
+	if training:
+		var pair := training.inputs(game, _inputs(0), _inputs.bind(1))
+		if forced[1] >= 0: pair[1] = forced[1]
+		game.tick(pair[0], pair[1])
+		training.after_tick(game)
+		fx.show_boxes = training.opts.boxes == 1
+	else:
+		game.tick(_inputs(0), _inputs(1))
 	for e in game.take_events():
 		_event(e)
 	_show()
@@ -151,6 +149,8 @@ func _camera(snap: bool) -> void:
 
 
 func _event(e: Dictionary) -> void:
+	if training:
+		training.on_hit(e)
 	fx.handle(e)
 	hud.handle(e)
 	match e.type:
@@ -159,7 +159,9 @@ func _event(e: Dictionary) -> void:
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play({"light": "zap_light", "water": "zap_water"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+			if e.element == "volt":
+				views[e.fighter].zap = 14 + e.level * 3
 			if e.ko:
 				shake = 16.0
 				Sfx.play("ko")
@@ -172,8 +174,10 @@ func _event(e: Dictionary) -> void:
 			if e.sound in ["light", "slash", "heavy", "huge", "whip"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
+			if e.sound == "blink":
+				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})
 		"super_flash":
 			Sfx.play("super")
 			var snd: String = game.fighters[e.fighter].move.sound
@@ -210,9 +214,9 @@ func _event(e: Dictionary) -> void:
 			finished.emit(e.winner)
 
 
-func cycle_dummy() -> void:
-	dummy = (dummy + 1) % DUMMY_NAMES.size()
-
-
 func reset_positions() -> void:
 	game.start_round()
+	training.clear()
+	training.place(game)
+	_camera(true)
+	_show()

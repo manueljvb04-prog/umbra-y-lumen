@@ -8,6 +8,7 @@ var iris := Iris.new()
 var mode := "cpu"
 var last_pair := ["aurelio", "morvane"]
 var net := Online.new()
+var training := Training.new()   # opciones y grabación sobreviven al cambio de personaje
 var queued: Array = []           # inicio online a la espera de que acabe la transición
 var prev := [0, 0]
 var prev_keys := {}
@@ -104,6 +105,7 @@ func _physics_process(_d: float) -> void:
 	var f1 := _edge(KEY_F1)
 	var f2 := _edge(KEY_F2)
 	var f3 := _edge(KEY_F3)
+	var lab := [_edge(KEY_F4), _edge(KEY_F5), _edge(KEY_F6), _edge(KEY_F7)]
 	if _edge(KEY_F11):
 		_toggle_fullscreen()
 	if iris.busy():
@@ -121,12 +123,39 @@ func _physics_process(_d: float) -> void:
 			battle.paused = mode != "online"
 			battle.deaf = true
 			menu.list_who = Menu.ROSTER.find(last_pair[net.side() if mode == "online" else 0])
-			menu.open("pause" if mode != "online" else "net_pause")
+			if mode == "training":
+				menu.training = training
+				menu.picks = [Menu.ROSTER.find(last_pair[0]), Menu.ROSTER.find(last_pair[1])]
+			menu.open({"online": "net_pause", "training": "train"}.get(mode, "pause"))
+		elif battle.mode == "training":
+			_training_keys(f1, f2, f3, lab)
 		elif f1:
 			battle.fx.show_boxes = not battle.fx.show_boxes
-		elif battle.mode == "training":
-			if f2: battle.cycle_dummy()
-			if f3: battle.reset_positions()
+
+
+func _training_keys(f1: bool, f2: bool, f3: bool, lab: Array) -> void:
+	if f1:
+		training.change("boxes", 1)
+		battle.fx.show_boxes = training.opts.boxes == 1
+	if f2:
+		training.change("stance", 1)
+	if f3:
+		# Con una dirección pulsada, reinicia en esa esquina; con abajo, en el centro.
+		var held := Controls.read(0)
+		if held & Controls.LEFT: training.spot = -1
+		elif held & Controls.RIGHT: training.spot = 1
+		elif held & Controls.DOWN: training.spot = 0
+		battle.reset_positions()
+	if lab[0]:
+		training.toggle_record()
+		Sfx.play("ui_ok")
+	if lab[1]:
+		training.toggle_play()
+		Sfx.play("ui_ok")
+	if lab[2]: training.frozen = not training.frozen
+	if lab[3] and training.frozen: battle.step_once = true
+	if f1 or f2 or lab.has(true):
+		battle.hud.step()
 
 
 func _toggle_fullscreen() -> void:
@@ -150,6 +179,15 @@ func _on_menu(what: String, value: Variant) -> void:
 			battle.paused = false
 			battle.deaf = false
 		"restart": iris.go(Vector2(640, 420), start_battle)
+		"train_chars":
+			# Cambio de personaje al vuelo, sin salir del menú.
+			last_pair = value
+			start_battle()
+			battle.paused = true
+			battle.deaf = true
+			menu.visible = true
+			battle._show()
+		"train_reset": battle.reset_positions()
 		"select":
 			iris.go(Vector2(640, 380), func() -> void:
 				_drop_battle()
@@ -229,6 +267,9 @@ func start_battle() -> void:
 	menu.visible = false
 	battle = Battle.new()
 	battle.film = film_mat
+	if mode == "training":
+		training.frozen = false
+		battle.training = training
 	add_child(battle)
 	battle.start(last_pair[0], last_pair[1], mode, menu.level)
 	battle.finished.connect(_on_finished)

@@ -22,6 +22,7 @@ var cape_prev: Array[Vector2] = []
 var ghosts: Array = []           # [pose, xform, edad]
 var tint := 0.0
 var tint_col := Color.WHITE
+var zap := 0                     # frames electrocutado
 
 
 func setup(fighter: Fighter, palette: int) -> void:
@@ -136,10 +137,11 @@ func step(frozen: bool) -> void:
 		for g in ghosts:
 			g[2] += 1
 		ghosts = ghosts.filter(func(g: Array) -> bool: return g[2] < 12)
-		var fast: bool = f.state == Fighter.St.AIRDASH or (f.state == Fighter.St.ATTACK and f.move.kind != "normal" and absf(f.vel.x) + absf(f.vel.y) > 11.0)
+		var fast: bool = f.state == Fighter.St.AIRDASH or (f.data.key == "voltia" and f.state == Fighter.St.RUN and f.frame > 6) or (f.state == Fighter.St.ATTACK and f.move.kind != "normal" and absf(f.vel.x) + absf(f.vel.y) > 11.0)
 		if fast and f.frame % 3 == 1:
 			ghosts.append([pose, xform(), 0])
 	tint = maxf(0.0, tint - 0.12)
+	zap = maxi(0, zap - 1)
 	self_modulate = Color.WHITE.lerp(tint_col * 2.4, tint * 0.8)
 	last_pos = f.pos
 	last_t = t
@@ -160,7 +162,8 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 	for e in trail:
 		e[2] += 1.0
 	trail = trail.filter(func(e: Array) -> bool: return e[2] < TRAIL_LIFE)
-	if f.state != Fighter.St.ATTACK or f.move.id in ["5L", "2L", "jL", "throw", "214L", "U", "jU"] or not f.move.grab.is_empty() or (f.data.key == "salitre" and f.move.kind != "normal"):
+	if f.state != Fighter.St.ATTACK or f.move.id in ["5L", "2L", "jL", "throw", "U", "jU"] or m_id_is_shoulder() or not f.move.grab.is_empty() or (f.data.key == "salitre" and f.move.kind != "normal") \
+			or (f.data.key == "voltia" and f.move.id.begins_with("236")):
 		return
 	var m := f.move
 	if m.id == "super" and f.data.key == "aurelio":
@@ -173,15 +176,20 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 		var u := (i + 1) / 8.0
 		var p := sample(anim, lerpf(last_t, t, u))
 		var x := puppet.body_xform(p, last_pos.lerp(f.pos, u), f.facing)
-		var b := puppet.blade(p, x)
+		var b := puppet.kick(p, x) if m.id in f.data.rig.get("kicks", []) else puppet.blade(p, x)
 		trail.append([b[0], b[1], 1.0 - u])
+
+
+## La embestida de hombro de Morvane no mueve la espada.
+func m_id_is_shoulder() -> bool:
+	return f.move.id == "214L" and f.data.key == "morvane"
 
 
 func _step_cape(frozen: bool) -> void:
 	if f.data.key == "salitre":
 		return
 	var x := xform()
-	var back := Vector2(-14, 6) if f.data.key == "aurelio" else Vector2(-24, 4)
+	var back: Vector2 = {"aurelio": Vector2(-14, 6), "voltia": Vector2(-8, -6)}.get(f.data.key, Vector2(-24, 4))
 	var top := x * (puppet.shoulder(pose) + back)
 	var seg := 17.0 if f.data.key == "aurelio" else 20.0
 	if cape.is_empty():
@@ -235,7 +243,10 @@ func _draw() -> void:
 			or (f.move.armored_at(f.frame) and f.armor_used < f.move.armor_max)):
 		_silhouette(pose, xform(), elem.lightened(0.25), 22.0)
 	_draw_cape()
-	puppet.draw(pose, xform(), clock)
+	if zap > 0 and clock % 6 < 3:
+		_draw_skeleton()
+	else:
+		puppet.draw(pose, xform(), clock)
 	_draw_trail()
 	if f.trapped:
 		var squeeze := 1.0 + 0.04 * sin(clock * 0.9)
@@ -247,7 +258,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = {"aurelio": 48.0, "morvane": 66.0}.get(f.data.key, 72.0)
+	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -260,8 +271,55 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
+## Bufanda luminosa: una cinta que delata lo rápido que va.
+func _draw_scarf() -> void:
+	var pts := PackedVector2Array(cape)
+	Ink.brush(self, pts, 21.0, Ink.INK)
+	Ink.brush(self, pts, 12.0, puppet.pal.cape)
+	draw_polyline(pts, puppet.pal.glow, 4.0)
+	var end := (cape[-1] - cape[-2]).normalized()
+	var n := end.orthogonal()
+	for s: float in [-1.0, 1.0]:
+		Ink.shape(self, PackedVector2Array([cape[-1] + n * 8.0 * s, cape[-1] + end * 24.0 + n * 11.0 * s, cape[-1] - n * 2.0 * s]), puppet.pal.cape, 4.0)
+
+
+## Radiografía de cartoon: el esqueleto del electrocutado, a parpadeos.
+func _draw_skeleton() -> void:
+	var x := xform()
+	var glow := Color("ffe45c") if clock % 4 < 2 else Color("6fb4ff")
+	_silhouette(pose, x, glow, 20.0)
+	_silhouette(pose, x, Ink.INK, 6.0)
+	draw_set_transform_matrix(x)
+	var bone := Color("f7f3e6")
+	var sh := puppet.shoulder(pose)
+	var hip: Vector2 = pose.hip
+	var up := (sh - hip).normalized()
+	var n := up.orthogonal()
+	draw_line(hip, sh, bone, 6.0)
+	for k in 4:
+		var q := hip.lerp(sh, 0.38 + k * 0.17)
+		draw_line(q - n * 17.0, q + n * 17.0, bone, 5.0)
+	draw_line(hip - n * 13.0, hip + n * 13.0, bone, 8.0)
+	for q: Array in [[hip, pose.ff + Vector2(-3, -10)], [hip, pose.fb + Vector2(-3, -10)], [sh, sh + pose.hf], [sh, sh + pose.hb]]:
+		var knee: Vector2 = (q[0] as Vector2).lerp(q[1], 0.5) + Vector2(6, 0)
+		for l: Array in [[q[0], knee], [knee, q[1]]]:
+			draw_line(l[0], l[1], bone, 6.0)
+			Ink.dot(self, l[1], 6.5, bone)
+	var skull: Vector2 = sh + Vector2(0, -puppet.rig.neck).rotated(deg_to_rad(pose.lean) * 0.8) + pose.hoff
+	Ink.dot(self, skull, 25.0, bone)
+	draw_rect(Rect2(skull + Vector2(-8, 14), Vector2(26, 16)), bone)
+	Ink.disc(self, skull + Vector2(1, 0), Vector2(6.5, 8), Ink.INK)
+	Ink.disc(self, skull + Vector2(17, 0), Vector2(5.5, 8), Ink.INK)
+	for k in 3:
+		draw_line(skull + Vector2(-2 + k * 7, 17), skull + Vector2(-2 + k * 7, 29), Ink.INK, 2.5)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 func _draw_cape() -> void:
 	if cape.is_empty():
+		return
+	if f.data.key == "voltia":
+		_draw_scarf()
 		return
 	var dark := f.data.key == "morvane"
 	var left := PackedVector2Array()
@@ -316,7 +374,7 @@ func _draw_trail() -> void:
 		return
 	var dark := f.data.key == "morvane"
 	var glow: Color = puppet.pal.glow
-	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2")}.get(f.data.key, Color("fff7dc"))
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff")}.get(f.data.key, Color("fff7dc"))
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]

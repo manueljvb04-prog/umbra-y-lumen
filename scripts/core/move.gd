@@ -24,6 +24,11 @@ var armor_max := 99              # golpes que aguanta la armadura
 var parry: Array = []            # [desde, hasta]: desvía golpes y proyectiles
 var free_cancel: Array = []      # [desde, hasta]: cancelable en cualquier cosa sin conectar
 var from_normals := false        # un Único que se puede encadenar tras un normal
+var phase: Array = []            # [desde, hasta]: atraviesa al rival
+var steer := false               # manteniendo atrás, el movimiento va hacia atrás
+var charge := 0                  # cargas de velocidad que gasta (Voltia)
+var rush := false                # cancela cualquier golpe conectado o en recuperación
+var rebound := Vector2.ZERO      # al conectar, sale rebotada en el aire
 var effect := {}                 # {frame, type}: efecto propio sobre el luchador
 var grab := {}                   # agarre de comando: range, air, time, end, path, hit, fx
 var projectile := {}             # {frame, type, offset, ...}
@@ -78,6 +83,7 @@ func _within(r: Array, f: int) -> bool:
 
 
 func parries_at(f: int) -> bool: return _within(parry, f)
+func phases_at(f: int) -> bool: return _within(phase, f)
 func free_at(f: int) -> bool: return _within(free_cancel, f)
 
 

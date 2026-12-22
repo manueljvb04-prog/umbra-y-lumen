@@ -89,7 +89,7 @@ func menus() -> void:
 		await snap("menu_" + s)
 	for s: String in ["select", "moves", "controls", "settings", "remap"]:
 		m.menu.open(s)
-		if s == "moves": m.menu.list_who = 2
+		if s == "moves": m.menu.list_who = 3
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
 
@@ -188,7 +188,7 @@ func supers() -> void:
 
 func demo() -> void:
 	# Partida CPU contra CPU a cámara rápida: busca errores de dibujo en vivo.
-	var b := _battle("morvane", "salitre", "demo", 420)
+	var b := _battle("voltia", "salitre", "demo", 420)
 	var n := 0
 	var t0 := Time.get_ticks_usec()
 	for i in 2400:
@@ -205,7 +205,7 @@ func demo() -> void:
 
 func perf() -> void:
 	# Coste real por frame: un tick y un dibujado, sin sincronización vertical.
-	var b := _battle("morvane", "salitre", "demo", 420)
+	var b := _battle("voltia", "salitre", "demo", 420)
 	var logic := 0
 	var worst := 0
 	var t0 := Time.get_ticks_usec()
@@ -270,3 +270,66 @@ func fisher() -> void:
 	_run(m, Controls.UP, 0, 6)
 	_run(m, 0, 0, 14)
 	await _shot(m, "fish_9_sj")
+
+
+func training() -> void:
+	var b := _battle("aurelio", "morvane", "training", 130)
+	b.forced = [0, -1]
+	var main: Node = b.get_parent()
+	for q: Array in [[Controls.L, 3], [0, 7], [Controls.M, 3], [0, 12], [Controls.H, 3], [0, 34]]:
+		b.forced[0] = q[0]
+		for i in q[1]: b.advance()
+	await _shot(b, "train_0_hit")
+	b.training.opts.boxes = 1
+	b.training.opts.guard = 1
+	b.training.tape_mode = Training.Tape.RECORD
+	b.forced = [Controls.H, 0]
+	for i in 17: b.advance()
+	await _shot(b, "train_1_boxes")
+	b.training.tape_mode = Training.Tape.OFF
+	main.menu.training = b.training
+	main.menu.open("train")
+	for i in 4: await get_tree().process_frame
+	await snap("train_2_menu")
+
+
+func volt() -> void:
+	var b := _battle("voltia", "aurelio", "versus", 420)
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	_run(b, 0, 0, 30)
+	await _shot(b, "volt_0_idle")
+	_run(b, F, 0, 2)
+	_run(b, 0, 0, 2)
+	_run(b, F, 0, 11)
+	await _shot(b, "volt_1_run")
+	_run(b, 0, 0, 40)
+	me.pos.x = -100
+	o.pos.x = 70
+	_run(b, Controls.H, 0, 2)
+	_run(b, 0, 0, 10)
+	await _shot(b, "volt_2_5H")
+	_run(b, 0, 0, 60)
+	me.pos.x = o.pos.x - 330
+	me.start_move("236M")
+	_run(b, 0, 0, 17)
+	await _shot(b, "volt_3_236")
+	_run(b, 0, 0, 3)
+	await _shot(b, "volt_4_zap")
+	_run(b, 0, 0, 80)
+	me.pos.x = o.pos.x - 150
+	me.meter = 100
+	me.start_move("super")
+	_run(b, 0, 0, 84)
+	await _shot(b, "volt_5_storm")
+	for i in 130:
+		_run(b, 0, 0, 1)
+		if b.game.projectiles.size() and b.game.projectiles[0].hits_left <= 1: break
+	_run(b, 0, 0, 4)
+	await _shot(b, "volt_6_bolt")
+	_run(b, 0, 0, 150)
+	me.pos = Vector2(o.pos.x - 220, -190)
+	me.set_state(Fighter.St.AIR)
+	me.start_move("j236")
+	_run(b, 0, 0, 15)
+	await _shot(b, "volt_7_dive")

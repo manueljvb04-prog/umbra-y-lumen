@@ -18,8 +18,22 @@ Son los de fábrica: se cambian en **Ajustes > Cambiar controles** (dos teclados
 | Agarre | U (o L+M) | Num 4 | L1 (LB) |
 | Corte de Tinta (50) | P (o M+H) | Num 0 | R2 (RT) |
 
-F11 pantalla completa · Esc pausa · F1 ver hitboxes. En entrenamiento: F2 cambia el rival, F3 reinicia.
+F11 pantalla completa · Esc pausa · F1 ver hitboxes. 
 En **Ajustes** también está el volumen general, de la música y de los efectos.
+
+## Entrenamiento
+
+**Esc** abre su menú: cambia tu personaje y el rival al momento, y decide cómo se comporta (postura, bloqueo, qué hace al
+recuperarse, recuperación aérea, escape de agarres y tinta). Las opciones se guardan.
+
+| Tecla | Función |
+|---|---|
+| F1 / F2 | Cajas de golpe / postura del rival |
+| F3 | Reiniciar. Con izquierda o derecha pulsada, en esa esquina; con abajo, en el centro |
+| F4 / F5 | Grabar al rival (lo manejas tú) / reproducirlo en bucle |
+| F6 / F7 | Congelar / avanzar un frame |
+
+Barra de frames: verde inicio, rojo activo, azul recuperación, amarillo golpeado, gris bloqueando, morado en el suelo.
 
 ## Online
 
@@ -52,16 +66,20 @@ El botón **Único** es una mecánica propia de cada uno.
   *Único, Hambre de Sombra:* paga 50 de vida y durante 7 s pega un 20 % más y roba vida.
 - **Tío Salitre** (agua, 1050): grappler pescador. Red que atrapa para seguir el combo, anzuelo que trae al rival,
   latigazos de caña y agarres de comando. *Único, Marejada:* avanza aguantando un golpe y se cancela en cualquier cosa.
+- **Miss Voltia** (electricidad, 880): rushdown retrofuturista. La más rápida en todo, con dos dashes aéreos, y la más frágil.
+  Atraviesa al rival, cae en picado y rebota. *Único, Destello:* gasta una carga de velocidad para cortar cualquier golpe
+  conectado o fallado; tiene tres, y correr las recarga antes.
 
 ## Dónde tocar cada cosa
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |
 | Controles de fábrica | `scripts/core/controls.gd` |
+| Modo entrenamiento | `scripts/core/training.gd`, `scripts/ui/training_hud.gd` |
 | Stage | `scripts/view/stage.gd` |
 | Efectos y proyectiles | `scripts/view/fx.gd` |
 | Filtro de película | `shaders/retro_film.gdshader` |
