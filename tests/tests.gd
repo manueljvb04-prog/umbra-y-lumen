@@ -8,7 +8,7 @@ var fails := 0
 var checks := 0
 
 
-const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe"]
+const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze"]
 
 
 func _ready() -> void:
@@ -687,6 +687,7 @@ func novelties() -> void:
 	scenery()
 	personality()
 	circus()
+	karate()
 	# Controles: cambiar, intercambiar y restaurar
 	Controls.rebind(0, Controls.U, KEY_X)
 	ok(Controls.binds[0][Controls.U] == [KEY_X], "asignar X al Único")
@@ -804,6 +805,73 @@ func training() -> void:
 	ok(k[1].last_move == "5M" and k[1].last_damage == 48 and k[0].advantage == 1, "datos del golpe: %s %d %+d" % [k[1].last_move, k[1].last_damage, k[0].advantage])
 
 
+func karate() -> void:
+	var kz := CharacterData.load_by_key("kaze")
+	# Ni un proyectil
+	var clean := true
+	for id: String in kz.moves:
+		clean = clean and kz.moves[id].projectile.is_empty() and kz.moves[id].landing_shot.is_empty()
+	ok(clean, "Kaze no lanza nada")
+	# Kime: de lejos pega más que de cerca, y las dos distancias conectan
+	for id: String in ["5M", "2M", "6M", "5H", "3H"]:
+		var tip: float = kz.moves[id].tip.from
+		var dmg: Array = []
+		for gap: float in [110.0, tip + 6.0]:
+			var m := new_match("kaze", "aurelio", gap)
+			var got := [0]
+			m.fighters[0].start_move(id)
+			if id == "6M" and gap > 150.0: m.fighters[1].pos.x += 48.0      # el paso adelante acorta la distancia
+			for i in 40:
+				m.tick(0, 0)
+				for e in m.take_events(): got[0] += int(e.type == "kime")
+			dmg.append(1000 - m.fighters[1].hp)
+			ok(got[0] == int(gap > 150.0), "%s a %d: kime %d" % [id, gap, got[0]])
+		ok(dmg[0] > 0 and dmg[1] > dmg[0] * 1.2, "%s: %d de cerca y %d en la punta" % [id, dmg[0], dmg[1]])
+	# Tai Sabaki: esquiva golpe y proyectil, da el premio y se gasta al acertar
+	for what: String in ["5M", "236M"]:
+		var m := new_match("kaze", "aurelio", 150 if what == "5M" else 420)
+		var k := m.fighters[0]
+		m.fighters[1].start_move(what)
+		var armed := false
+		for i in 80:
+			var near := false
+			if what == "5M": near = m.fighters[1].frame == 3
+			else:
+				for p in m.projectiles: near = near or p.pos.x - k.pos.x < 120.0
+			m.tick(Controls.U if near and k.state == Fighter.St.IDLE else 0, 0)
+			armed = armed or k.zanshin > 0
+		ok(armed and k.hp == kz.hp, "Tai Sabaki contra %s: premio %s, vida %d" % [what, armed, k.hp])
+	var ms := new_match("kaze", "aurelio", 110)
+	ms.fighters[0].zanshin = 100
+	ms.fighters[0].start_move("5H")
+	play(ms, [[0, 0, 30]])
+	ok(ms.fighters[1].hp <= 1000 - 84 and ms.fighters[0].zanshin == 0, "el premio da Kime de cerca y se gasta")
+	ms = new_match("kaze", "aurelio", 700)
+	play(ms, [[Controls.U, 0, 2], [0, 0, 40]])
+	ok(ms.fighters[0].zanshin == 0, "esquivar al aire no da nada")
+	# Oi-zuki M atraviesa un proyectil; el L no
+	for t: Array in [["236L", false], ["236M", true], ["236H", true]]:
+		var m := new_match("kaze", "aurelio", 420)
+		m.fighters[1].start_move("236M")
+		var done := false
+		for i in 90:
+			if not done and not m.projectiles.is_empty() and m.projectiles[0].pos.x - m.fighters[0].pos.x < 190.0:
+				m.fighters[0].start_move(t[0])
+				done = true
+			m.tick(0, 0)
+		ok((m.fighters[0].hp == kz.hp) == t[1], "%s contra proyectil: vida %d" % [t[0], m.fighters[0].hp])
+	# Cuadrícula de selección
+	var mn := Menu.new()
+	ok(mn._roam(0, Controls.DOWN) == 4 and mn._roam(4, Controls.DOWN) == 0 and mn._roam(1, Controls.UP) == 5, "arriba y abajo cambian de fila")
+	ok(mn._roam(7, Controls.RIGHT) == 0 and mn._roam(0, Controls.LEFT) == 7 and mn._roam(3, Controls.RIGHT) == 4, "los lados recorren todos")
+	# Ajustes guardados por la 0.5.1 con números
+	for t: Array in [[0, 0], [3, 3], [8, Stage.NAMES.size()], ["ciudad", 4], ["", 0], ["sala", Stage.NAMES.size()]]:
+		Prefs.write("combate", "escenario", t[0])
+		ok(mn._recall("combate", "") == t[1], "escenario guardado %s" % [t[0]])
+	Prefs._file = ConfigFile.new()
+	mn.free()
+
+
 func circus() -> void:
 	var U := Controls.UP
 	var D := Controls.DOWN
@@ -869,6 +937,59 @@ func circus() -> void:
 	mh.fighters[0].start_move("214L")
 	play(mh, [[0, 0, 32], [F, 0, 60]])
 	ok(mh.projectiles.size() == 1, "andando por debajo no pasa nada")
+	# Tragafuegos a través del aro: se gasta el aro y sale un fénix distinto con cada fuerza
+	var birds: Array = []
+	for k: Array in [["L", 150.0], ["M", 220.0], ["H", 300.0]]:
+		var m := new_match("flambe", "aurelio", 900)
+		var f := m.fighters[0]
+		var o := m.fighters[1]
+		f.start_move("214L")
+		play(m, [[0, 0, 40]])
+		m.projectiles[0].pos.x = f.pos.x + k[1]
+		f.start_move("236" + k[0])
+		var bird: Projectile = null
+		var low := 0.0
+		var wall := false
+		for i in 170:
+			m.tick(0, 0)
+			for p in m.projectiles:
+				if p.kind == "phoenix": bird = p
+			low = minf(low, o.pos.y)
+			wall = wall or o.bounce_wall
+		ok(bird != null, "236%s por el aro da un fénix" % k[0])
+		ok(o.hp < 1000 - 60, "el fénix %s llega a 900 de distancia: vida %d" % [k[0], o.hp])
+		var gone := true
+		for p in m.projectiles: gone = gone and p.kind != "hoop"
+		ok(gone, "el aro se gasta")
+		birds.append([bird.vel.x, low < -120.0, wall])
+	ok(birds[0][0] > birds[1][0] and birds[1][0] > birds[2][0], "velocidades distintas: %s" % [birds])
+	ok(not birds[0][1] and birds[1][1] and birds[2][2], "M levanta y H estampa: %s" % [birds])
+	# Sin aro, o si el fuego no lo alcanza, el 236 es el de siempre
+	for far_ in [false, true]:
+		var m := new_match("flambe", "aurelio", 900)
+		if far_:
+			m.fighters[0].start_move("214H")
+			play(m, [[0, 0, 40]])
+		m.fighters[0].start_move("236L")
+		var any := false
+		for i in 60:
+			m.tick(0, 0)
+			for p in m.projectiles: any = any or p.kind == "phoenix"
+		ok(not any and m.fighters[1].hp == 1000, "sin atravesar el aro no hay fénix")
+	# Meteoro a través del aro: explota al caer
+	var mm := new_match("flambe", "aurelio", 700)
+	mm.fighters[0].start_move("214M")
+	play(mm, [[0, 0, 40]])
+	mm.fighters[0].pos = Vector2(mm.projectiles[0].pos.x - 110, -250)
+	mm.fighters[0].set_state(Fighter.St.AIR)
+	mm.fighters[0].start_move("j236")
+	var saw := {}
+	for i in 60:
+		mm.tick(0, 0)
+		if mm.fighters[0].move: saw[mm.fighters[0].move.id] = true
+		for p in mm.projectiles: saw[p.kind] = true
+	ok(saw.has("j236F") and saw.has("blast"), "Meteoro por el aro: %s" % [saw.keys()])
+	ok(mm.fighters[0].state == Fighter.St.IDLE, "y acaba de pie")
 	# Fuego: quema después del golpe, no remata y no quema a quien se cubre
 	for guard: bool in [false, true]:
 		var m := new_match("flambe", "aurelio", 190)
@@ -993,7 +1114,7 @@ func scenery() -> void:
 	sel.input(Controls.RIGHT, 0, false, false)
 	sel.input(Controls.LEFT, 0, false, false)
 	sel.input(Controls.LEFT, 0, false, false)
-	ok(got == [["place", "castillo"], ["place", "sala"], ["place", "circo"]] and sel.screen == "pause", "la pausa cambia el escenario: %s" % [got])
+	ok(got == [["place", "castillo"], ["place", "sala"], ["place", Stage.NAMES.keys()[-2]]] and sel.screen == "pause", "la pausa cambia el escenario: %s" % [got])
 	sel.free()
 
 
@@ -1192,7 +1313,7 @@ func flow() -> void:
 	await _wait(3)
 
 
-## part: 1 los cinco primeros, 2 los cruces de Osario, 3 los de Flambé, 0 todos.
+## part: 1 los cinco primeros, 2 los cruces de Osario, 3 los de Flambé, 4 los de Kaze, 0 todos.
 func soak(seed_: int, part := 0) -> void:
 	# CPU contra CPU: busca bloqueos, valores imposibles y combos infinitos.
 	var max_combo := 0
@@ -1205,14 +1326,16 @@ func soak(seed_: int, part := 0) -> void:
 	var dealt := {}
 	var route := [[], []]
 	var best: Array = []
-	for n in range([0, 0, 20, 30][part], [42, 20, 30, 42][part]):
+	for n in range([0, 0, 20, 30, 42][part], [56, 20, 30, 42, 56][part]):
 		var pair: Array = [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
 			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"],
 			["toki", "aurelio"], ["morvane", "toki"], ["toki", "salitre"], ["voltia", "toki"], ["aurelio", "toki"], ["toki", "morvane"], ["salitre", "toki"], ["toki", "voltia"],
 			["osario", "aurelio"], ["morvane", "osario"], ["osario", "salitre"], ["voltia", "osario"], ["osario", "toki"],
 			["aurelio", "osario"], ["osario", "morvane"], ["salitre", "osario"], ["osario", "voltia"], ["toki", "osario"],
 			["flambe", "aurelio"], ["morvane", "flambe"], ["flambe", "salitre"], ["voltia", "flambe"], ["flambe", "toki"], ["osario", "flambe"],
-			["aurelio", "flambe"], ["flambe", "morvane"], ["salitre", "flambe"], ["flambe", "voltia"], ["toki", "flambe"], ["flambe", "osario"]][n]
+			["aurelio", "flambe"], ["flambe", "morvane"], ["salitre", "flambe"], ["flambe", "voltia"], ["toki", "flambe"], ["flambe", "osario"],
+			["kaze", "aurelio"], ["morvane", "kaze"], ["kaze", "salitre"], ["voltia", "kaze"], ["kaze", "toki"], ["osario", "kaze"], ["kaze", "flambe"],
+			["aurelio", "kaze"], ["kaze", "morvane"], ["salitre", "kaze"], ["kaze", "voltia"], ["toki", "kaze"], ["kaze", "osario"], ["flambe", "kaze"]][n]
 		var m := Match.new()
 		m.setup(CharacterData.load_by_key(pair[0]), CharacterData.load_by_key(pair[1]))
 		var c1 := CpuPlayer.new(m.fighters[0], 1 + n % 2, seed_ * 100 + n)
@@ -1263,7 +1386,7 @@ func net(seed_: int) -> void:
 	rng.seed = seed_
 	for cfg: Array in [[0, 0.0, 0], [45, 0.05, 20], [110, 0.15, 70], [180, 0.25, 120]]:
 		var lag: int = cfg[0]
-		var duo: Array = ["flambe", ALL[(seed_ + lag) % 7]]
+		var duo: Array = ["kaze", ALL[(seed_ + lag) % 8]]
 		var games: Array = []
 		var rolls: Array = []
 		var cpus: Array = []

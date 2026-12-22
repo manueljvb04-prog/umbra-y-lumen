@@ -29,6 +29,11 @@ var steer := false               # manteniendo atrás, el movimiento va hacia at
 var charge := 0                  # cargas de velocidad que gasta (Voltia)
 var rush := false                # cancela cualquier golpe conectado o en recuperación
 var hold := {}                   # {at, levels}: mantener el botón carga el golpe; al soltar pasa a "id+" o "id++"
+var tip := {}                    # Kime: {from, hit}: a partir de esa distancia el golpe mejora
+var tip_hits: Array = []         # las mismas ventanas de golpe, ya mejoradas
+var dodge := false               # esquivar algo con su invencibilidad da Kime
+var pierce: Array = []           # [desde, hasta]: los proyectiles no le dan
+var through := {}                # proyectil en que se convierte su llamarada al cruzar el aro
 var swing := {}                  # trapecio: {from, to, reach, low, rise}
 var landing_shot := {}           # proyectil que suelta al caer al suelo
 var rebound := Vector2.ZERO      # al conectar, sale rebotada en el aire
@@ -60,6 +65,11 @@ static func make(id_: String, d: Dictionary) -> Move:
 		else:
 			assert(k in m, "Move sin campo: " + k)
 			m.set(k, d[k])
+	if not m.tip.is_empty():
+		var better: Dictionary = d.hit.duplicate()
+		better.merge({"from": d.startup, "to": d.startup + d.active - 1})
+		better.merge(d.tip.hit, true)
+		m.tip_hits = [HitData.make(better)]
 	return m
 
 
@@ -88,6 +98,9 @@ func _within(r: Array, f: int) -> bool:
 func parries_at(f: int) -> bool: return _within(parry, f)
 func phases_at(f: int) -> bool: return _within(phase, f)
 func free_at(f: int) -> bool: return _within(free_cancel, f)
+
+
+func pierces_at(f: int) -> bool: return _within(pierce, f)
 
 
 func armored_at(f: int) -> bool:

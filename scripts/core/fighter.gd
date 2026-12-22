@@ -17,6 +17,7 @@ const PARRY_FREEZE := 24         # lo que queda vendido quien golpea a un desví
 const CHARGE := 240              # frames que tarda en llenarse una carga de velocidad
 const PUDDLE_TIME := 540         # 9 segundos de charco
 const PUDDLE_HALF := 105.0
+const ZANSHIN := 150            # lo que dura el premio por esquivar
 const CARRY := 14.0              # inercia máxima que la carrera pasa al salto
 const HUNGER_TIME := 420         # duración del Hambre de Morvane
 
@@ -50,6 +51,7 @@ var charge := 0                  # reserva de velocidad (Voltia)
 var plates := 0                  # placas de roca: cada una absorbe un golpe
 var hold_time := 0               # frames que lleva cargando el golpe actual
 var hold_button := 0
+var zanshin := 0                 # frames con el próximo golpe garantizado en Kime
 var burn := 0                    # frames que me quedan ardiendo
 var swing_x := 0.0               # punto del que cuelga el trapecio
 var swung := false               # ya lo ha usado en este salto
@@ -97,6 +99,7 @@ func reset_round(x: float) -> void:
 	power = 0
 	puddle_time = 0
 	burn = 0
+	zanshin = 0
 	swung = false
 	plates = 0
 	charge = mini(data.charge_max, CHARGE * 2)
@@ -164,6 +167,27 @@ func invulnerable(against_air := false) -> bool:
 		St.ATTACK:
 			return move.invuln_at(frame, against_air)
 	return false
+
+
+## Esquivando a propósito, con invencibilidad.
+func dodging() -> bool:
+	return state == St.ATTACK and move.dodge and move.invuln_at(frame, false)
+
+
+## Ha visto pasar un ataque: gana el Kime y puede contestar ya. Una vez por esquiva.
+func dodged(at: Vector2) -> void:
+	if hits_done.has(-1):
+		return
+	hits_done[-1] = true
+	zanshin = ZANSHIN
+	frame = maxi(frame, int(move.free_cancel[0]) - 1)
+	gain_meter(8.0)
+	game.emit({"type": "dodge", "pos": at, "fighter": index})
+
+
+## Este golpe lleva Kime: por distancia o por haber esquivado antes.
+func keen() -> bool:
+	return not move.tip_hits.is_empty() and (zanshin > 0 or absf(opp.pos.x - pos.x) >= float(move.tip.from))
 
 
 func holding_back(from_dir: int) -> bool:
@@ -255,6 +279,8 @@ func tick() -> void:
 		power -= 1
 	if puddle_time > 0:
 		puddle_time -= 1
+	if zanshin > 0:
+		zanshin -= 1
 	if burn > 0:
 		burn -= 1
 		if burn % 7 == 0 and hp > 1 and not game.locked:

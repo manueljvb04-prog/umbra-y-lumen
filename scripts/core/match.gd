@@ -130,19 +130,42 @@ func _wants_skip() -> bool:
 	return false
 
 
-## Flambé atraviesa su aro por el aire: sale disparado, en llamas.
+## El aro de Flambé transforma lo que lo atraviesa: su llamarada sale hecha un fénix, y
+## él mismo, por el aire, sale disparado en llamas.
 func _hoops() -> void:
-	for p in projectiles:
+	for p: Projectile in projectiles.duplicate():
 		var f := p.owner
-		if p.kind != "hoop" or p.dying > 0 or p.age < p.delay or not f.airborne():
+		if p.kind != "hoop" or p.dying > 0 or p.age < p.delay:
 			continue
-		var free: bool = f.state in [Fighter.St.AIR, Fighter.St.AIRDASH] or (f.state == Fighter.St.ATTACK and (not f.move.swing.is_empty() or f.move.kind == "normal"))
+		if _flame_through(p, f):
+			continue
+		if not f.airborne():
+			continue
+		var free: bool = f.state in [Fighter.St.AIR, Fighter.St.AIRDASH] or (f.state == Fighter.St.ATTACK and (not f.move.swing.is_empty() or f.move.kind == "normal" or f.move.id == "j236"))
 		if not free or absf(f.vel.x) < 3.0 or absf(f.pos.x - p.pos.x) > 44.0 or absf(f.pos.y - 100.0 - p.pos.y) > 105.0:
 			continue
 		p.kill()
 		f.facing = 1 if f.vel.x > 0.0 else -1
-		f.start_move("jT")
+		f.start_move("j236F" if f.state == Fighter.St.ATTACK and f.move.id == "j236" else "jT")
 		emit({"type": "hoop", "pos": p.pos, "fighter": f.index})
+
+
+func _flame_through(hoop: Projectile, f: Fighter) -> bool:
+	if f.state != Fighter.St.ATTACK or f.move.through.is_empty():
+		return false
+	for q in projectiles:
+		if q.owner == f and q.kind == "flame" and q.dying == 0 and q.age >= 3 and q.rect().intersects(hoop.rect()):
+			hoop.kill()
+			# La llamarada acaba en el aro; de ahí en adelante, el fuego es el fénix
+			var reach := (hoop.pos.x - f.pos.x) * f.facing
+			q.hits_left = mini(q.hits_left, 1)
+			q.box.size.x = maxf(20.0, reach - q.box.position.x)
+			var d: Dictionary = f.move.through.duplicate()
+			d.offset = Vector2(reach, -140.0 - f.pos.y)
+			spawn_projectile(f, d)
+			emit({"type": "hoop", "pos": hoop.pos, "fighter": f.index, "big": true})
+			return true
+	return false
 
 
 func _push_apart() -> void:
@@ -192,11 +215,18 @@ func _strikes() -> void:
 		if f.state != Fighter.St.ATTACK or f.hitstop > 0 or f.move.kind == "throw":
 			continue
 		var i := f.move.hit_index(f.frame)
-		if i < 0 or f.hits_done.has(i) or o.invulnerable(f.airborne()):
+		if i < 0 or f.hits_done.has(i):
 			continue
 		var at: Variant = _overlap(f.hitboxes(), o.hurtboxes())
-		if at != null:
-			found.append([f, i, at, f.move.hits[i], f.facing])
+		if at == null:
+			continue
+		if o.invulnerable(f.airborne()):
+			if o.dodging():
+				o.dodged(at)
+				f.hits_done[i] = true      # lo esquivado, esquivado está
+			continue
+		var keen := f.keen()
+		found.append([f, i, at, f.move.tip_hits[i] if keen else f.move.hits[i], f.facing, keen])
 	for c: Array in found:
 		var f: Fighter = c[0]
 		var hit: HitData = c[3]
@@ -208,6 +238,9 @@ func _strikes() -> void:
 				f.hitstop = Fighter.PARRY_FREEZE
 				continue
 			f.on_contact(c[1], result)
+			if c[5] and result == "hit":
+				f.zanshin = 0
+				emit({"type": "kime", "pos": c[2], "fighter": f.index})
 			f.hitstop = hit.hitstop()
 			_corner_pushback(f, hit, dir)
 
@@ -239,7 +272,15 @@ func _projectile_hits() -> void:
 		if not p.active():
 			continue
 		var o := p.owner.opp
+		if o.state == Fighter.St.ATTACK and o.move.pierces_at(o.frame):
+			continue
 		if o.invulnerable(false):
+			if o.dodging():
+				var near: Variant = _overlap([p.rect()], o.hurtboxes())
+				if near != null:
+					o.dodged(near)
+					p.missed = p.hits_left <= 1
+					p.cooldown = 16
 			continue
 		if p.kind == "corpse" and not p.loosed and o.throw_protect > 3 and o.state != Fighter.St.BLOCK:
 			continue               # recién levantado hay dos frames para un golpe invencible

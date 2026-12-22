@@ -190,7 +190,7 @@ func _event(e: Dictionary) -> void:
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire", "petal": "zap_petal"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
 			if e.element == "volt":
 				views[e.fighter].zap = 14 + e.level * 3
 			if e.ko:
@@ -212,6 +212,10 @@ func _event(e: Dictionary) -> void:
 				Sfx.play("quake", 1.15, -4.0)
 			elif e.kind == "colossus":
 				Sfx.play("quake", 0.6, 2.0, 0.34)
+			elif e.kind == "blast":
+				shake = 12.0
+				Sfx.play("cannon", 1.1)
+				Sfx.play("zap_fire", 0.7)
 			elif e.kind == "firework":
 				shake = 13.0
 				Sfx.play("cannon", 1.3)
@@ -221,9 +225,16 @@ func _event(e: Dictionary) -> void:
 			elif e.kind == "parade":
 				for i in 5:
 					Sfx.play("bones", 0.9 + 0.12 * (i % 3), -3.0, 0.1 + i * 0.42)
+		"kime":
+			shake = maxf(shake, 9.0)
+			Sfx.play("kiai", 1.15, -3.0)
+		"dodge": Sfx.play("zap_petal", 1.4)
 		"hoop":
 			shake = maxf(shake, 5.0)
 			Sfx.play("cast_fire", 1.35)
+			if e.get("big", false):
+				shake = 11.0
+				Sfx.play("cannon", 1.45, -2.0)
 		"obey": Sfx.play("bones" if e.kind == "corpse" else "cast_soul", 1.25)
 		"clutch": Sfx.play("bones", 1.3, -6.0)
 		"puddle": Sfx.play("splash", 0.85)
@@ -237,7 +248,7 @@ func _event(e: Dictionary) -> void:
 			if e.sound in ["light", "slash", "heavy", "huge", "whip", "chain"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 			if e.sound == "blink":
 				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})

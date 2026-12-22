@@ -16,6 +16,7 @@ var queue: Array = []                # [bits relativos, frames]
 var guard_serial := -1
 var guard_now := false
 var parry_serial := -1
+var whiff_serial := -1
 var combo_serial := -1
 var wait := 0
 
@@ -50,6 +51,10 @@ func _decide() -> int:
 	if guard != 0:
 		queue.clear()
 		return guard
+	if me.data.key == "kaze" and me.zanshin > 0 and me.state == Fighter.St.ATTACK and me.move.dodge and queue.is_empty():
+		# Esquiva con premio: contestar con el golpe que llegue
+		var d := absf(o.pos.x - me.pos.x)
+		_press(Controls.H if d < 250.0 else FWD | Controls.M)
 	if me.state == Fighter.St.ATTACK and me.contact != "" and combo_serial != me.state_serial:
 		combo_serial = me.state_serial
 		_follow_up()
@@ -103,6 +108,10 @@ func _guard() -> int:
 		parry_serial = o.state_serial
 		if _chance(0.05 + 0.06 * level):
 			return Controls.U      # Égida: desviar en vez de cubrirse
+	if me.data.key == "kaze" and me.actionable() and not me.airborne() and parry_serial != o.state_serial:
+		parry_serial = o.state_serial
+		if _chance(0.05 + 0.05 * level):
+			return Controls.U      # Tai Sabaki: dejarlo pasar y contestar
 	if not guard_now and me.state != Fighter.St.BLOCK:
 		return 0
 	return BACK | (Controls.DOWN if how != "high" and not o.airborne() else 0)
@@ -165,6 +174,9 @@ func _follow_up() -> void:
 		return
 	if who == "flambe":
 		_flambe_follow(m, hit)
+		return
+	if who == "kaze":
+		_kaze_follow(m, hit)
 		return
 	match m.id:
 		"5L", "2L":
@@ -257,6 +269,9 @@ func _ground_plan(dist: float) -> void:
 		return
 	if who == "flambe":
 		_flambe_plan(dist, r)
+		return
+	if who == "kaze":
+		_kaze_plan(dist, r)
 		return
 	if dist > 520.0:
 		if r < 0.30: _special("236", _any())
@@ -548,6 +563,12 @@ func _flambe_plan(dist: float, r: float) -> void:
 	var hoop: Projectile = null
 	for p in me.game.projectiles:
 		if p.owner == me and p.kind == "hoop" and p.dying == 0: hoop = p
+	# Llamarada a través del aro si está a tiro y el rival detrás
+	if hoop and hoop.age >= hoop.delay:
+		var gap := (hoop.pos.x - me.pos.x) * me.facing
+		if gap > 70.0 and gap < 330.0 and dist > gap - 40.0 and _chance(0.3 + 0.1 * level):
+			_special("236", Controls.H if gap > 240.0 else (_any() if gap < 170.0 else Controls.M))
+			return
 	# Un aro entre los dos: a por él
 	if hoop and (hoop.pos.x - me.pos.x) * me.facing > 60.0 and _chance(0.35):
 		queue = [[Controls.UP | FWD, 5], [FWD, 6], [Controls.DASH | FWD, 2], [FWD, 14]]
@@ -591,3 +612,64 @@ func _flambe_follow(m: Move, hit: bool) -> void:
 		"5H":
 			if hit and _chance(0.4): _press(Controls.U)
 			else: _special("236", Controls.L if hit or _chance(0.5) else Controls.M)
+
+
+## Kaze: rondar el límite de su patada, castigar lo que falle el rival y no regalar nada.
+func _kaze_plan(dist: float, r: float) -> void:
+	var o := me.opp
+	# Castigar un golpe fallado
+	# Se decide una sola vez por golpe y con tiempo de reacción, como haría una persona.
+	var late: bool = o.state == Fighter.St.ATTACK and not o.move.hits.is_empty() and o.frame > int(o.move.hits[-1].to) + REACTION[level] / 2
+	var punish := false
+	if late and whiff_serial != o.state_serial:
+		whiff_serial = o.state_serial
+		punish = dist < 330.0 and _chance(0.2 + 0.2 * level)
+	if punish:
+		if dist < 215.0: _press(Controls.H)
+		elif dist < 250.0: _press(FWD | Controls.M)
+		else: _special("236", Controls.M)
+		return
+	if dist > 480.0:
+		if r < 0.60: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(10, 20)]]
+		elif r < 0.72: queue = [[Controls.UP | FWD, 5], [FWD, 8]]
+		elif r < 0.80: _special("236", Controls.H)
+		else: queue = [[FWD, rng.randi_range(10, 24)]]
+	elif dist > 255.0:
+		if r < 0.52: queue = [[FWD, rng.randi_range(4, 12)]]
+		elif r < 0.64: _special("236", Controls.M if dist < 340.0 else Controls.H)
+		elif r < 0.76: queue = [[Controls.DASH | FWD, 2], [FWD, 7], [Controls.DOWN | Controls.M, 2]]
+		elif r < 0.84: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 2]]
+		else: queue = [[BACK, rng.randi_range(4, 12)]]
+	elif dist > 165.0:
+		# Aquí vive: la punta de la patada
+		if r < 0.20: _press(Controls.M)
+		elif r < 0.40: _press(Controls.DOWN | Controls.M)
+		elif r < 0.52: _press(FWD | Controls.M)
+		elif r < 0.62: _press(Controls.H)
+		elif r < 0.71: _press(Controls.DOWN | FWD | Controls.H)
+		elif r < 0.78: _special("214", _any())
+		elif r < 0.84: queue = [[FWD, 5]]
+		else: queue = [[BACK, rng.randi_range(5, 12)]]
+	else:
+		if r < 0.24: _press(Controls.L)
+		elif r < 0.46: _press(Controls.DOWN | Controls.L)
+		elif r < 0.60 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.70: _press(FWD | Controls.H)
+		elif r < 0.92: queue = [[BACK, rng.randi_range(8, 16)]]      # recuperar su distancia
+		else: queue = [[Controls.DASH | BACK, 2], [0, 14]]
+
+
+func _kaze_follow(m: Move, hit: bool) -> void:
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M", "6M":
+			if hit and me.opp.pos.distance_to(me.pos) < 150.0 and _chance(0.4): _press(Controls.DOWN | Controls.H)
+			elif hit: _press(Controls.H if _chance(0.6) else Controls.DOWN | FWD | Controls.H)
+			elif _chance(0.35): _special("236", Controls.L)
+		"5H":
+			_special("236" if hit else "214", (Controls.H if _chance(0.5) else Controls.M) if hit else Controls.L)
+		"3H":
+			if hit: _special("236", Controls.M)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]

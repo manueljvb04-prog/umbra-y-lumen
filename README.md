@@ -78,9 +78,13 @@ El botón **Único** es una mecánica propia de cada uno.
   *Abrazo de la Fosa (214):* un cadáver sujeta los tobillos del rival al levantarse; no puede saltar ni correr y debe
   cubrirse mientras Osario elige entre alto y bajo. Sin derribo previo solo muerde dos veces.
   *Único, ¡Obedeced!:* lanza a los muertos que haya fuera. Sin muertos, la cadena arrastra al rival.
-- **Monsieur Flambé** (fuego, 950): trapecista. Dos saltos en el aire y golpes aéreos que se cancelan entre sí; en tierra es
+- **Monsieur Flambé** (fuego, 980): trapecista. Dos saltos en el aire y golpes aéreos que se cancelan entre sí; en tierra es
   del montón. *Único, Trapecio:* se balancea en lo alto y suelta desde ahí cualquier golpe, salto o dash (uno por salto).
-  *Aro de Fuego (214):* si lo atraviesa por el aire sale disparado en llamas. Su fuego quema un rato, pero no remata.
+  *Aro de Fuego (214):* si lo atraviesa por el aire sale disparado en llamas. Y si es su
+  llamarada (236) la que cruza el aro, sale convertida en un fénix (`through` en su ficha). Su fuego quema, pero no remata.
+- **Sensei Kaze** (pétalos, 900): karateka de fundamentos, sin proyectiles. *Kime:* 5M, 2M, 6M, 5H y 3H pegan más si
+  conectan con la punta (`tip` en su ficha). *Único, Tai Sabaki:* esquiva; si esquiva algo de verdad, el siguiente golpe
+  lleva Kime a cualquier distancia. 236M y 236H atraviesan proyectiles (`pierce`).
 
 Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++` (ver `_tiers` en `toki.gd`).
 
@@ -88,7 +92,7 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd`, `kaze.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |

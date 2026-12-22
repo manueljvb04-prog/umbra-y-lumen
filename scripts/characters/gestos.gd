@@ -74,6 +74,17 @@ static func add(c: CharacterData) -> void:
 			for k in 5:
 				idle.append([10 + k * 14, {"hf": Vector2(40, -30 if k % 2 else 14), "sw": -62.0 + 360.0 * ceilf(k / 2.0), "hb": Vector2(30, 10 if k % 2 else -26), "head": -12.0 if k % 2 else 0.0, "face": "happy"}])
 			idle.append([82, {"sw": 658.0}])
+		"kaze":
+			# Junta los pies y saluda
+			var stand := {"hip": hip + Vector2(2, -13), "ff": Vector2(14, 0), "fb": Vector2(-14, 0), "hf": Vector2(4, 58), "hb": Vector2(14, 58), "lean": 0.0, "face": "calm"}
+			win = [stand, stand, Anims.full(stand, {"lean": 38.0, "head": 18.0, "hf": Vector2(20, 50), "hb": Vector2(28, 50), "face": "happy"}), Anims.full(stand, {"lean": 38.0, "head": 18.0, "hf": Vector2(20, 50), "hb": Vector2(28, 50), "face": "happy"})]
+			beat = 26
+			# «Ven»: palma hacia arriba y dos dedos
+			var come := {"hb": Vector2(84, -8), "hf": Vector2(-6, 40), "lean": -2.0}
+			tease = [[10, come], [18, Anims.full(come, {"hb": Vector2(68, -18)})], [26, come], [34, Anims.full(come, {"hb": Vector2(68, -18)})], [46, Anims.full(come, {"face": "happy"})]]
+			# Se ajusta el cinturón de un tirón
+			var tie := {"hf": Vector2(18, 54), "hb": Vector2(28, 54), "head": 16.0, "lean": 6.0, "hip": hip + Vector2(0, -8), "ff": Vector2(28, 0), "fb": Vector2(-28, 0)}
+			idle = [[14, tie], [30, tie], [35, Anims.full(tie, {"hf": Vector2(-22, 48), "hb": Vector2(62, 46), "head": -4.0, "sq": Vector2(1.03, 0.98)})], [56, Anims.full(tie, {"hf": Vector2(-20, 48), "hb": Vector2(60, 46), "head": -4.0})], [72, {}]]
 		"osario":
 			var lift := {"hf": Vector2(44, -62), "hb": Vector2(-50, -56), "lean": -10.0, "head": -10.0, "face": "happy"}
 			win = [lift, Anims.full(lift, {"hf": Vector2(56, -44), "hb": Vector2(-60, -38), "lean": -4.0, "hip": hip + Vector2(0, 7), "sq": Vector2(1.05, 0.95)})]

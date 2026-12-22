@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.5.1. No hay nada hecho que esté sin publicar.
+Publicado en GitHub: 0.6.0. No hay nada hecho que esté sin publicar.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -31,6 +31,8 @@ Versiones:
          victoria, gestos y burla. No es compatible online con la 0.4.0.
 - 0.5.1  Selector de escenarios con vista previa, también en práctica y desde la pausa.
          Compatible online con la 0.5.0.
+- 0.6.0  Sensei Kaze y el Dojo de los Cerezos, selección en cuadrícula de 4 x 2 y el fénix
+         de Flambé. No es compatible online con las anteriores.
 
 
 3. PENDIENTE
@@ -85,12 +87,22 @@ FRAY OSARIO - Muertos - Setplay - 1000
   Único: ¡Obedeced! lanza a los muertos que estén fuera. Sin muertos, arrastra al rival.
 
 
-MONSIEUR FLAMBÉ - Fuego - Aéreo - 950
+MONSIEUR FLAMBÉ - Fuego - Aéreo - 980
   Trapecista de circo con bigote de manillar y melena de fuego. Manda en el aire, con dos
   saltos extra; en tierra es del montón.
   Único: Trapecio. Se balancea en lo alto y suelta desde ahí cualquier golpe, salto o dash.
   Aro de Fuego (214): atravesarlo por el aire lo dispara en llamas.
+  Fénix: si el 236 atraviesa el aro, se transforma. L sale veloz, M levanta y H estampa en
+  la pared. En el aire, el Meteoro cae invencible y explota. Siempre gasta el aro.
   Sus golpes de fuego dejan al rival ardiendo: quita vida un rato, pero nunca remata.
+
+SENSEI KAZE - Pétalos - Fundamentos y footsies - 900
+  Karateka con coleta y cinturón negro. No tiene ningún proyectil: anda bien, llega lejos
+  con las piernas y castiga los fallos.
+  Kime: sus patadas pegan más fuerte si impactan con la punta, al límite de su alcance.
+  Único: Tai Sabaki. Esquiva hacia atrás; si esquiva un ataque de verdad, el siguiente
+  golpe lleva Kime a cualquier distancia. Esquivar al aire no da nada.
+  Contrapeso: tiene poca vida, y fallar una patada larga la deja vendida.
 
 ESCENARIOS (uno por personaje, en scripts/view/stages/)
   Almenas del Alba (Aurelio): amanecer sobre un castillo.
@@ -100,6 +112,7 @@ ESCENARIOS (uno por personaje, en scripts/view/stages/)
   Ladera de los Guardianes (Toki): los moáis siguen el combate con la mirada.
   Camposanto Danzante (Osario): los esqueletos del fondo bailan al ritmo de la música.
   Gran Circo Ceniza (Flambé): carpa, trapecios y un público que bota con la música.
+  Dojo de los Cerezos (Kaze): madera, papel y un jardín al que le llueven pétalos.
   Se eligen en su propia pantalla, tras los personajes, con vista previa animada. Los
   combates y la práctica recuerdan cada uno el suyo. También se cambian al vuelo desde la
   pausa y desde el menú de entrenamiento. En el online no se
@@ -109,7 +122,8 @@ ESCENARIOS (uno por personaje, en scripts/view/stages/)
 PERSONALIDAD
   Cada uno tiene su entrada: Aurelio saluda, Morvane brota de su sombra, a Salitre lo
   escupe un géiser, Voltia se pasa de largo, Toki cae del cielo, Osario sale de su tumba y
-  Flambé llega en trapecio.
+  Flambé llega en trapecio y
+  a Kaze la descubre meditando un remolino de pétalos.
   Antes del primer asalto hablan entre ellos: hay un diálogo para cada cruce, también
   contra uno mismo. Se salta con cualquier golpe y no sale en las revanchas locales.
   Hablan en parloteo de cartoon, cada uno con su tono. No hay voces grabadas.
@@ -180,7 +194,8 @@ Para añadir un personaje hay que tocar:
   novedades, entrenamiento, frame data, menús, online con lag y partidas CPU contra CPU.
 - tests/capture.tscn y tests/zoom.tscn sacan capturas para revisar el arte.
 - Último equilibrio medido entre CPU: Osario gana 36 de 70 contra los demás. Entre los
-  otros cinco, de 40 (medido antes de llegar Flambé, que gana 32 de 72): Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
+  otros cinco, de 40 (medido antes de llegar Flambé, que gana 29 de 72, y
+  Kaze, que gana 43 de 84): Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
 - Voltia puede rendir bastante más en manos de una persona que en las de la CPU.
 
 

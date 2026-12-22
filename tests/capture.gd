@@ -89,9 +89,9 @@ func menus() -> void:
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
 	for k in 3:
-		m.menu.picks = [4, 6]
+		m.menu.picks = [7, 6]
 		m.menu.open("stage")
-		m.menu.index = [5, 0, 8][k]
+		m.menu.index = [8, 0, 9][k]
 		for i in 40: await get_tree().process_frame
 		await snap("menu_stage_%d" % k)
 	for s: String in ["select", "moves", "controls", "settings", "remap"]:
@@ -532,12 +532,12 @@ func stageperf() -> void:
 func shows() -> void:
 	var who := Menu.ROSTER
 	for i in 4:
-		var pair := [who[mini(i * 2, 6)], who[(i * 2 + 1) % 7]]
+		var pair := [who[i * 2], who[i * 2 + 1]]
 		var m: Node = load("res://scenes/main.tscn").instantiate()
 		add_child(m)
 		m.last_pair = pair
 		m.mode = "versus"
-		m.place = Stage.NAMES.keys()[mini(i * 2, 6)]
+		m.place = Stage.NAMES.keys()[i * 2 + int(i == 3)]
 		m.fresh = true
 		m.iris.r = 850.0
 		m.start_battle()
@@ -570,7 +570,7 @@ func shows() -> void:
 func gestures() -> void:
 	for id: String in ["taunt", "fidget", "win", "tired"]:
 		for i in 4:
-			var b := _battle(Menu.ROSTER[i * 2], Menu.ROSTER[(i * 2 + 1) % 7], "versus", 400)
+			var b := _battle(Menu.ROSTER[i * 2], Menu.ROSTER[i * 2 + 1], "versus", 400)
 			for f in b.game.fighters:
 				match id:
 					"taunt": f.start_move("taunt")
@@ -644,3 +644,65 @@ func pause() -> void:
 	m.menu.input(Controls.RIGHT, 0, false, false)
 	for i in 4: await get_tree().process_frame
 	await snap("pause_1")
+
+
+func dojo() -> void:
+	place = "dojo"
+	var b := _battle("kaze", "aurelio", "versus", 420)
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	_run(b, 0, 0, 40)
+	await _shot(b, "kaz_0_idle")
+	o.pos.x = me.pos.x + 200
+	me.start_move("5H")
+	_run(b, 0, 0, 16)
+	await _shot(b, "kaz_1_kime")
+	_run(b, 0, 0, 110)
+	o.pos.x = me.pos.x + 176
+	me.start_move("5M")
+	_run(b, 0, 0, 11)
+	await _shot(b, "kaz_2_5M")
+	_run(b, 0, 0, 80)
+	o.pos.x = me.pos.x + 150
+	o.start_move("5H")
+	_run(b, 0, 0, o.move.startup - 5)
+	_run(b, Controls.U, 0, 2)
+	_run(b, 0, 0, 7)
+	await _shot(b, "kaz_3_dodge")
+	_run(b, 0, 0, 90)
+	o.pos.x = me.pos.x + 330
+	me.start_move("236M")
+	_run(b, 0, 0, 20)
+	await _shot(b, "kaz_4_zuki")
+	_run(b, 0, 0, 110)
+	o.pos.x = me.pos.x + 300
+	me.meter = 100
+	me.start_move("super")
+	_run(b, 0, 0, 54)
+	await _shot(b, "kaz_5_super")
+
+
+func phoenix() -> void:
+	place = "circo"
+	var b := _battle("flambe", "aurelio", "versus", 620)
+	var me := b.game.fighters[0]
+	me.start_move("214L")
+	_run(b, 0, 0, 40)
+	me.start_move("236M")
+	_run(b, 0, 0, 21)
+	await _shot(b, "fen_0_cross")
+	_run(b, 0, 0, 9)
+	await _shot(b, "fen_1_bird")
+	while b.game.fighters[1].combo_hits == 0: _run(b, 0, 0, 1)
+	_run(b, 0, 0, 4)
+	await _shot(b, "fen_2_hit")
+	_run(b, 0, 0, 160)
+	b.game.fighters[1].pos.x = me.pos.x + 430
+	me.start_move("214L")
+	_run(b, 0, 0, 40)
+	me.pos = Vector2(b.game.projectiles[0].pos.x - 110, -260)
+	me.set_state(Fighter.St.AIR)
+	me.start_move("j236")
+	while me.state == Fighter.St.ATTACK: _run(b, 0, 0, 1)
+	_run(b, 0, 0, 7)
+	await _shot(b, "fen_3_blast")

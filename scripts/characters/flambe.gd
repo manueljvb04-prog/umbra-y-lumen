@@ -12,7 +12,7 @@ static func build() -> CharacterData:
 	c.key = "flambe"
 	c.display_name = "MONSIEUR FLAMBÉ"
 	c.epithet = "El Trapecista en Llamas"
-	c.hp = 950
+	c.hp = 980
 	c.walk_f = 4.9
 	c.walk_b = 4.2
 	c.run_speed = 11.4
@@ -49,6 +49,7 @@ static func build() -> CharacterData:
 		["Salto Mortal", "Atraviesa tu aro por el aire", "Sale disparado en llamas, invencible al arrancar"],
 		["Tragafuegos", "236 + L/M/H", "Llamarada corta, media o larga; deja al rival ardiendo"],
 		["Meteoro", "236 en el aire", "Picado en diagonal envuelto en fuego"],
+		["Fénix", "236 a través de tu aro", "L veloz, M levanta, H estampa. En el aire, el Meteoro explota al caer"],
 		["Girándula", "623 + L/M/H", "Volteretas ascendentes; H es invencible"],
 		["Pisotón", "Abajo + H en el aire", "Pisa la cabeza del rival y rebota para seguir arriba"],
 		["Gran Final", "236236 + ataque  (50 de tinta)", "Super: hombre bala y fuegos artificiales"],
@@ -86,9 +87,23 @@ static func _moves(c: CharacterData) -> void:
 		c.add("236" + t[0], {"kind": "special", "anim": "236", "startup": t[1], "active": 18, "recovery": t[4] - 6, "super_cancel": true, "sound": "cast_fire",
 			"projectile": {"frame": t[1], "kind": "flame", "attached": true, "offset": Vector2(0, 0), "clashes": false, "box": Rect2(30, -200, t[2], 115), "life": 20, "hits_left": t[3], "hit_gap": 6,
 				"hit": {"damage": 30, "level": 2, "push": 5.0, "chip": 0.18, "element": FIRE, "burn": 180, "air_launch": Vector2(4, -7)}}})
+	# A través del aro, cada fuerza da un fénix distinto: veloz, que levanta, o que estampa
+	var bird := {"kind": "phoenix", "offset": Vector2.ZERO, "clashes": false, "box": Rect2(-70, -75, 140, 135), "life": 110, "delay": 1, "hit_gap": 7}
+	for t: Array in [["L", 21.0, 2, 26, {"damage": 44, "level": 4, "push": 12.0}], ["M", 15.0, 3, 28, {"damage": 58, "level": 4, "launch": Vector2(3, -19), "untech_bonus": 14}],
+			["H", 12.0, 4, 28, {"damage": 78, "level": 5, "launch": Vector2(16, -11), "wall_bounce": true, "untech_bonus": 16}]]:
+		var b: Dictionary = bird.duplicate(true)
+		b.merge({"vel": Vector2(t[1], 0), "hits_left": t[2],
+			"hit": {"damage": t[3], "level": 3, "push": 7.0, "chip": 0.18, "element": FIRE, "burn": 240, "air_launch": Vector2(6, -7)}, "final": {"chip": 0.2, "element": FIRE, "burn": 300}})
+		b.final.merge(t[4])
+		c.moves["236" + t[0]].through = b
 	c.add("j236", {"kind": "special", "startup": 13, "active": 26, "recovery": 8, "air": true, "landing": 13, "float_until": 12, "super_cancel": true, "sound": "cast_fire",
 		"motion": {1: Vector2(-2, -5), 13: Vector2(16, 15)},
 		"hit": {"boxes": [Rect2(-30, -140, 120, 150)], "damage": 76, "level": 4, "guard": "high", "push": 9.0, "chip": 0.15, "element": FIRE, "burn": 180, "launch": Vector2(5, -12), "untech_bonus": 6}})
+	c.add("j236F", {"kind": "special", "startup": 2, "active": 40, "recovery": 8, "air": true, "landing": 16, "float_until": 42, "super_cancel": true, "sound": "cast_fire", "invuln": [1, 42, "all"],
+		"motion": {1: Vector2(19, 18)},
+		"hit": {"boxes": [Rect2(-50, -160, 160, 175)], "damage": 82, "level": 5, "guard": "high", "push": 9.0, "chip": 0.18, "element": FIRE, "burn": 240, "launch": Vector2(3, -13), "untech_bonus": 10},
+		"landing_shot": {"kind": "blast", "grounded": true, "offset": Vector2(30, 0), "clashes": false, "box": Rect2(-140, -190, 280, 190), "life": 20, "delay": 1,
+			"hit": {"damage": 64, "level": 4, "push": 12.0, "chip": 0.18, "element": FIRE, "burn": 240, "launch": Vector2(5, -16), "untech_bonus": 10}}})
 	# Aro de Fuego: quema al rival, y a Flambé lo impulsa
 	var hoop := {"frame": 14, "kind": "hoop", "clashes": false, "undead": true, "box": Rect2(-34, -82, 68, 164), "life": 480, "delay": 6,
 		"hit": {"damage": 44, "level": 3, "push": 7.0, "chip": 0.15, "element": FIRE, "burn": 150, "launch": Vector2(3, -11)}}
@@ -161,6 +176,7 @@ static func _anims(c: CharacterData) -> void:
 		{"lean": 22.0, "hip": Vector2(12, -78), "ff": Vector2(50, 0), "fb": Vector2(-40, 0), "hf": Vector2(58, -44), "sw": -20.0, "hb": Vector2(-50, 10), "face": "shout"}, {})
 	a["j236"] = {"keys": [[8, Anims.full(b, {"rot": -30.0, "ff": Vector2(10, -50), "fb": Vector2(-10, -48), "hf": Vector2(30, 20), "hb": Vector2(20, 24), "prop": "none", "sq": Vector2(1.06, 0.94)}), "o"],
 		[13, Anims.full(b, {"rot": 118.0, "ff": Vector2(-6, -10), "ffa": 70.0, "fb": Vector2(-14, -4), "fba": 70.0, "hf": Vector2(16, -76), "hb": Vector2(-6, -78), "prop": "none", "face": "shout", "sq": Vector2(0.9, 1.12)}), "i"], [46, Anims.full(b, {"rot": 118.0, "ff": Vector2(-6, -10), "ffa": 70.0, "fb": Vector2(-14, -4), "fba": 70.0, "hf": Vector2(16, -76), "hb": Vector2(-6, -78), "prop": "none", "face": "shout", "sq": Vector2(0.9, 1.12)}), "s"]]}
+	a["j236F"] = {"keys": [[2, a["j236"].keys[1][1], "i"], [50, a["j236"].keys[1][1], "s"]]}
 	a["214"] = Anims.attack(mv["214M"], b, {}, {"lean": 16.0, "hip": Vector2(-6, -70), "hf": Vector2(-20, 40), "sw": 130.0, "hb": Vector2(-30, 34)}, {"lean": -6.0, "hip": Vector2(4, -88), "hf": Vector2(70, -58), "sw": -50.0, "hb": Vector2(-50, -30), "face": "shout"}, {})
 	a["j214"] = Anims.attack(mv["j214"], b, air, {"hf": Vector2(-20, 20), "sw": 130.0}, {"hf": Vector2(74, -20), "sw": -20.0, "lean": 10.0, "face": "shout"}, {})
 	# Hombre torpedo: recto como una flecha

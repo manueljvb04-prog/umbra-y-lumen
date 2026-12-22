@@ -12,7 +12,7 @@ const WALL_C := Color("f3efe4")
 const NAMES := {
 	"castillo": "Almenas del Alba", "catedral": "Catedral Rota", "muelle": "Muelle de la Bruma",
 	"ciudad": "Metrópolis Voltaica", "ladera": "Ladera de los Guardianes", "cementerio": "Camposanto Danzante",
-	"circo": "Gran Circo Ceniza",
+	"circo": "Gran Circo Ceniza", "dojo": "Dojo de los Cerezos",
 	"sala": "Sala Blanca"}
 
 static var haze := WALL_C        # tono del aire: tiñe las estelas de los dashes

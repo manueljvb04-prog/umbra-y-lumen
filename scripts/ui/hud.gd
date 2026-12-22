@@ -10,6 +10,7 @@ var combo_show := [0, 0]         # golpes a mostrar para cada atacante
 var combo_dmg := [0, 0]
 var combo_age := [999, 999]
 var counter_age := [999, 999]
+var kime_age := [999, 999]
 var card := {}                   # rótulo central {text, sub, age, life}
 var net_info := ""
 var net_wait := false
@@ -136,6 +137,7 @@ func handle(e: Dictionary) -> void:
 			show_card(t, s, 98)     # se quita a tiempo de ver la celebración
 		"hit": hurt_shake[e.fighter] = 7.0
 		"counter": counter_age[e.fighter] = 0
+		"kime": kime_age[e.fighter] = 0
 
 
 func step() -> void:
@@ -148,6 +150,7 @@ func step() -> void:
 		hurt_shake[i] *= 0.8
 		combo_age[i] += 1
 		counter_age[i] += 1
+		kime_age[i] += 1
 		var o := b.game.fighters[1 - i]
 		if o.combo_hits >= 2:
 			if combo_show[i] != o.combo_hits:
@@ -280,6 +283,9 @@ func _combo(i: int) -> void:
 	if counter_age[i] < 50:
 		var k := minf(1.0, counter_age[i] / 6.0)
 		_tilted(Vector2(_mx(i, 190), 196), -0.07 if i == 0 else 0.07, "¡CONTRA!", int(38 + 26 * (1.0 - k)), Color("e0683a"))
+	if kime_age[i] < 46:
+		var k := minf(1.0, kime_age[i] / 6.0)
+		_tilted(Vector2(_mx(i, 176), 158), -0.07 if i == 0 else 0.07, "¡KIME!", int(36 + 24 * (1.0 - k)), Color("f3a0b8"))
 	if combo_show[i] < 2 or (not live and combo_age[i] > 75):
 		if not live: combo_show[i] = 0
 		return

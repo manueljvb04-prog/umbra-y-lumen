@@ -2,7 +2,7 @@ class_name Projectile
 extends RefCounted
 ## Proyectil o zona de daño persistente (soles, olas de sombra, rayo del super).
 
-var kind := "sun"                # sun | wave | beam | maw | net | hook | storm | rock | boulder | quake | pillar | colossus | soul | corpse | parade | flame | hoop | firework
+var kind := "sun"                # sun | wave | beam | maw | net | hook | storm | rock | boulder | quake | pillar | colossus | soul | corpse | parade | flame | hoop | firework | phoenix | blast
 var owner: Fighter
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -22,6 +22,7 @@ var clashes := true
 var grav := 0.0                  # caída por frame (la red vuela en arco)
 var tether := false              # unido a la caña: desaparece si golpean al dueño
 var undead := false              # muerto de Osario: obedece su orden y se desvanece si lo golpean
+var missed := false              # el rival lo ha esquivado con Tai Sabaki: ya no le da
 var loosed := false              # ya ha recibido la orden de atacar
 var chase := 0.0                 # mientras espera, sigue al rival a esta velocidad
 var scale := 1.0
@@ -35,7 +36,7 @@ func rect() -> Rect2:
 
 
 func active() -> bool:
-	return not dead and dying == 0 and hits_left > 0 and cooldown == 0 and age >= delay
+	return not dead and not missed and dying == 0 and hits_left > 0 and cooldown == 0 and age >= delay
 
 
 func tick() -> void:

@@ -46,4 +46,5 @@ static func _build(k: String) -> CharacterData:
 		"toki": return Toki.build()
 		"osario": return Osario.build()
 		"flambe": return Flambe.build()
+		"kaze": return Kaze.build()
 		_: return Aurelio.build()

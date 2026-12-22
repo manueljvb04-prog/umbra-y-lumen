@@ -175,6 +175,24 @@ func _flambe(v: FighterView, t: float, i: int) -> void:
 		Sfx.play("cast_fire", 1.0)
 
 
+func _kaze(v: FighterView, t: float, i: int) -> void:
+	# Un remolino de pétalos la descubre meditando. Se levanta, saluda y se pone en guardia
+	var at := v.f.pos
+	if int(t) % 2 == 0 and t < 26:
+		var a := t * 0.55
+		fx.add({"kind": "petal", "pos": at + Vector2(cos(a) * 90, -80 + sin(a) * 90), "vel": Vector2(-sin(a), cos(a)) * 9.0, "size": randf_range(9, 15), "life": 30, "col": v.puppet.pal.glow, "spin": 0.1})
+	v.away = t < 10
+	var seat := _p(v, {"hip": Vector2(-6, -30), "lean": 0.0, "ff": Vector2(24, -2), "ffa": 60.0, "fb": Vector2(-34, -2), "fba": 60.0, "hf": Vector2(16, 48), "hb": Vector2(30, 48), "face": "happy"})
+	var stand := _p(v, {"hip": Vector2(0, -85), "ff": Vector2(14, 0), "fb": Vector2(-14, 0), "hf": Vector2(4, 58), "hb": Vector2(14, 58), "lean": 0.0})
+	_play(v, [[10, seat, "h"], [34, seat, "s"], [48, stand, "o"], [58, Anims.full(stand, {"lean": 36.0, "head": 18.0, "hf": Vector2(20, 50), "hb": Vector2(28, 50), "face": "happy"}), "s"], [66, stand, "s"], [74, _p(v, {"sq": Vector2(1.08, 0.94), "face": "shout"}), "i"], [98, _p(v, {}), "s"]], t)
+	if _cue(i, t, 6): Sfx.play("sway", 0.7)
+	if _cue(i, t, 74):
+		fx.add({"kind": "ring", "pos": at + Vector2(0, -4), "size": 190.0, "life": 20, "col": v.puppet.pal.glow, "flat": true})
+		fx._blossom(at + Vector2(0, -20), 16, 12.0)
+		battle.shake = 6.0
+		Sfx.play("kiai", 1.0)
+
+
 func _osario(v: FighterView, t: float, i: int) -> void:
 	# Sale de su propia tumba, con las cadenas detrás
 	var at := v.f.pos

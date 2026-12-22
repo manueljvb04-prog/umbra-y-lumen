@@ -3,7 +3,7 @@ extends RefCounted
 ## Lo que dicen los personajes. Todo el texto está aquí: se puede retocar sin miedo.
 
 ## Tono del parloteo de cada uno (1 = normal, menos = más grave).
-const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22}
+const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22, "kaze": 1.32}
 
 ## Antes del combate. "a>b": empieza hablando a y responde b.
 const TALK := {
@@ -27,6 +27,14 @@ const TALK := {
 	"voltia>osario": ["¿Siempre arrastras eso? ¡Con ruedas irías el doble de rápido!", "Señorita, a mi destino todo el mundo llega puntual."],
 	"toki>toki": ["...", "... Bien dicho."],
 	"osario>toki": ["Disculpe, ¿está usted vivo, muerto o es decorativo?", "Sí."],
+	"kaze>kaze": ["Tu guardia es idéntica a la mía.", "Entonces ganará quien dé medio paso menos."],
+	"kaze>aurelio": ["Mucha espada. Poco equilibrio.", "Y vos, descalza. Admiro el valor, maestra."],
+	"morvane>kaze": ["¿Sin armas? Esto será un insulto breve.", "Dos manos y dos pies. Contra ti me sobran tres."],
+	"salitre>kaze": ["¿No tendrás frío en los pies, hija?", "El suelo me dice dónde estás. Y el viento, que hueles a sardina."],
+	"voltia>kaze": ["¡Te doy veinte vueltas antes de que levantes el pie!", "Perfecto. Te espero en la veintiuna."],
+	"kaze>toki": ["Maestro Toki, ¿un consejo?", "No te muevas. Funciona."],
+	"osario>kaze": ["Tiene el pulso bajísimo. ¿Seguro que no es clienta mía?", "Se llama respirar. Pruébelo."],
+	"flambe>kaze": ["¡Una patada alta! ¡El público adora las patadas altas!", "La primera es gratis. La segunda la cobro."],
 	"flambe>flambe": ["¡Imposteur! ¡Ese bigote es mío!", "Mon cher, el mío es natural. El tuyo lleva pegamento."],
 	"flambe>aurelio": ["¡Mesdames et messieurs, con ustedes: un señor en leotardos!", "Es una armadura. Y vos, caballero, estáis ardiendo."],
 	"flambe>morvane": ["¡Qué tenebroso! ¿Has pensado en hacer de villano, a sueldo?", "Ya lo hago gratis. Por vocación."],
@@ -51,6 +59,8 @@ const WIN := {
 		"voltia": "Correr. Cansa.", "osario": "Mis muertos. Descansan. Aprende."},
 	"flambe": {"*": ["¡Merci, merci! ¡Flores no, que se queman!", "Mil veces me he caído. Mil una me he levantado. Hoy te toca a ti.", "¿Un bis? ¿No? ¿Nadie?"],
 		"toki": "¡Vuelve cuando aprendas a volar, mon rocher!", "aurelio": "Bonito tupé. El mío alumbra."},
+	"kaze": {"*": ["Medio paso. Esa era toda la diferencia.", "Tú golpeaste nueve veces. Yo, una.", "Otra vez, desde el principio. Y respira."],
+		"voltia": "Correr no es llegar.", "morvane": "Espada grande, ángulo pequeño.", "flambe": "Mucho vuelo. Poco aterrizaje."},
 	"osario": {"*": ["Descanse en paz. Pero no aquí, que está recién fregado.", "Su plaza está lista. Tiene vistas a un ciprés.", "Mis muchachos le han cogido cariño."],
 		"flambe": "Le avisé: sin red.", "voltia": "Preciosa radiografía la suya, por cierto.", "toki": "Lo apunto como «lápida, usada»."},
 }
@@ -58,7 +68,7 @@ const WIN := {
 const TAUNT := {
 	"aurelio": ["Después de vos.", "Tomaos vuestro tiempo."], "morvane": ["Acércate. Si puedes.", "Qué aburrimiento."],
 	"salitre": ["¡Huele a cena!", "¿Eso es todo, sardina?"], "voltia": ["¡Taaarde!", "¿Te mando un telegrama?"],
-	"flambe": ["¿Hace frío o soy yo?", "¡Et voilà!"], "toki": ["Zzz...", "Espero."], "osario": ["Siguiente, por favor.", "Vaya eligiendo caja."],
+	"kaze": ["Ven. Medio paso más.", "Corrige esa guardia."], "flambe": ["¿Hace frío o soy yo?", "¡Et voilà!"], "toki": ["Zzz...", "Espero."], "osario": ["Siguiente, por favor.", "Vaya eligiendo caja."],
 }
 
 

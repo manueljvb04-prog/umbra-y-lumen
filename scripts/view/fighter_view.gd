@@ -227,6 +227,9 @@ func _step_cape(frozen: bool) -> void:
 	var back: Vector2 = {"aurelio": Vector2(-14, 6), "voltia": Vector2(-8, -6)}.get(f.data.key, Vector2(-24, 4))
 	var top := x * (puppet.shoulder(pose) + back)
 	var seg := 17.0 if f.data.key == "aurelio" else 20.0
+	if f.data.key == "kaze":
+		top = x * puppet.ponytail(pose)
+		seg = 13.0
 	if cape.is_empty():
 		for i in CAPE_NODES:
 			cape.append(top + Vector2(-f.facing * i * 5.0, i * seg))
@@ -341,6 +344,9 @@ func _draw() -> void:
 	var elem: Color = puppet.pal.glow
 	for g: Array in ghosts:
 		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.haze, 0.35 + 0.65 * g[2] / 12.0))
+	# Con el Kime preparado, brilla
+	if f.zanshin > 0 and (f.zanshin > 40 or clock % 8 < 4):
+		_silhouette(pose, xform(), Color("f3a0b8").lerp(Color.WHITE, 0.4 + 0.3 * sin(clock * 0.25)), 15.0)
 	# Halo de invencibilidad / armadura
 	if f.power > 0 and (f.power > 60 or clock % 8 < 4):
 		_silhouette(pose, xform(), Color("c23a4a").lerp(elem, 0.5 + 0.5 * sin(clock * 0.2)), 16.0)
@@ -371,7 +377,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0}.get(f.data.key, 72.0)
+	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0, "kaze": 42.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -401,6 +407,17 @@ func _draw_plates() -> void:
 		draw_line(Vector2(-6, -26) * s, Vector2(7, -28) * s, Color("ead9bd"), 4.0)
 		draw_polyline(PackedVector2Array([Vector2(6, -14) * s, Vector2(-2, 0) * s, Vector2(6, 9) * s, Vector2(0, 22) * s]), Ink.INK, 3.0)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## Coleta: un mechón que se afina, con su brillo.
+func _draw_ponytail() -> void:
+	for pass_: Array in [[Ink.INK, 9.0], [puppet.pal.hair, 0.0]]:
+		for i in range(1, CAPE_NODES):
+			var w := lerpf(19.0, 6.0, float(i - 1) / (CAPE_NODES - 2)) + float(pass_[1])
+			if i == 2 or i == 3: w += 3.0
+			draw_line(cape[i - 1], cape[i], pass_[0], w)
+			Ink.dot(self, cape[i], w * 0.5, pass_[0])
+	draw_polyline(PackedVector2Array([cape[1] + Vector2(-2, -3), cape[2] + Vector2(-2, -3), cape[3] + Vector2(-1, -2), cape[4]]), puppet.pal.hair_hi, 4.0)
 
 
 ## Bufanda luminosa: una cinta que delata lo rápido que va.
@@ -458,6 +475,9 @@ func _draw_cape() -> void:
 	if f.data.key == "voltia":
 		_draw_scarf()
 		return
+	if f.data.key == "kaze":
+		_draw_ponytail()
+		return
 	var dark := f.data.key == "morvane"
 	var left := PackedVector2Array()
 	var right := PackedVector2Array()
@@ -511,7 +531,7 @@ func _draw_trail() -> void:
 		return
 	var dark := f.data.key == "morvane"
 	var glow: Color = puppet.pal.glow
-	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0")}.get(f.data.key, Color("fff7dc"))
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6")}.get(f.data.key, Color("fff7dc"))
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]

@@ -4,7 +4,9 @@ extends Control
 
 signal chosen(what: String, value: Variant)
 
-const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe"]
+const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze"]
+const PER_ROW := 4
+const DIRS := Controls.LEFT | Controls.RIGHT | Controls.UP | Controls.DOWN
 const VOLUMES := [["VOLUMEN GENERAL", "general"], ["MÚSICA", "musica"], ["EFECTOS", "efectos"]]
 const COLUMNS := ["TECLADO · JUGADOR 1", "TECLADO · JUGADOR 2", "MANDO · JUGADOR 1", "MANDO · JUGADOR 2"]
 const LEVELS := ["FÁCIL", "NORMAL", "DIFÍCIL"]
@@ -50,10 +52,22 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k: String in ROSTER:
 		chars.append(CharacterData.load_by_key(k))
-	place = clampi(int(Prefs.read("combate", "escenario", 0)), 0, Stage.NAMES.size())
-	lab_place = clampi(int(Prefs.read("entrenamiento", "escenario", Stage.NAMES.size())), 0, Stage.NAMES.size())
+	place = _recall("combate", "")
+	lab_place = _recall("entrenamiento", "sala")
 	preview.cast.paint = _preview_cast
 	add_child(preview)
+
+
+## Los ajustes guardan el nombre del escenario, no su número: así añadir uno no los mueve.
+func _recall(section: String, default: String) -> int:
+	var v: Variant = Prefs.read(section, "escenario", default)
+	if v is int:      # la 0.5.1 guardaba el número, con la sala blanca en el 8
+		v = "sala" if v == 8 else ("" if v <= 0 else Stage.NAMES.keys()[mini(v, 7) - 1])
+	return Stage.NAMES.keys().find(v) + 1
+
+
+func _remember(section: String, slot: int) -> void:
+	Prefs.write(section, "escenario", "" if slot == 0 else Stage.NAMES.keys()[slot - 1])
 
 
 func open(s: String) -> void:
@@ -236,7 +250,7 @@ func _train_input(turn: int, yes: bool, no: bool) -> void:
 		if turn != 0 or yes:
 			_change_here(turn if turn != 0 else 1)
 			lab_place = Stage.NAMES.keys().find(here) + 1
-			Prefs.write("entrenamiento", "escenario", lab_place)
+			_remember("entrenamiento", lab_place)
 	elif yes:
 		Sfx.play("ui_ok")
 		match index - first - 1:
@@ -324,8 +338,8 @@ func _net_select_input(e: int, enter: bool, no: bool) -> void:
 		else:
 			chosen.emit("net_leave", null)
 	elif not locked[side]:
-		if e & (Controls.LEFT | Controls.RIGHT):
-			picks[side] = posmod(picks[side] + (1 if e & Controls.RIGHT else -1), ROSTER.size())
+		if e & DIRS:
+			picks[side] = _roam(picks[side], e)
 			Sfx.play("ui_move")
 			chosen.emit("net_pick", null)
 		if enter or e & Controls.L:
@@ -355,7 +369,7 @@ func _stage_input(any: int, yes: bool, no: bool) -> void:
 		Sfx.play("ui_ok")
 		if for_training: lab_place = index
 		else: place = index
-		Prefs.write("entrenamiento" if for_training else "combate", "escenario", index)
+		_remember("entrenamiento" if for_training else "combate", index)
 		chosen.emit("fight", [ROSTER[picks[0]], ROSTER[picks[1]]])
 	elif turn != 0:
 		index = posmod(index + turn, Stage.NAMES.size() + 1)
@@ -387,8 +401,8 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 		var p: int = t[0]
 		if locked[p]:
 			continue
-		if t[1] & (Controls.LEFT | Controls.RIGHT):
-			picks[p] = posmod(picks[p] + (1 if t[1] & Controls.RIGHT else -1), ROSTER.size())
+		if t[1] & DIRS:
+			picks[p] = _roam(picks[p], t[1])
 			Sfx.play("ui_move")
 		if t[1] & Controls.L or (enter and p == (1 if locked[0] else 0)):
 			locked[p] = true
@@ -446,7 +460,7 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 		tt = floorf(tt / 3.0) * 3.0
 		pose = FighterView.mix(keys[0][1], keys[1][1], 0.5 - 0.5 * cos(tt / 44.0 * TAU))
 	var x := p.body_xform(pose, at, facing, size_)
-	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe"]:
+	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe", "kaze"]:
 		# Capa sencilla para las poses de menú
 		c.draw_set_transform_matrix(x)
 		var sh := p.shoulder(pose)
@@ -459,6 +473,15 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 		for h: Vector2 in hem: pts.append(sh + h)
 		pts.append(sh + Vector2(18, 0))
 		Ink.shape(c, pts, p.pal.cape, 5.0)
+	if cd.key == "kaze":
+		c.draw_set_transform_matrix(x)
+		var o := p.ponytail(pose)
+		var w := sin(clock * 0.05) * 5.0
+		var tail := PackedVector2Array([o, o + Vector2(-20, 4), o + Vector2(-34 + w * 0.4, 24), o + Vector2(-36 + w, 52), o + Vector2(-46 + w * 1.5, 74)])
+		for q: Array in [[Ink.INK, 9.0], [p.pal.hair, 0.0]]:
+			for i in range(1, 5):
+				c.draw_line(tail[i - 1], tail[i], q[0], 20.0 - i * 3.0 + q[1])
+				Ink.dot(c, tail[i], (20.0 - i * 3.0 + q[1]) * 0.5, q[0])
 	p.draw(pose, x, clock)
 
 
@@ -474,10 +497,10 @@ func _stage() -> void:
 	Ink.text_center(self, Vector2(640, 72), "ELIGE EL ESCENARIO", 48, Ink.PAPER, 16)
 	var names: Array = ["Al azar"] + Stage.NAMES.values()
 	for i in names.size():
-		var y := 148.0 + i * 54.0
+		var y := 140.0 + i * 49.0
 		var on := i == index
 		var j := sin(clock * 0.12) * 3.0 if on else 0.0
-		Ink.shape(self, PackedVector2Array([Vector2(44, y - 25), Vector2(426 + j, y - 28), Vector2(420 + j, y + 21), Vector2(38, y + 19)]), Ink.BLOOD if on else Color("2b2024"), 5.0)
+		Ink.shape(self, PackedVector2Array([Vector2(44, y - 22), Vector2(426 + j, y - 25), Vector2(420 + j, y + 19), Vector2(38, y + 17)]), Ink.BLOOD if on else Color("2b2024"), 5.0)
 		Ink.text(self, Vector2(62, y + 5), names[i], 21, Ink.PAPER if on else Ink.PAPER.darkened(0.25), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
 	# Miniatura enmarcada como una pantalla de cine
 	var r := Rect2(478, 122, 760, 427.5)
@@ -485,7 +508,7 @@ func _stage() -> void:
 	draw_rect(r.grow(11), Ink.GOLD, false, 4.0)
 	draw_texture_rect(preview.get_texture(), r, false)
 	var text: String = names[index]
-	var sub := "Uno distinto cada vez, entre los siete" if index == 0 else ("Para practicar sin distracciones" if index > ROSTER.size() else "La casa de " + chars[index - 1].display_name.capitalize())
+	var sub := "Uno distinto cada vez" if index == 0 else ("Para practicar sin distracciones" if index > ROSTER.size() else "La casa de " + chars[index - 1].display_name.capitalize())
 	if index == 0:
 		Ink.text_center(self, r.get_center() + Vector2(0, 10), "?", 170, Ink.PAPER, 34)
 	Ink.text_center(self, Vector2(858, 600), text, 32, Ink.PAPER, 9)
@@ -537,20 +560,35 @@ func _list(at: Vector2, step: float, sz: int) -> void:
 		Ink.text_center(self, Vector2(at.x, y), it[i], sz, Ink.PAPER if on else Ink.PAPER.darkened(0.22), 9)
 
 
+func _tile(k: int) -> Rect2:
+	return Rect2(28 + (k % PER_ROW) * 310, 104 + (k / PER_ROW) * 268, 294, 246)
+
+
+## Mueve el cursor por la cuadrícula; da la vuelta en los bordes.
+func _roam(k: int, e: int) -> int:
+	var row := k / PER_ROW
+	var col := k % PER_ROW
+	if e & Controls.RIGHT: return (k + 1) % ROSTER.size()
+	if e & Controls.LEFT: return posmod(k - 1, ROSTER.size())
+	var rows := ceili(ROSTER.size() / float(PER_ROW))
+	return mini(posmod(row + (1 if e & Controls.DOWN else -1), rows) * PER_ROW + col, ROSTER.size() - 1)
+
+
 func _select() -> void:
 	_backdrop()
-	Ink.text_center(self, Vector2(640, 72), "ELIGE TU LUCHADOR", 52, Ink.PAPER, 16)
-	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f")]
+	Ink.text_center(self, Vector2(640, 66), "ELIGE TU LUCHADOR", 46, Ink.PAPER, 16)
+	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f")]
 	for k in ROSTER.size():
-		var r := Rect2(18 + k * 178.5, 112, 170, 496)
+		var r := _tile(k)
 		var picked := [picks[0] == k, picks[1] == k and (two_players or locked[0])]
-		draw_rect(r.grow(9), Ink.INK)
+		draw_rect(r.grow(8), Ink.INK)
 		draw_rect(r, fills[k])
-		draw_rect(r.grow(-7), Ink.GOLD, false, 3.0)
-		_fighter(k, Vector2(r.get_center().x + [-28, 30, 4, 4, 0, 0, 0][k], 512), -1 if k in [1, 3] else 1, [0.78, 0.7, 0.75, 0.86, 0.79, 0.86, 0.84][k], "idle")
-		draw_rect(Rect2(r.position.x + 7, 520, r.size.x - 14, 81), Color(Ink.INK, 0.9))
-		Ink.text_center(self, Vector2(r.get_center().x, 556), chars[k].display_name, 14 if chars[k].display_name.length() < 14 else 12, Ink.PAPER, 0)
-		Ink.text_center(self, Vector2(r.get_center().x, 586), chars[k].epithet, 11, Ink.GOLD, 0, Ink.body())
+		draw_rect(r.grow(-6), Ink.GOLD, false, 2.5)
+		var zoom_: float = {"toki": 0.6, "morvane": 0.6, "salitre": 0.64, "osario": 0.7, "flambe": 0.64, "kaze": 0.74, "voltia": 0.74}.get(ROSTER[k], 0.68)
+		_fighter(k, Vector2(r.get_center().x + [-20, 26, 2, 4, 0, 0, 0, 0][k], r.end.y - 53), -1 if k in [1, 3] else 1, zoom_, "idle")
+		draw_rect(Rect2(r.position.x + 6, r.end.y - 50, r.size.x - 12, 44), Color(Ink.INK, 0.9))
+		Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 30), chars[k].display_name, 19, Ink.PAPER, 0)
+		Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 12), chars[k].epithet, 13, Ink.GOLD, 0, Ink.body())
 		for p in 2:
 			if not picked[p]:
 				continue
@@ -560,7 +598,7 @@ func _select() -> void:
 			draw_rect(r.grow(4 + p * 9), col, false, 7.0)
 			var tag: String = "J1" if p == 0 else ("J2" if two_players else "RIVAL")
 			if online: tag = "TÚ" if p == side else "RIVAL"
-			var at := Vector2(r.position.x + 38 if p == 0 else r.end.x - 38, 146)
+			var at := Vector2(r.position.x + 36 if p == 0 else r.end.x - 36, r.position.y + 34)
 			Ink.shape(self, Ink.star(at, 36, 45, 12, snappedf(clock * 0.01, 0.05)), col, 5.0)
 			Ink.text_center(self, at + Vector2(0, 8 if tag != "RIVAL" else 6), tag, 25 if tag != "RIVAL" else 16, Ink.PAPER, 7)
 			if locked[p]:
@@ -611,9 +649,9 @@ func _train() -> void:
 			Ink.shape(self, PackedVector2Array([Vector2(264, cy - h), Vector2(1018, cy - h - 2), Vector2(1015, cy + h), Vector2(261, cy + h - 1)]), Ink.BLOOD, 4.0)
 		var col := Ink.PAPER if on else Ink.PAPER.darkened(0.18)
 		if tall:
-			Ink.text(self, Vector2(300, mid), it[i], 23, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
+			Ink.text(self, Vector2(292, mid), it[i], 22, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
 			for k in ROSTER.size():
-				_face(k, Vector2(526 + k * 53, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
+				_face(k, Vector2(520 + k * 47, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
 			var who := chars[picks[i]].display_name.get_slice(" ", 1)
 			Ink.text(self, Vector2(880, mid), who, 20, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
 			y += 70.0
@@ -633,16 +671,16 @@ func _train() -> void:
 
 ## Cara de un personaje dentro de un medallón, para elegir rápido.
 func _face(k: int, at: Vector2, on: bool, palette: int, facing: int) -> void:
-	Ink.ellipse(self, at, Vector2(25, 25), Ink.GOLD if on else Color("3a2c30"), 5.0)
-	Ink.disc(self, at, Vector2(20, 20), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080"), Color("7a4a34"), Color("4a6b4c"), Color("8a4030")][k] if on else (Color("56634f") if chars[k].key == "osario" else Color("241a1e")))
+	Ink.ellipse(self, at, Vector2(22, 22), Ink.GOLD if on else Color("3a2c30"), 5.0)
+	Ink.disc(self, at, Vector2(18, 18), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080"), Color("7a4a34"), Color("4a6b4c"), Color("8a4030"), Color("8c5468")][k] if on else (Color("56634f") if chars[k].key == "osario" else Color("241a1e")))
 	var p := Puppet.new(self, chars[k], palette)
 	# Algunas cabezas (la de un moái) necesitan encogerse para caber
-	var z: float = 0.46 * chars[k].rig.get("face", 0.82)
-	draw_set_transform_matrix(Transform2D(0.0, Vector2(z * facing, z), 0.0, at + Vector2(0, 0.49 * chars[k].rig.get("face_y", 6.0))))
+	var z: float = 0.41 * chars[k].rig.get("face", 0.82)
+	draw_set_transform_matrix(Transform2D(0.0, Vector2(z * facing, z), 0.0, at + Vector2(0, 0.43 * chars[k].rig.get("face_y", 6.0))))
 	p.head("smug" if k in [1, 3, 6] else "calm", clock)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not on:
-		Ink.disc(self, at, Vector2(27, 27), Color(0.09, 0.06, 0.08, 0.5))
+		Ink.disc(self, at, Vector2(24, 24), Color(0.09, 0.06, 0.08, 0.5))
 
 
 func _remap() -> void:
@@ -713,7 +751,7 @@ func _moves() -> void:
 	Ink.text_center(self, Vector2(640, 152), cd.epithet, 20, Ink.GOLD, 0, Ink.body())
 	var y := 200.0
 	for m: Array in cd.command_list:
-		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff"), Color("e0a070"), Color("a4dc92"), Color("ffa860")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff"), Color("e0a070"), Color("a4dc92"), Color("ffa860"), Color("f3a8bb")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 		Ink.text(self, Vector2(480, y), m[1], 19, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		Ink.text(self, Vector2(480, y + 22), m[2], 16, Ink.PAPER.darkened(0.28), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		y += minf(53.0, 428.0 / cd.command_list.size())
