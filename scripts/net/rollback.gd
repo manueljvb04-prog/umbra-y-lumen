@@ -12,7 +12,7 @@ const CHECK_EVERY := 60
 const MAX_SEND := 48
 const HEADER := 30              # bytes fijos de cada paquete
 ## Estos avisos esperan a ser definitivos: un "K.O." falso no se puede desmentir.
-const CRITICAL := ["round_start", "fight", "round_end", "match_end"]
+const CRITICAL := ["round_start", "round_card", "fight", "round_end", "match_end"]
 
 var game: Match
 var side := 0                    # qué luchador es el mío

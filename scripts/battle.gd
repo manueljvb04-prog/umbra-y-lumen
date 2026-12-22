@@ -9,6 +9,8 @@ var game := Match.new()
 var views: Array[FighterView] = []
 var fx := Fx.new()
 var puddles: PuddleView
+var stage: Stage
+var entrance: Entrance
 var cam := Camera2D.new()
 var hud := Hud.new()
 var cpus: Array = [null, null]
@@ -26,12 +28,16 @@ var over := false
 var forced: Array = [-1, -1]     # entradas inyectadas (pruebas)
 
 
-func start(p1: String, p2: String, mode_: String, level := 1) -> void:
+func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", grand := false) -> void:
 	mode = mode_
 	var a := CharacterData.load_by_key(p1)
 	var b := CharacterData.load_by_key(p2)
+	game.grand = grand and mode != "training"
 	game.setup(a, b, mode == "training")
-	add_child(Stage.new())
+	entrance = Entrance.new(self)
+	stage = Stage.make(place)
+	stage.game = game
+	add_child(stage)
 	puddles = PuddleView.new()
 	puddles.game = game
 	add_child(puddles)
@@ -63,6 +69,7 @@ func start(p1: String, p2: String, mode_: String, level := 1) -> void:
 	if mode == "demo":
 		cpus[0] = CpuPlayer.new(game.fighters[0], level)
 	_camera(true)
+	stage.step(cam.position)
 
 
 ## Se llama después de start(): a partir de aquí manda el rollback.
@@ -119,6 +126,11 @@ func advance() -> void:
 ## Actualiza vistas, cámara y marcadores con el estado actual.
 func _show() -> void:
 	var frozen := game.freeze > 0
+	if game.grand and game.phase == Match.Phase.INTRO and game.round_no == 1:
+		for i in 2:
+			entrance.step(i, game.phase_frame - i * Match.SHOW_ENTER)
+	else:
+		for v in views: v.release()
 	for i in 2:
 		views[i].step(frozen and i != game.freeze_owner)
 		views[i].z_index = 1 if game.fighters[i].state in [Fighter.St.ATTACK, Fighter.St.GRAB] else 0
@@ -129,6 +141,7 @@ func _show() -> void:
 			Sfx.play("chain", randf_range(0.7, 0.85), -13.0)
 	puddles.step()
 	_camera(false)
+	stage.step(cam.position)
 	hud.step()
 	drama = move_toward(drama, 1.0 if frozen and game.freeze > 1 and _in_super() else 0.0, 0.12)
 	if film:
@@ -168,7 +181,7 @@ func _event(e: Dictionary) -> void:
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
 			if e.element == "volt":
 				views[e.fighter].zap = 14 + e.level * 3
 			if e.ko:
@@ -190,11 +203,18 @@ func _event(e: Dictionary) -> void:
 				Sfx.play("quake", 1.15, -4.0)
 			elif e.kind == "colossus":
 				Sfx.play("quake", 0.6, 2.0, 0.34)
+			elif e.kind == "firework":
+				shake = 13.0
+				Sfx.play("cannon", 1.3)
+				for i in 3: Sfx.play("zap_fire", 0.8 + i * 0.25, 0.0, 0.08 + i * 0.12)
 			elif e.kind == "corpse":
 				Sfx.play("bones", 0.85, -3.0, 0.15)
 			elif e.kind == "parade":
 				for i in 5:
 					Sfx.play("bones", 0.9 + 0.12 * (i % 3), -3.0, 0.1 + i * 0.42)
+		"hoop":
+			shake = maxf(shake, 5.0)
+			Sfx.play("cast_fire", 1.35)
 		"obey": Sfx.play("bones" if e.kind == "corpse" else "cast_soul", 1.25)
 		"clutch": Sfx.play("bones", 1.3, -6.0)
 		"puddle": Sfx.play("splash", 0.85)
@@ -208,7 +228,7 @@ func _event(e: Dictionary) -> void:
 			if e.sound in ["light", "slash", "heavy", "huge", "whip", "chain"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 			if e.sound == "blink":
 				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})

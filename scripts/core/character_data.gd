@@ -33,10 +33,17 @@ func add(id: String, d: Dictionary) -> Move:
 
 
 static func load_by_key(k: String) -> CharacterData:
+	var c := _build(k)
+	Gestos.add(c)
+	return c
+
+
+static func _build(k: String) -> CharacterData:
 	match k:
 		"morvane": return Morvane.build()
 		"salitre": return Salitre.build()
 		"voltia": return Voltia.build()
 		"toki": return Toki.build()
 		"osario": return Osario.build()
+		"flambe": return Flambe.build()
 		_: return Aurelio.build()

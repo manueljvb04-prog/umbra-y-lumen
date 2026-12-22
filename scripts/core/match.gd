@@ -10,6 +10,10 @@ const MAX_GAP := 1060.0          # separación máxima (ancho de pantalla útil)
 const ROUND_TIME := 99
 const ROUNDS_TO_WIN := 2
 const INTRO_FRAMES := 130
+const SHOW_ENTER := 95           # frames entre la llegada del primero y la del segundo
+const SHOW_TALK := 200           # empieza el diálogo
+const SHOW_LINE := 130           # lo que dura cada frase
+const SHOW := SHOW_TALK + SHOW_LINE * 2   # presentación completa, antes de anunciar el asalto
 
 var fighters: Array[Fighter] = []
 var projectiles: Array[Projectile] = []
@@ -23,6 +27,7 @@ var round_winner := -1           # -1 empate / sin decidir
 var match_winner := -1
 var perfect := false
 var training := false
+var grand := false               # presentación con entradas y diálogo en el primer asalto
 var locked := false              # sin control: intro y fin de ronda
 var freeze := 0                  # pausa global (super, corte de tinta)
 var freeze_owner := -1
@@ -90,12 +95,19 @@ func tick(p1: int, p2: int) -> void:
 		freeze -= 1
 		return
 	phase_frame += 1
-	if phase == Phase.INTRO and phase_frame >= INTRO_FRAMES:
-		_begin_fight()
+	if phase == Phase.INTRO:
+		var lead := show_frames()
+		if lead > 0 and phase_frame > 15 and phase_frame < lead and _wants_skip():
+			phase_frame = lead + 1
+		if phase_frame == lead + 1:
+			emit({"type": "round_card", "round": round_no})
+		if phase_frame >= lead + INTRO_FRAMES:
+			_begin_fight()
 	for f in fighters:
 		f.tick()
 	_push_apart()
 	_bounds()
+	_hoops()
 	for p in projectiles:
 		p.tick()
 	_strikes()
@@ -103,6 +115,34 @@ func tick(p1: int, p2: int) -> void:
 	projectiles = projectiles.filter(func(p: Projectile) -> bool: return not p.dead)
 	_measure_advantage()
 	_rounds()
+
+
+## Lo que dura la presentación antes de anunciar este asalto.
+func show_frames() -> int:
+	return SHOW if grand and round_no == 1 else 0
+
+
+func _wants_skip() -> bool:
+	for f in fighters:
+		for b in [Controls.L, Controls.M, Controls.H, Controls.U]:
+			if f.buf.pressed(b, 0):
+				return true
+	return false
+
+
+## Flambé atraviesa su aro por el aire: sale disparado, en llamas.
+func _hoops() -> void:
+	for p in projectiles:
+		var f := p.owner
+		if p.kind != "hoop" or p.dying > 0 or p.age < p.delay or not f.airborne():
+			continue
+		var free: bool = f.state in [Fighter.St.AIR, Fighter.St.AIRDASH] or (f.state == Fighter.St.ATTACK and (not f.move.swing.is_empty() or f.move.kind == "normal"))
+		if not free or absf(f.vel.x) < 3.0 or absf(f.pos.x - p.pos.x) > 44.0 or absf(f.pos.y - 100.0 - p.pos.y) > 105.0:
+			continue
+		p.kill()
+		f.facing = 1 if f.vel.x > 0.0 else -1
+		f.start_move("jT")
+		emit({"type": "hoop", "pos": p.pos, "fighter": f.index})
 
 
 func _push_apart() -> void:
@@ -311,7 +351,7 @@ func _rounds() -> void:
 				var w := fighters[round_winner]
 				if not w.airborne() and w.state != Fighter.St.KO:
 					w.set_state(Fighter.St.WIN)
-			if phase_frame >= 190:
+			if phase_frame >= 215:
 				if match_winner >= 0 or wins[0] >= ROUNDS_TO_WIN or wins[1] >= ROUNDS_TO_WIN:
 					phase = Phase.MATCH_END
 					phase_frame = 0

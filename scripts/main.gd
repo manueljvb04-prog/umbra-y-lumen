@@ -7,6 +7,8 @@ var film_mat := ShaderMaterial.new()
 var iris := Iris.new()
 var mode := "cpu"
 var last_pair := ["aurelio", "morvane"]
+var fresh := false               # combate recién elegido: toca presentación
+var place := "sala"              # escenario del combate; el entrenamiento usa siempre la sala blanca
 var net := Online.new()
 var training := Training.new()   # opciones y grabación sobreviven al cambio de personaje
 var queued: Array = []           # inicio online a la espera de que acabe la transición
@@ -112,6 +114,9 @@ func _physics_process(_d: float) -> void:
 		return
 	if not queued.is_empty():
 		last_pair = [Menu.ROSTER[queued[0]], Menu.ROSTER[queued[1]]]
+		fresh = true
+		# Sin mensajes extra: los dos PCs deducen el mismo escenario de los personajes elegidos.
+		place = Stage.NAMES.keys()[queued[(queued[0] + queued[1]) % 2]]
 		queued = []
 		iris.go(Vector2(640, 380), start_battle)
 		return
@@ -169,10 +174,13 @@ func _on_menu(what: String, value: Variant) -> void:
 			mode = value
 			menu.online = false
 			menu.two_players = mode == "versus"
+			menu.for_training = mode == "training"
 			menu.picks = [0, 1]
 			iris.go(Vector2(640, 380), func() -> void: menu.open("select"))
 		"fight":
 			last_pair = value
+			place = menu.pick_place(place)
+			fresh = true
 			iris.go(Vector2(640, 380), start_battle)
 		"resume":
 			menu.visible = false
@@ -271,7 +279,8 @@ func start_battle() -> void:
 		training.frozen = false
 		battle.training = training
 	add_child(battle)
-	battle.start(last_pair[0], last_pair[1], mode, menu.level)
+	battle.start(last_pair[0], last_pair[1], mode, menu.level, "sala" if mode == "training" else place, fresh)
+	fresh = false
 	battle.finished.connect(_on_finished)
 	if mode == "online":
 		net.roll = battle.go_online(net.side())
@@ -283,4 +292,7 @@ func start_battle() -> void:
 
 func _on_finished(w: int) -> void:
 	menu.winner_name = "EMPATE" if w < 0 else "GANA " + battle.game.fighters[w].data.display_name
+	menu.winner_key = "" if w < 0 else battle.game.fighters[w].data.key
+	menu.winner_palette = 1 if w == 1 and last_pair[0] == last_pair[1] else 0
+	menu.quote = "" if w < 0 else Voces.win(menu.winner_key, battle.game.fighters[1 - w].data.key)
 	menu.open("result")

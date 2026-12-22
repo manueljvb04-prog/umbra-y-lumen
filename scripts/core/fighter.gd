@@ -50,6 +50,9 @@ var charge := 0                  # reserva de velocidad (Voltia)
 var plates := 0                  # placas de roca: cada una absorbe un golpe
 var hold_time := 0               # frames que lleva cargando el golpe actual
 var hold_button := 0
+var burn := 0                    # frames que me quedan ardiendo
+var swing_x := 0.0               # punto del que cuelga el trapecio
+var swung := false               # ya lo ha usado en este salto
 var puddle_x := 0.0              # charco de Salitre
 var puddle_time := 0
 var move_dir := 1                # -1 si el movimiento se ha dirigido hacia atrás
@@ -93,6 +96,8 @@ func reset_round(x: float) -> void:
 	throw_protect = 0
 	power = 0
 	puddle_time = 0
+	burn = 0
+	swung = false
 	plates = 0
 	charge = mini(data.charge_max, CHARGE * 2)
 	super_jump = false
@@ -250,6 +255,10 @@ func tick() -> void:
 		power -= 1
 	if puddle_time > 0:
 		puddle_time -= 1
+	if burn > 0:
+		burn -= 1
+		if burn % 7 == 0 and hp > 1 and not game.locked:
+			hp -= 1                # el fuego no remata: siempre deja un punto
 	if charge < data.charge_max:
 		# Moverse deprisa recarga el triple.
 		charge = mini(data.charge_max, charge + (3 if state in [St.RUN, St.AIRDASH] else 1))
@@ -310,6 +319,7 @@ func _change(s: int) -> void:
 
 func _ground_neutral() -> void:
 	face_opponent()
+	swung = false
 	if game.locked:
 		vel.x *= 0.7
 		_change(St.IDLE)
@@ -522,9 +532,13 @@ func _can_afford(id: String) -> bool:
 func _wanted_move(where: String) -> String:
 	var air := where == "air"
 	var pre := "j" if air else ""
+	if not air and buf.pressed(Controls.U) and buf.pressed(Controls.THROW):
+		return "taunt"
 	# Con muertos en el campo, el Único de Osario les da la orden de atacar.
 	if buf.pressed(Controls.U) and data.moves.has(pre + "UO") and not game.undead_of(self).is_empty():
 		return pre + "UO"
+	if air and swung and buf.pressed(Controls.U) and not data.moves.jU.swing.is_empty():
+		buf.consume(Controls.U)    # un solo trapecio por salto
 	if buf.pressed(Controls.U) and data.moves.has(pre + "U") \
 			and not (power > 0 and not data.moves[pre + "U"].effect.is_empty()):
 		# Con el charco puesto, el mismo botón es zambullirse en él.
@@ -545,7 +559,7 @@ func _wanted_move(where: String) -> String:
 		return "super"
 	if air:
 		if mot != "" and mot != "623":
-			return "j236"
+			return "j214" if mot != "236" and mot != "super" and data.moves.has("j214") else "j236"
 		if down and data.moves.has("j2" + strength):
 			return "j2" + strength
 		return "j" + strength
@@ -590,6 +604,7 @@ func _effect(type: String) -> void:
 			puddle_time = 0
 			face_opponent()
 			return
+		"taunt": gain_meter(12.0)
 		"command":
 			for p in game.undead_of(self):
 				p.obey(move.effect)
@@ -615,6 +630,12 @@ func start_move(id: String) -> void:
 	contact = ""
 	hits_done = {}
 	meter -= move.cost
+	if not move.swing.is_empty():
+		# Se cuelga: el trapecio pende por delante y devuelve las opciones de aire
+		swung = true
+		swing_x = game.clamp_x(pos.x + facing * float(move.swing.reach))
+		air_jumps = maxi(air_jumps, 1)
+		air_dashes = data.air_dashes
 	charge -= move.charge
 	move_dir = -1 if move.steer and buf.rel_x(facing) < 0 else 1
 	vel = keep_vel
@@ -659,7 +680,9 @@ func _attack() -> void:
 	if _charge_up(move):
 		return
 	var m := move
-	if m.motion.has(frame):
+	if not m.swing.is_empty() and frame <= int(m.swing.to):
+		_swing(m.swing)
+	elif m.motion.has(frame):
 		var v: Vector2 = m.motion[frame]
 		vel = Vector2(v.x * facing * move_dir, v.y)
 	elif airborne() or vel.y < 0.0:
@@ -686,7 +709,11 @@ func _attack() -> void:
 			_attempt_throw()
 			if state != St.ATTACK:
 				return
-	elif m.kind == "normal" and not m.air and frame <= 3 and _wanted_throw():
+	if frame <= 4 and (m.kind == "throw" or m.kind == "unique") and not airborne() and buf.held(Controls.U) and buf.held(Controls.THROW):
+		charge = mini(data.charge_max, charge + m.charge)
+		start_move("taunt")     # el otro botón de la burla llegó un pelín tarde
+		return
+	if m.kind == "normal" and not m.air and frame <= 3 and _wanted_throw():
 		start_move("throw")  # el segundo botón del agarre llegó un pelín tarde
 		return
 	if _try_cancels(false):
@@ -697,6 +724,24 @@ func _attack() -> void:
 			frame = 6
 		else:
 			_to_neutral()
+
+
+## Vaivén del trapecio, sin senos: una curva suave de ida y otra de vuelta.
+func _swing(s: Dictionary) -> void:
+	var from := int(s.from)
+	if frame < 4:
+		vel = Vector2.ZERO
+		return
+	var u := clampf(float(frame - from) / float(int(s.to) - from), 0.0, 1.0) * 2.0
+	var k := u if u < 1.0 else 2.0 - u
+	var side := -1.0 + 2.0 * k * k * (3.0 - 2.0 * k)
+	var goal := Vector2(game.clamp_x(swing_x + facing * float(s.reach) * side), -float(s.low) - float(s.rise) * side * side)
+	# Los primeros frames suben hasta la barra; después la siguen al milímetro
+	vel = (goal - pos) * (1.0 / float(from - frame + 1) if frame < from else 1.0)
+
+
+func swinging() -> bool:
+	return state == St.ATTACK and not move.swing.is_empty() and frame >= int(move.swing.from) - 2
 
 
 func _wanted_throw() -> bool:
@@ -731,6 +776,12 @@ func _try_cancels(in_hitstop: bool) -> bool:
 			and move.kind != "super" and not move.rush and (contact != "" or frame >= move.startup + move.active):
 		start_move(quick)
 		return true
+	if not move.swing.is_empty() and move.free_at(frame) and airborne():
+		if buf.held(Controls.DOWN) and buf.down_age == 0 and not buf.pressed(Controls.L) and not buf.pressed(Controls.M) and not buf.pressed(Controls.H) and frame > int(move.swing.from) + 12:
+			set_state(St.AIR)
+			return true
+		if _try_air_options():
+			return true
 	if move.free_at(frame):
 		var any := _wanted_move("air" if airborne() else "ground")
 		if any != "" and any != move.id and _can_afford(any):
@@ -931,6 +982,7 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 	if attacker.power > 0:
 		attacker.hp = mini(attacker.data.hp, attacker.hp + int(dmg * 0.3))
 	combo_damage += dmg
+	burn = maxi(burn, hit.burn)
 	hp -= dmg
 	if game.training:
 		hp = maxi(hp, 1)

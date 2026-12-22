@@ -23,6 +23,10 @@ var ghosts: Array = []           # [pose, xform, edad]
 var tint := 0.0
 var tint_col := Color.WHITE
 var drags: Array = []            # cadenas que arrastra Osario: [nodos, nodos previos]
+var staged := false              # la presentación manda sobre la pose y el sitio
+var away := false                # aún no ha entrado en escena
+var shift := Vector2.ZERO
+var bar := Vector2.ZERO          # de dónde cuelga su trapecio; cero = no hay
 var zap := 0                     # frames electrocutado
 
 
@@ -34,8 +38,22 @@ func setup(fighter: Fighter, palette: int) -> void:
 	last_pos = f.pos
 
 
+func release() -> void:
+	if staged:
+		staged = false
+		away = false
+		shift = Vector2.ZERO
+		bar = Vector2.ZERO
+		from_pose = pose
+		anim_id = ""
+
+
 func _anim_for() -> String:
 	match f.state:
+		Fighter.St.IDLE:
+			# Quieto un buen rato, se entretiene solo; con poca vida, resuella
+			if f.hp < f.data.hp * 0.25: return "tired"
+			return "fidget" if f.frame % 460 >= 370 else "idle"
 		Fighter.St.INTRO: return "intro"
 		Fighter.St.WIN: return "win"
 		Fighter.St.WALK: return "walk_f" if f.vel.x * f.facing >= 0 else "walk_b"
@@ -131,14 +149,15 @@ func step(frozen: bool) -> void:
 	var anim: Dictionary = f.data.anims[id]
 	# La respiración va animada "a doses", como el celuloide.
 	var before := pose
-	pose = sample(anim, floorf(t / 2.0) * 2.0 if id in ["idle", "crouch"] else t)
+	if not staged:
+		pose = sample(anim, floorf(t / 2.0) * 2.0 if id in ["idle", "crouch", "tired"] else t)
 	_step_trail(anim, t, before, frozen)
 	_step_cape(frozen)
 	if not frozen and f.hitstop == 0:
 		for g in ghosts:
 			g[2] += 1
 		ghosts = ghosts.filter(func(g: Array) -> bool: return g[2] < 12)
-		var fast: bool = f.state == Fighter.St.AIRDASH or (f.data.key == "voltia" and f.state == Fighter.St.RUN and f.frame > 6) or (f.state == Fighter.St.ATTACK and f.move.kind != "normal" and absf(f.vel.x) + absf(f.vel.y) > 11.0)
+		var fast: bool = f.state == Fighter.St.AIRDASH or (f.data.key == "voltia" and f.state == Fighter.St.RUN and f.frame > 6) or (f.state == Fighter.St.ATTACK and f.move.kind != "normal" and f.move.swing.is_empty() and absf(f.vel.x) + absf(f.vel.y) > 11.0)
 		if fast and f.frame % 3 == 1:
 			ghosts.append([pose, xform(), 0])
 	tint = maxf(0.0, tint - 0.12)
@@ -157,7 +176,7 @@ func xform() -> Transform2D:
 		# Cargando: tiembla cada vez más
 		var amp := minf(5.0, 1.0 + f.hold_time * 0.1)
 		shake = Vector2((amp if clock % 4 < 2 else -amp), 0)
-	return puppet.body_xform(pose, f.pos + shake, f.facing)
+	return puppet.body_xform(pose, f.pos + shift + shake, f.facing)
 
 
 func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) -> void:
@@ -167,7 +186,7 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 	for e in trail:
 		e[2] += 1.0
 	trail = trail.filter(func(e: Array) -> bool: return e[2] < TRAIL_LIFE)
-	if f.state != Fighter.St.ATTACK or f.move.id in ["5L", "2L", "jL", "throw", "U", "jU"] or m_id_is_shoulder() or not f.move.grab.is_empty() or (f.data.key == "salitre" and f.move.kind != "normal") \
+	if f.state != Fighter.St.ATTACK or f.move.id in ["5L", "2L", "jL", "throw", "U", "jU", "taunt"] or m_id_is_shoulder() or not f.move.grab.is_empty() or (f.data.key == "salitre" and f.move.kind != "normal") \
 			or (f.data.key == "voltia" and f.move.id.begins_with("236")):
 		return
 	var m := f.move
@@ -176,6 +195,8 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 	if f.data.key == "toki" and (m.kind != "normal" or m.anim in ["2M", "6H"]):
 		return
 	if f.data.key == "osario" and (m.kind == "unique" or m.anim in ["236", "214", "j236"]):
+		return
+	if f.data.key == "flambe" and (m.kind == "unique" or m.anim in ["236", "214", "j214"]):
 		return
 	if f.data.key == "aurelio" and m.id == "4M" and t > m.startup:
 		return
@@ -197,7 +218,10 @@ func m_id_is_shoulder() -> bool:
 func _step_cape(frozen: bool) -> void:
 	if f.data.key == "osario":
 		_step_drags(frozen)
-	if f.data.key in ["salitre", "toki", "osario"]:
+	if f.data.key in ["salitre", "toki", "osario", "flambe"]:
+		return
+	if away:
+		cape.clear()
 		return
 	var x := xform()
 	var back: Vector2 = {"aurelio": Vector2(-14, 6), "voltia": Vector2(-8, -6)}.get(f.data.key, Vector2(-24, 4))
@@ -233,9 +257,26 @@ func _step_cape(frozen: bool) -> void:
 			cape[i].y = minf(cape[i].y, -4.0 - (CAPE_NODES - i) * 0.5)
 
 
+## Trapecio: dos cuerdas hasta el techo y una barra entre las manos.
+func _draw_bar(from: Vector2) -> void:
+	var x := xform()
+	var sh := puppet.shoulder(pose)
+	var a: Vector2 = x * (sh + pose.hf)
+	var b: Vector2 = x * (sh + pose.hb)
+	var n := (a - b).normalized()
+	for q: Array in [[a + n * 12.0, n * 26.0], [b - n * 12.0, n * -26.0]]:
+		draw_line(q[0], from + q[1], Ink.INK, 7.0)
+		draw_line(q[0], from + q[1], Color("d8bd8a"), 3.0)
+	draw_line(b - n * 24.0, a + n * 24.0, Ink.INK, 14.0)
+	draw_line(b - n * 21.0, a + n * 21.0, Color("e2b04a"), 7.0)
+
+
 ## Las cadenas de Osario: una le cuelga de la muñeca y la otra tira de una bola de
 ## hierro. Tocan el suelo, rozan y se quedan atrás cuando camina.
 func _step_drags(frozen: bool) -> void:
+	if away:
+		drags = []
+		return
 	var x := xform()
 	var tops := [x * (puppet.shoulder(pose) + pose.hb + Vector2(-6, 6)), x * (pose.fb + Vector2(-8, -22).rotated(deg_to_rad(pose.fba)))]
 	if drags.is_empty() or tops[0].distance_to(drags[0][0][0]) > 420.0:
@@ -292,20 +333,24 @@ func flash(col: Color, amount := 1.0) -> void:
 
 
 func _draw() -> void:
-	if f == null:
+	if f == null or away:
 		return
 	# Sombra en el suelo
-	var k := clampf(1.0 + f.pos.y / 700.0, 0.35, 1.0)
-	Ink.disc(self, Vector2(f.pos.x, 6), Vector2(66 * k * puppet.rig.scale, 11 * k), Color(0.1, 0.07, 0.08, 0.42 * k))
+	var k := clampf(1.0 + (f.pos.y + shift.y) / 700.0, 0.35, 1.0)
+	Ink.disc(self, Vector2(f.pos.x + shift.x, 6), Vector2(66 * k * puppet.rig.scale, 11 * k), Color(0.1, 0.07, 0.08, 0.42 * k))
 	var elem: Color = puppet.pal.glow
 	for g: Array in ghosts:
-		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.WALL_C, 0.35 + 0.65 * g[2] / 12.0))
+		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.haze, 0.35 + 0.65 * g[2] / 12.0))
 	# Halo de invencibilidad / armadura
 	if f.power > 0 and (f.power > 60 or clock % 8 < 4):
 		_silhouette(pose, xform(), Color("c23a4a").lerp(elem, 0.5 + 0.5 * sin(clock * 0.2)), 16.0)
 	if f.state == Fighter.St.ATTACK and (f.move.parries_at(f.frame) or f.move.invuln_at(f.frame, false)
 			or (f.move.armored_at(f.frame) and f.armor_used < f.move.armor_max)):
 		_silhouette(pose, xform(), elem.lightened(0.25), 22.0)
+	if f.swinging():
+		_draw_bar(Vector2(f.swing_x, -1500))
+	elif bar != Vector2.ZERO:
+		_draw_bar(bar)
 	_draw_cape()
 	if not drags.is_empty():
 		_draw_drags()
@@ -326,7 +371,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0}.get(f.data.key, 72.0)
+	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -466,7 +511,7 @@ func _draw_trail() -> void:
 		return
 	var dark := f.data.key == "morvane"
 	var glow: Color = puppet.pal.glow
-	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8")}.get(f.data.key, Color("fff7dc"))
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0")}.get(f.data.key, Color("fff7dc"))
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]

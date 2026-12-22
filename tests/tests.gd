@@ -8,7 +8,7 @@ var fails := 0
 var checks := 0
 
 
-const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario"]
+const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe"]
 
 
 func _ready() -> void:
@@ -110,7 +110,7 @@ func rules() -> void:
 		play(ma, [[U, 0, 5], [0, 0, 8]])
 		ok(fa.airborne(), who + ": salta")
 		play(ma, [[U, 0, 2]])
-		ok(fa.air_jumps == 0, who + ": doble salto")
+		ok(fa.air_jumps == fa.data.air_jumps - 1, who + ": doble salto")
 		play(ma, [[0, 0, 4], [F, 0, 2], [0, 0, 2], [F, 0, 2]])
 		ok(fa.state == Fighter.St.AIRDASH, who + ": airdash con 66")
 		play(ma, [[0, 0, 24], [F, 0, 2], [0, 0, 2], [F, 0, 2]])
@@ -148,7 +148,7 @@ func rules() -> void:
 		var mc := new_match(who, "aurelio", 110)
 		top[0] = 0
 		var see := func() -> void: top[0] = maxi(top[0], mc.fighters[1].combo_hits)
-		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | (F if who == "voltia" else B), 0, 1], [F if who == "voltia" else B, 0, 1], [(F if who == "voltia" else B) | Controls.L, 0, 2], [0, 0, 60]], see)
+		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | (F if who in ["voltia", "flambe"] else B), 0, 1], [F if who in ["voltia", "flambe"] else B, 0, 1], [(F if who in ["voltia", "flambe"] else B) | Controls.L, 0, 2], [0, 0, 60]], see)
 		ok(top[0] >= (3 if who == "osario" else 4), "%s: gatling de 4 golpes, salieron %d" % [who, top[0]])
 		# 2H, salto cancelado, jM, jH
 		var mj := new_match(who, "aurelio", 110)
@@ -684,6 +684,9 @@ func novelties() -> void:
 		dist_run[who] = mo.fighters[0].pos.x - from
 	for who: String in ALL:
 		ok(who == "voltia" or dist_run.voltia > dist_run[who] * 1.45, "Voltia corre %d y %s %d" % [dist_run.voltia, who, dist_run[who]])
+	scenery()
+	personality()
+	circus()
 	# Controles: cambiar, intercambiar y restaurar
 	Controls.rebind(0, Controls.U, KEY_X)
 	ok(Controls.binds[0][Controls.U] == [KEY_X], "asignar X al Único")
@@ -801,6 +804,172 @@ func training() -> void:
 	ok(k[1].last_move == "5M" and k[1].last_damage == 48 and k[0].advantage == 1, "datos del golpe: %s %d %+d" % [k[1].last_move, k[1].last_damage, k[0].advantage])
 
 
+func circus() -> void:
+	var U := Controls.UP
+	var D := Controls.DOWN
+	# Trapecio: ida y vuelta por encima del suelo, y vuelve a donde empezó
+	for start: Array in [["U", 0.0], ["jU", -200.0]]:
+		var m := new_match("flambe", "aurelio", 900)
+		var f := m.fighters[0]
+		if start[1] < 0.0:
+			f.pos.y = start[1]
+			f.set_state(Fighter.St.AIR)
+		var x0 := f.pos.x
+		f.start_move(start[0])
+		var far := 0.0
+		var lowest := -999.0
+		var jump := 0.0
+		for i in 76:
+			var was := f.pos
+			m.tick(0, 0)
+			jump = maxf(jump, was.distance_to(f.pos))
+			far = maxf(far, f.pos.x - x0)
+			if f.frame > 10: lowest = maxf(lowest, f.pos.y)
+		ok(absf(far - 450.0) < 12.0, "%s: recorre %d" % [start[0], far])
+		ok(lowest < -120.0 and f.pos.y < -190.0, "%s: no roza el suelo (%d)" % [start[0], lowest])
+		ok(absf(f.pos.x - x0) < 12.0, "%s: vuelve" % start[0])
+		ok(jump < 50.0, "%s: sin tirones (%d)" % [start[0], jump])
+		m.tick(Controls.U, 0)
+		m.tick(0, 0)
+		m.tick(0, 0)
+		ok(f.move == null or f.move.swing.is_empty(), "un trapecio por salto")
+	# Desde el trapecio sale todo: golpes, especiales, salto, dash y soltarse
+	for t: Array in [[[[Controls.H, 0, 2]], "jH"], [[[D | Controls.H, 0, 2]], "j2H"], [[[D, 0, 2], [D | F, 0, 2], [F, 0, 2], [F | Controls.M, 0, 2]], "j236"], [[[D, 0, 2], [D | B, 0, 2], [B, 0, 2], [B | Controls.M, 0, 2]], "j214"],
+			[[[U, 0, 2]], "salto"], [[[F, 0, 2], [0, 0, 2], [F, 0, 2]], "dash"], [[[D, 0, 2]], "suelta"]]:
+		var m := new_match("flambe", "aurelio", 900)
+		play(m, [[Controls.U, 0, 2], [0, 0, 24]])
+		ok(m.fighters[0].swinging(), "colgado")
+		play(m, t[0])
+		var f := m.fighters[0]
+		var got: String = f.move.id if f.move else {Fighter.St.AIR: "suelta" if f.vel.y > -5.0 else "salto", Fighter.St.AIRDASH: "dash"}.get(f.state, "?")
+		ok(got == t[1], "trapecio > %s dio %s" % [t[1], got])
+	# Contra la esquina no se sale del escenario
+	var mc := new_match("flambe", "aurelio", 300)
+	mc.fighters[0].pos.x = 840
+	mc.fighters[1].pos.x = 930
+	play(mc, [[Controls.U, 0, 2], [0, 0, 60]])
+	ok(absf(mc.fighters[0].pos.x) <= Match.WALL, "trapecio en la esquina")
+	# Aro: tres distancias, y atravesarlo dispara el Salto Mortal
+	for k: Array in [["L", 150.0], ["M", 300.0], ["H", 460.0]]:
+		var m := new_match("flambe", "aurelio", 1000)
+		var f := m.fighters[0]
+		var x0 := f.pos.x
+		f.start_move("214" + k[0])
+		play(m, [[0, 0, 32]])
+		ok(m.projectiles.size() == 1 and absf(m.projectiles[0].pos.x - x0 - k[1]) < 3.0, "aro %s en su sitio" % k[0])
+		f.pos = Vector2(m.projectiles[0].pos.x - 140, -150)
+		f.set_state(Fighter.St.AIR)
+		f.vel = Vector2(9, -6)
+		var launched := false
+		for i in 40:
+			m.tick(0, 0)
+			launched = launched or (f.move != null and f.move.id == "jT")
+		ok(launched and m.projectiles.is_empty(), "atraviesa el aro %s" % k[0])
+	var mh := new_match("flambe", "aurelio", 1000)
+	mh.fighters[0].start_move("214L")
+	play(mh, [[0, 0, 32], [F, 0, 60]])
+	ok(mh.projectiles.size() == 1, "andando por debajo no pasa nada")
+	# Fuego: quema después del golpe, no remata y no quema a quien se cubre
+	for guard: bool in [false, true]:
+		var m := new_match("flambe", "aurelio", 190)
+		m.fighters[0].start_move("236M")
+		play(m, [[0, B if guard else 0, 45]])
+		var hp := m.fighters[1].hp
+		play(m, [[0, 0, 200]])
+		ok((hp - m.fighters[1].hp > 15) == not guard, "quemadura con guardia %s: %d" % [guard, hp - m.fighters[1].hp])
+	mh = new_match("flambe", "aurelio", 600)
+	mh.fighters[1].hp = 5
+	mh.fighters[1].burn = 200
+	play(mh, [[0, 0, 220]])
+	ok(mh.fighters[1].hp == 1 and mh.phase == Match.Phase.FIGHT, "el fuego no remata")
+	# Pisotón: rebota y puede seguir
+	mh = new_match("flambe", "aurelio", 20)
+	mh.fighters[0].pos.y = -330
+	mh.fighters[0].set_state(Fighter.St.AIR)
+	mh.fighters[0].start_move("j2H")
+	var up := 0.0
+	for i in 40:
+		mh.tick(0, 0)
+		up = minf(up, mh.fighters[0].vel.y)
+	ok(up < -14.0 and mh.fighters[1].hp < 1000, "el pisotón rebota")
+	ok(CharacterData.load_by_key("flambe").air_jumps == 2, "dos saltos en el aire")
+
+
+func personality() -> void:
+	# Frases para todos los cruces, y sin textos kilométricos
+	for a: String in ALL:
+		for b: String in ALL:
+			var t := Voces.talk(a, b)
+			ok(t.size() == 2 and t[0][0] != t[1][0] and t[0][1].length() < 85 and t[1][1].length() < 85, "diálogo %s contra %s" % [a, b])
+			ok(Voces.win(a, b) != "", "frase de victoria de %s" % a)
+		ok(Voces.taunt(a) != "" and Voces.PITCH.has(a), a + ": burla y voz")
+		var cd := CharacterData.load_by_key(a)
+		for id: String in ["win", "taunt", "fidget", "tired"]:
+			var ks: Array = cd.anims[id].keys
+			var sorted := true
+			for i in range(1, ks.size()): sorted = sorted and ks[i][0] > ks[i - 1][0]
+			ok(sorted, "%s: tiempos de %s" % [a, id])
+		# La burla sale con los dos botones, aunque uno llegue tarde, y da tinta al acabar
+		for late: Array in [[], [[Controls.U, 0, 2]], [[Controls.THROW, 0, 2]]]:
+			var m := new_match(a, "aurelio", 700)
+			m.fighters[0].charge = m.fighters[0].data.charge_max
+			play(m, late + [[Controls.U | Controls.THROW, 0, 3]])
+			ok(m.fighters[0].move != null and m.fighters[0].move.id == "taunt", "%s: burla con entrada %s" % [a, late])
+			ok(m.fighters[0].charge == m.fighters[0].data.charge_max, a + ": la burla no gasta cargas")
+			play(m, [[0, 0, 70]])
+			ok(m.fighters[0].meter >= 12.0 and m.fighters[0].state == Fighter.St.IDLE, a + ": la burla da tinta")
+	var mb := new_match("aurelio", "morvane", 130)
+	mb.fighters[0].start_move("taunt")
+	play(mb, [[0, Controls.L, 2], [0, 0, 20]])
+	ok(mb.fighters[0].hp < 1000 and mb.fighters[0].meter < 12.0, "burlarse de cerca se paga")
+	# Presentación: dura lo suyo solo en el primer asalto, y un golpe la salta
+	for skip: bool in [false, true]:
+		var m := Match.new()
+		m.grand = true
+		m.setup(CharacterData.load_by_key("toki"), CharacterData.load_by_key("osario"))
+		var n := 0
+		var cards := 0
+		while m.phase == Match.Phase.INTRO and n < 2000:
+			m.tick(0, Controls.L if skip and n == 60 else 0)
+			n += 1
+			for e in m.take_events(): cards += int(e.type == "round_card")
+		ok(cards == 1, "el asalto se anuncia una vez")
+		ok(n == (60 + Match.INTRO_FRAMES if skip else Match.SHOW + Match.INTRO_FRAMES), "presentación %s: %d frames" % ["saltada" if skip else "entera", n])
+		ok(m.fighters[1].state == Fighter.St.IDLE, "el golpe de saltar no ataca")
+		m.round_no = 2
+		m.start_round()
+		ok(m.show_frames() == 0, "el segundo asalto va directo")
+
+
+func scenery() -> void:
+	# --- Escenarios: uno por personaje, todos se construyen y siguen a la cámara
+	ok(Stage.NAMES.size() == Menu.ROSTER.size() + 1, "un escenario por personaje y la sala")
+	for id: String in Stage.NAMES:
+		var st := Stage.make(id)
+		st.game = new_match()
+		for x in [-400.0, 400.0]: st.step(Vector2(x, -600.0))
+		ok(id == "sala" or st.layers.size() >= 6, "%s tiene %d capas" % [id, st.layers.size()])
+		for l in st.layers:
+			ok(l.depth >= 0.0 and l.depth < 1.0 and l.position.is_finite(), id + ": capa en su sitio")
+		st.free()
+	var sel := Menu.new()
+	var last := "sala"
+	var seen := {}
+	for i in 200:
+		var now := sel.pick_place(last)
+		ok(now != last and now != "sala", "al azar no repite")
+		last = now
+		seen[now] = true
+	ok(seen.size() == Menu.ROSTER.size(), "al azar salen todos")
+	sel.two_players = true
+	sel._select_input(0, Controls.DOWN, false, false)
+	ok(sel.place == 1 and sel.pick_place("castillo") == "castillo", "elegir escenario fijo")
+	sel._select_input(Controls.UP, 0, false, false)
+	sel._select_input(Controls.UP, 0, false, false)
+	ok(sel.pick_place("castillo") == "sala", "la sala blanca también se puede elegir")
+	sel.free()
+
+
 func frames() -> void:
 	# Ventaja real medida jugando, al bloquear y al golpear en suelo.
 	for who: String in ALL:
@@ -828,7 +997,7 @@ func frames() -> void:
 				dmg = 1000 - m.fighters[1].hp
 			print("  %-10s %5d %5d %6d | %6s %6s %6d" % [id, mv.startup, mv.active, mv.recovery, res[0], res[1], dmg])
 			# Los pilares de Toki brotan lejos a propósito: ahí no se les exige golpear de cerca.
-			var far: bool = mv.projectile.get("kind", "") in ["pillar", "soul"] and mv.projectile.offset.x > 200 and not mv.projectile.get("track", false)
+			var far: bool = mv.projectile.get("kind", "") in ["pillar", "soul", "hoop"] and mv.projectile.offset.x > 200 and not mv.projectile.get("track", false)
 			ok(dmg > 0 or far, who + " " + id + " no conecta de cerca")
 
 
@@ -987,7 +1156,7 @@ func flow() -> void:
 	await _wait(3)
 
 
-## part: 1 solo los cruces antiguos, 2 solo los de Osario, 0 todos.
+## part: 1 los cinco primeros, 2 los cruces de Osario, 3 los de Flambé, 0 todos.
 func soak(seed_: int, part := 0) -> void:
 	# CPU contra CPU: busca bloqueos, valores imposibles y combos infinitos.
 	var max_combo := 0
@@ -1000,12 +1169,14 @@ func soak(seed_: int, part := 0) -> void:
 	var dealt := {}
 	var route := [[], []]
 	var best: Array = []
-	for n in range(20 if part == 2 else 0, 20 if part == 1 else 30):
+	for n in range([0, 0, 20, 30][part], [42, 20, 30, 42][part]):
 		var pair: Array = [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
 			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"],
 			["toki", "aurelio"], ["morvane", "toki"], ["toki", "salitre"], ["voltia", "toki"], ["aurelio", "toki"], ["toki", "morvane"], ["salitre", "toki"], ["toki", "voltia"],
 			["osario", "aurelio"], ["morvane", "osario"], ["osario", "salitre"], ["voltia", "osario"], ["osario", "toki"],
-			["aurelio", "osario"], ["osario", "morvane"], ["salitre", "osario"], ["osario", "voltia"], ["toki", "osario"]][n]
+			["aurelio", "osario"], ["osario", "morvane"], ["salitre", "osario"], ["osario", "voltia"], ["toki", "osario"],
+			["flambe", "aurelio"], ["morvane", "flambe"], ["flambe", "salitre"], ["voltia", "flambe"], ["flambe", "toki"], ["osario", "flambe"],
+			["aurelio", "flambe"], ["flambe", "morvane"], ["salitre", "flambe"], ["flambe", "voltia"], ["toki", "flambe"], ["flambe", "osario"]][n]
 		var m := Match.new()
 		m.setup(CharacterData.load_by_key(pair[0]), CharacterData.load_by_key(pair[1]))
 		var c1 := CpuPlayer.new(m.fighters[0], 1 + n % 2, seed_ * 100 + n)
@@ -1056,7 +1227,7 @@ func net(seed_: int) -> void:
 	rng.seed = seed_
 	for cfg: Array in [[0, 0.0, 0], [45, 0.05, 20], [110, 0.15, 70], [180, 0.25, 120]]:
 		var lag: int = cfg[0]
-		var duo: Array = ["osario", ALL[(seed_ + lag) % 6]]
+		var duo: Array = ["flambe", ALL[(seed_ + lag) % 7]]
 		var games: Array = []
 		var rolls: Array = []
 		var cpus: Array = []

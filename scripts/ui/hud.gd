@@ -18,6 +18,8 @@ var clock := 0
 var portraits: Array[Portrait] = []
 var lab: TrainingHud
 var hurt_shake := [0.0, 0.0]
+var speech := {}                 # bocadillo {side, text, age, life}
+var script_: Array = []          # diálogo previo al combate
 
 
 class Portrait extends Node2D:
@@ -41,7 +43,7 @@ class Portrait extends Node2D:
 		return Transform2D(0.0, Vector2(z if side == 0 else -z, z), 0.0, Vector2(0, f.data.rig.get("face_y", 5.0)))
 
 	func step(t: int) -> void:
-		var now := "smug" if f.data.key in ["morvane", "voltia"] else "calm"
+		var now := "smug" if f.data.key in ["morvane", "voltia", "flambe"] else "calm"
 		if f.in_hitstun(): now = "hurt"
 		elif f.state in [Fighter.St.KO, Fighter.St.DOWN]: now = "ko"
 		elif f.state == Fighter.St.WIN: now = "happy"
@@ -87,6 +89,26 @@ func setup(battle: Battle) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func say(side: int, text: String, life: int) -> void:
+	speech = {"side": side, "text": text, "age": 0, "life": life}
+
+
+## Diálogo de la presentación: lo marca el reloj del combate, así se puede saltar.
+func _talk() -> void:
+	var t := b.game.phase_frame - Match.SHOW_TALK
+	if b.game.show_frames() == 0 or b.game.phase != Match.Phase.INTRO:
+		return
+	if b.game.phase_frame > b.game.show_frames():
+		speech = {}
+		return
+	if t >= 0:
+		if script_.is_empty():
+			script_ = Voces.talk(b.game.fighters[0].data.key, b.game.fighters[1].data.key)
+		var line: Array = script_[mini(1, t / Match.SHOW_LINE)]
+		if speech.is_empty() or speech.text != line[1] or speech.side != line[0]:
+			say(line[0], line[1], Match.SHOW_LINE + 2)
+
+
 func show_card(text: String, sub: String, life: int) -> void:
 	card = {"text": text, "sub": sub, "age": 0, "life": life}
 
@@ -95,6 +117,10 @@ func handle(e: Dictionary) -> void:
 	match e.type:
 		"round_start":
 			ghost = [1.0, 1.0]
+		"move":
+			if e.id == "taunt":
+				say(e.fighter, Voces.taunt(b.game.fighters[e.fighter].data.key), 80)
+		"round_card":
 			if not b.game.training:
 				var last: bool = b.game.wins[0] == 1 and b.game.wins[1] == 1
 				show_card("RONDA FINAL" if last else "RONDA %d" % e.round, "%s  contra  %s" % [b.game.fighters[0].data.display_name.capitalize(), b.game.fighters[1].data.display_name.capitalize()], 92)
@@ -107,7 +133,7 @@ func handle(e: Dictionary) -> void:
 			var s := ""
 			if e.winner >= 0:
 				s = "¡Victoria impecable!" if e.perfect else "Vence " + b.game.fighters[e.winner].data.display_name.capitalize()
-			show_card(t, s, 170)
+			show_card(t, s, 98)     # se quita a tiempo de ver la celebración
 		"hit": hurt_shake[e.fighter] = 7.0
 		"counter": counter_age[e.fighter] = 0
 
@@ -132,6 +158,14 @@ func step() -> void:
 		card.age += 1
 		if card.age >= card.life:
 			card = {}
+	_talk()
+	if not speech.is_empty():
+		speech.age += 1
+		var n := int(speech.age * 1.4)
+		if speech.age % 4 == 0 and n < speech.text.length() and speech.text[n] not in [" ", ".", ","]:
+			Sfx.play("voz", Voces.PITCH[b.game.fighters[speech.side].data.key] * (0.9 + 0.025 * (speech.text.unicode_at(n) % 9)), -5.0)
+		if speech.age >= speech.life:
+			speech = {}
 	for p in portraits:
 		p.step(clock)
 	if lab:
@@ -147,6 +181,10 @@ func _draw() -> void:
 	_timer()
 	for i in 2:
 		_combo(i)
+	if not speech.is_empty():
+		_speech()
+	if b.game.phase == Match.Phase.INTRO and b.game.phase_frame > 20 and b.game.phase_frame < b.game.show_frames():
+		Ink.text_center(self, Vector2(640, 700), "Pulsa un golpe para saltar", 19, Ink.PAPER, 8, Ink.body())
 	if net_info != "":
 		_net()
 	if not card.is_empty():
@@ -177,6 +215,8 @@ func _side(i: int) -> void:
 		draw_colored_polygon(_bar(i, 111, BAR_W, 38, 24, 0, ghost[i], Ink.INK, 8.0), Color("b5432f"))
 	if hp > 0.002:
 		var col := Color("d8b04c")
+		if f.burn > 0 and clock % 8 < 4:
+			col = Color("f08a3a")
 		if hp < 0.3:
 			col = Color("a8322f").lerp(Color("e0683a"), 0.5 + 0.5 * sin(clock * 0.2))
 		draw_colored_polygon(_bar(i, 111, BAR_W, 38, 24, 0, hp, Ink.INK, 8.0), col)
@@ -249,6 +289,37 @@ func _combo(i: int) -> void:
 	_tilted(at, -0.09 if i == 0 else 0.09, str(combo_show[i]), int(82 * pop), b.views[i].puppet.pal.glow.lightened(0.2))
 	_tilted(at + Vector2(0, 38), -0.09 if i == 0 else 0.09, "GOLPES", 26, Ink.PAPER)
 	_tilted(at + Vector2(0, 66), -0.09 if i == 0 else 0.09, "%d daño" % combo_dmg[i], 20, Ink.PAPER.darkened(0.12))
+
+
+## Bocadillo de cómic: el texto va saliendo letra a letra.
+func _speech() -> void:
+	var i: int = speech.side
+	var f := b.game.fighters[i]
+	var size_ := 25
+	var width := 500.0
+	var box := Ink.body().get_multiline_string_size(speech.text, HORIZONTAL_ALIGNMENT_LEFT, width, size_)
+	var pop := minf(1.0, speech.age / 6.0)
+	pop = pop * (1.0 + 0.25 * (1.0 - pop)) * minf(1.0, (speech.life - speech.age) / 5.0)
+	if pop < 0.05:
+		return
+	# Sobre la cabeza de quien habla, sin salirse de la pantalla
+	var screen := (b.views[i].f.pos + Vector2(0, {"toki": -312.0, "morvane": -285.0, "salitre": -258.0}.get(f.data.key, -245.0)) - b.cam.position) * b.zoom + Vector2(640, 360)
+	var w := box.x + 52.0
+	var h := box.y + 34.0
+	var x := clampf(screen.x - w * (0.35 if i == 0 else 0.65), 24.0, 1256.0 - w)
+	var y := clampf(screen.y - h - 34.0, 112.0, 420.0)
+	var foot := Vector2(clampf(screen.x, x + 40, x + w - 40), y + h)
+	draw_set_transform(foot, 0.0, Vector2(pop, pop))
+	var o := Vector2(x, y) - foot
+	Ink.shape(self, PackedVector2Array([Vector2(-15, -8), Vector2(15, -8), Vector2(6 if i == 0 else -6, 26)]), Color("f6efda"), 6.0)
+	var r := 20.0
+	var pts: Array = []
+	for q: Array in [[o + Vector2(r, r), PI], [o + Vector2(w - r, r), PI * 1.5], [o + Vector2(w - r, h - r), 0.0], [o + Vector2(r, h - r), PI * 0.5]]:
+		for k in 5: pts.append((q[0] as Vector2) + Vector2.from_angle(q[1] + k * PI / 8.0) * r)
+	Ink.shape(self, PackedVector2Array(pts), Color("f6efda"), 6.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(-12, -10), Vector2(12, -10), Vector2(9, -1), Vector2(-9, -1)]), Color("f6efda"))
+	draw_multiline_string(Ink.body(), o + Vector2(26, 17 + Ink.body().get_ascent(size_)), speech.text.left(int(speech.age * 1.4) + 1), HORIZONTAL_ALIGNMENT_LEFT, width, size_, -1, Ink.INK)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _tilted(at: Vector2, ang: float, s: String, sz: int, col: Color) -> void:

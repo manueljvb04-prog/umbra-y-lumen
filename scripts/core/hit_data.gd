@@ -22,8 +22,9 @@ var trap := 0                    # frames atrapado en la red (una vez por combo)
 var pull := false                # arrastra al rival hacia el atacante
 var proration := 1.0             # penalización si inicia el combo
 var chip := 0.0
+var burn := 0                    # frames que deja ardiendo a quien lo recibe
 var meter := 1.0               # multiplica la tinta que gana quien golpea
-var element := "steel"           # steel | light | dark | water | volt | earth | soul
+var element := "steel"           # steel | light | dark | water | volt | earth | soul | fire
 
 
 static func make(d: Dictionary) -> HitData:

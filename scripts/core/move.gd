@@ -29,6 +29,7 @@ var steer := false               # manteniendo atrás, el movimiento va hacia at
 var charge := 0                  # cargas de velocidad que gasta (Voltia)
 var rush := false                # cancela cualquier golpe conectado o en recuperación
 var hold := {}                   # {at, levels}: mantener el botón carga el golpe; al soltar pasa a "id+" o "id++"
+var swing := {}                  # trapecio: {from, to, reach, low, rise}
 var landing_shot := {}           # proyectil que suelta al caer al suelo
 var rebound := Vector2.ZERO      # al conectar, sale rebotada en el aire
 var effect := {}                 # {frame, type}: efecto propio sobre el luchador

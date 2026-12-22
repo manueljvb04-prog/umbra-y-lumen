@@ -11,7 +11,7 @@ cosas, el estado actual y lo que falta.
 ----------
 - Juego de pelea 2D estilo airdasher, hecho en Godot 4.8.
 - Aspecto de cartoon retro de los años 30 (tipo Cuphead) con gama de colores oscura.
-- El stage es provisional: la típica sala blanca con cuadrícula de los juegos de pelea.
+- La sala blanca con cuadrícula, el primer stage, se queda para el entrenamiento.
 - "Umbra & Lumen" es un nombre provisional.
 - Todo el arte se dibuja por código y los sonidos los genera un script. No hay recursos
   de terceros. Los rótulos usan la fuente Rockwell si el PC la tiene, y si no, otra.
@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.4.0. No hay nada hecho que esté sin publicar.
+Publicado en GitHub: 0.5.0. No hay nada hecho que esté sin publicar.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -27,6 +27,8 @@ Versiones:
 - 0.3.0  Miss Voltia y modo entrenamiento rehecho.
 - 0.4.0  Gran Toki y Fray Osario, el Charco de Salitre, calavera en el retrato al
          electrocutar, y Miss Voltia corre más rápido (de 15.5 a 19.5).
+- 0.5.0  Monsieur Flambé, siete escenarios, presentaciones con diálogos, frases de
+         victoria, gestos y burla. No es compatible online con la 0.4.0.
 
 
 3. PENDIENTE
@@ -81,6 +83,38 @@ FRAY OSARIO - Muertos - Setplay - 1000
   Único: ¡Obedeced! lanza a los muertos que estén fuera. Sin muertos, arrastra al rival.
 
 
+MONSIEUR FLAMBÉ - Fuego - Aéreo - 950
+  Trapecista de circo con bigote de manillar y melena de fuego. Manda en el aire, con dos
+  saltos extra; en tierra es del montón.
+  Único: Trapecio. Se balancea en lo alto y suelta desde ahí cualquier golpe, salto o dash.
+  Aro de Fuego (214): atravesarlo por el aire lo dispara en llamas.
+  Sus golpes de fuego dejan al rival ardiendo: quita vida un rato, pero nunca remata.
+
+ESCENARIOS (uno por personaje, en scripts/view/stages/)
+  Almenas del Alba (Aurelio): amanecer sobre un castillo.
+  Catedral Rota (Morvane): arcos góticos, rosetón y una luna enorme.
+  Muelle de la Bruma (Salitre): faro, barcas y gaviotas.
+  Metrópolis Voltaica (Voltia): ciudad futurista de 1930, con zepelín y monorraíl.
+  Ladera de los Guardianes (Toki): los moáis siguen el combate con la mirada.
+  Camposanto Danzante (Osario): los esqueletos del fondo bailan al ritmo de la música.
+  Gran Circo Ceniza (Flambé): carpa, trapecios y un público que bota con la música.
+  Se eligen con arriba y abajo en la selección; por defecto, al azar. En el online no se
+  elige: los dos PCs deducen el mismo a partir de los personajes.
+
+
+PERSONALIDAD
+  Cada uno tiene su entrada: Aurelio saluda, Morvane brota de su sombra, a Salitre lo
+  escupe un géiser, Voltia se pasa de largo, Toki cae del cielo, Osario sale de su tumba y
+  Flambé llega en trapecio.
+  Antes del primer asalto hablan entre ellos: hay un diálogo para cada cruce, también
+  contra uno mismo. Se salta con cualquier golpe y no sale en las revanchas locales.
+  Hablan en parloteo de cartoon, cada uno con su tono. No hay voces grabadas.
+  Al ganar celebran y dicen una frase, a veces dedicada al rival.
+  Si están quietos se entretienen solos, y con poca vida resuellan.
+  Burla: Único y agarre a la vez. Deja vendido, pero da 12 de tinta al completarla.
+  Los textos están en scripts/characters/voces.gd y se pueden retocar sin tocar nada más.
+
+
 5. DECISIONES DE DISEÑO
 -----------------------
 - Botones: Ligero, Medio, Fuerte y Único, más dash, agarre y Corte de Tinta.
@@ -99,6 +133,7 @@ FRAY OSARIO - Muertos - Setplay - 1000
 
 6. ONLINE
 ---------
+- De momento no se va a usar: no hace falta frenar cambios por mantener la compatibilidad.
 - Conexión directa entre dos PCs, sin servidor, por el puerto UDP 45123.
 - Netcode con rollback: solo viajan los botones y cada PC simula el combate entero.
 - Los dos jugadores necesitan LA MISMA versión. El juego calcula una huella de las reglas
@@ -118,6 +153,8 @@ FRAY OSARIO - Muertos - Setplay - 1000
 - Los avisos importantes (K.O., fin de ronda) esperan a estar confirmados en el online.
 - Al dibujar, usar los pinceles de scripts/view/ink.gd. Los polígonos sueltos son caros:
   cambiarlos por texturas y caché bajó el coste de 14 a 5 ms por frame (límite: 16,7).
+- En los escenarios, colores suaves y contornos del mismo tono: el negro se reserva para
+  los personajes, que así se leen bien. Todo lo quieto se dibuja una sola vez.
 - Las piernas doblan la rodilla hacia delante y cada muslo sale del lado de su pie.
 - Fighter y Match se guardan y restauran solos para el rollback: una variable nueva queda
   cubierta sin hacer nada más.
@@ -139,7 +176,7 @@ Para añadir un personaje hay que tocar:
   novedades, entrenamiento, frame data, menús, online con lag y partidas CPU contra CPU.
 - tests/capture.tscn y tests/zoom.tscn sacan capturas para revisar el arte.
 - Último equilibrio medido entre CPU: Osario gana 36 de 70 contra los demás. Entre los
-  otros cinco, de 40: Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
+  otros cinco, de 40 (medido antes de llegar Flambé, que gana 32 de 72): Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
 - Voltia puede rendir bastante más en manos de una persona que en las de la CPU.
 
 

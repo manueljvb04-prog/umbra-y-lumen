@@ -6,6 +6,7 @@ extends Node
 const F := 1 << 16
 const B := 1 << 17
 var out := ""
+var place := "sala"
 
 
 func _ready() -> void:
@@ -89,7 +90,7 @@ func menus() -> void:
 		await snap("menu_" + s)
 	for s: String in ["select", "moves", "controls", "settings", "remap"]:
 		m.menu.open(s)
-		if s == "moves": m.menu.list_who = 5
+		if s == "moves": m.menu.list_who = 6
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
 
@@ -100,6 +101,7 @@ func _battle(a: String, b: String, mode := "versus", gap := 300.0) -> Battle:
 	m.last_pair = [a, b]
 	m.mode = mode
 	m.iris.r = 850.0
+	m.place = place
 	m.start_battle()
 	var bt: Battle = m.battle
 	bt.set_physics_process(false)
@@ -471,3 +473,152 @@ func dead() -> void:
 	_run(b, 0, 0, 2)
 	_run(b, F, 0, 14)
 	await _shot(b, "osa_8_run")
+
+
+## Los escenarios: centro, esquina y supersalto.
+func stages() -> void:
+	var who := Menu.ROSTER
+	for i in Stage.NAMES.size() - 1:
+		place = Stage.NAMES.keys()[i]
+		var b := _battle(who[i], who[(i + 2) % who.size()], "versus", 420)
+		_run(b, 0, 0, 80)
+		await _shot(b, "st_%d_a" % i)
+		b.game.fighters[0].pos.x = 640
+		b.game.fighters[1].pos.x = 900
+		b._camera(true)
+		_run(b, 0, 0, 40)
+		await _shot(b, "st_%d_b" % i)
+		b.game.fighters[0].pos = Vector2(-300, 0)
+		b.game.fighters[1].pos = Vector2(100, 0)
+		b._camera(true)
+		_run(b, Controls.DOWN, 0, 3)
+		_run(b, Controls.UP, 0, 3)
+		_run(b, 0, 0, 24)
+		await _shot(b, "st_%d_c" % i)
+		b.get_parent().queue_free()
+		await get_tree().process_frame
+
+
+## Coste de dibujar cada escenario con un combate de la CPU delante.
+func stageperf() -> void:
+	for id: String in Stage.NAMES:
+		place = id
+		var b := _battle("osario", "voltia", "demo", 420)
+		for i in 30:
+			b.advance()
+			await get_tree().process_frame
+		var slow := 0
+		var worst := 0
+		var t0 := Time.get_ticks_usec()
+		for i in 360:
+			var f0 := Time.get_ticks_usec()
+			b.advance()
+			await get_tree().process_frame
+			var dt := Time.get_ticks_usec() - f0
+			worst = maxi(worst, dt)
+			slow += int(dt > 16667)
+		print("%-11s %.2f ms por frame, peor %.1f, frames perdidos %d de 360" % [id, (Time.get_ticks_usec() - t0) / 360000.0, worst / 1000.0, slow])
+		b.get_parent().queue_free()
+		await get_tree().process_frame
+
+
+## Presentaciones completas, frase de victoria y gestos.
+func shows() -> void:
+	var who := Menu.ROSTER
+	for i in 4:
+		var pair := [who[mini(i * 2, 6)], who[(i * 2 + 1) % 7]]
+		var m: Node = load("res://scenes/main.tscn").instantiate()
+		add_child(m)
+		m.last_pair = pair
+		m.mode = "versus"
+		m.place = Stage.NAMES.keys()[mini(i * 2, 6)]
+		m.fresh = true
+		m.iris.r = 850.0
+		m.start_battle()
+		var b: Battle = m.battle
+		b.set_physics_process(false)
+		b.forced = [0, 0]
+		for at: int in [24, 40, 72, 118, 136, 168, 262, 392]:
+			while b.game.phase_frame < at: b.advance()
+			await _shot(b, "show_%d_%03d" % [i, at])
+		b.forced = [Controls.L, 0]
+		b.advance()
+		b.forced = [0, 0]
+		for k in 30: b.advance()
+		await _shot(b, "show_%d_skip" % i)
+		while b.game.phase != Match.Phase.FIGHT: b.advance()
+		b.game.fighters[1].hp = 1
+		b.game.wins = [1, 1]
+		b.game.fighters[1].pos.x = b.game.fighters[0].pos.x + 110
+		b.game.fighters[0].start_move("5L")
+		for k in 120: b.advance()
+		await _shot(b, "show_%d_win" % i)
+		for k in 120: b.advance()
+		for k in 6: await get_tree().process_frame
+		await _shot(b, "show_%d_quote" % i)
+		m.queue_free()
+		await get_tree().process_frame
+
+
+## Burla, espera, victoria y poca vida de los seis.
+func gestures() -> void:
+	for id: String in ["taunt", "fidget", "win", "tired"]:
+		for i in 4:
+			var b := _battle(Menu.ROSTER[i * 2], Menu.ROSTER[(i * 2 + 1) % 7], "versus", 400)
+			for f in b.game.fighters:
+				match id:
+					"taunt": f.start_move("taunt")
+					"fidget": f.frame = 368
+					"win": f.set_state(Fighter.St.WIN)
+					"tired": f.hp = 100
+			_run(b, 0, 0, {"taunt": 24, "fidget": 34, "win": 40, "tired": 18}[id])
+			await _shot(b, "ges_%s_%d" % [id, i])
+			b.get_parent().queue_free()
+			await get_tree().process_frame
+
+
+func fire() -> void:
+	place = "circo"
+	var b := _battle("flambe", "aurelio", "versus", 420)
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	_run(b, 0, 0, 30)
+	await _shot(b, "fla_0_idle")
+	_run(b, Controls.U, 0, 2)
+	_run(b, 0, 0, 22)
+	await _shot(b, "fla_1_swing")
+	_run(b, Controls.H, 0, 2)
+	_run(b, 0, 0, 11)
+	await _shot(b, "fla_2_jH")
+	_run(b, 0, 0, 90)
+	me.pos.x = -160
+	o.pos.x = 60
+	me.start_move("236M")
+	_run(b, 0, 0, 27)
+	await _shot(b, "fla_3_flame")
+	_run(b, 0, 0, 40)
+	await _shot(b, "fla_4_burn")
+	_run(b, 0, 0, 60)
+	me.pos.x = -330
+	o.pos.x = 260
+	me.start_move("214M")
+	_run(b, 0, 0, 44)
+	await _shot(b, "fla_5_hoop")
+	_run(b, Controls.UP | F, 0, 5)
+	_run(b, F, 0, 5)
+	_run(b, Controls.DASH | F, 0, 2)
+	for k in 30:
+		_run(b, F, 0, 1)
+		if me.move and me.move.id == "jT": break
+	_run(b, 0, 0, 5)
+	await _shot(b, "fla_6_torpedo")
+	_run(b, 0, 0, 130)
+	me.pos.x = -300
+	o.pos.x = -60
+	me.meter = 100
+	me.start_move("super")
+	_run(b, 0, 0, 60)
+	await _shot(b, "fla_7_super")
+	while b.game.projectiles.is_empty(): _run(b, 0, 0, 1)
+	_run(b, 0, 0, 14)
+	await _shot(b, "fla_8_boom")

@@ -78,6 +78,9 @@ El botón **Único** es una mecánica propia de cada uno.
   *Abrazo de la Fosa (214):* un cadáver sujeta los tobillos del rival al levantarse; no puede saltar ni correr y debe
   cubrirse mientras Osario elige entre alto y bajo. Sin derribo previo solo muerde dos veces.
   *Único, ¡Obedeced!:* lanza a los muertos que haya fuera. Sin muertos, la cadena arrastra al rival.
+- **Monsieur Flambé** (fuego, 950): trapecista. Dos saltos en el aire y golpes aéreos que se cancelan entre sí; en tierra es
+  del montón. *Único, Trapecio:* se balancea en lo alto y suelta desde ahí cualquier golpe, salto o dash (uno por salto).
+  *Aro de Fuego (214):* si lo atraviesa por el aire sale disparado en llamas. Su fuego quema un rato, pero no remata.
 
 Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++` (ver `_tiers` en `toki.gd`).
 
@@ -85,13 +88,16 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |
 | Controles de fábrica | `scripts/core/controls.gd` |
 | Modo entrenamiento | `scripts/core/training.gd`, `scripts/ui/training_hud.gd` |
-| Stage | `scripts/view/stage.gd` |
+| Diálogos y frases | `scripts/characters/voces.gd` |
+| Victoria, burla y gestos | `scripts/characters/gestos.gd` |
+| Entradas al combate | `scripts/view/entrance.gd` |
+| Escenarios | `scripts/view/stages/` (uno por archivo) y la base común en `scripts/view/stage.gd` |
 | Efectos y proyectiles | `scripts/view/fx.gd` |
 | Filtro de película | `shaders/retro_film.gdshader` |
 | Conexión y sala online | `scripts/net/online.gd` |

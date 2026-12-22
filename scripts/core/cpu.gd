@@ -140,6 +140,9 @@ func _follow_up() -> void:
 	if not _chance(COMBO[level] if hit else 0.55):
 		return
 	if me.airborne():
+		if who == "flambe" and hit and m.jump_cancel and me.air_jumps > 0 and m.id != "jL" and _chance(0.5):
+			queue = [[Controls.UP | FWD, 4], [FWD, 3], [Controls.M, 2]]
+			return
 		if "jH" in m.gatling:
 			if m.id != "jL" and "j2H" in m.gatling and _chance(0.4):
 				_press(Controls.DOWN | Controls.H)
@@ -159,6 +162,9 @@ func _follow_up() -> void:
 		return
 	if who == "osario":
 		_osario_follow(m, hit)
+		return
+	if who == "flambe":
+		_flambe_follow(m, hit)
 		return
 	match m.id:
 		"5L", "2L":
@@ -188,6 +194,8 @@ func _follow_up() -> void:
 
 func _air_plan(dist: float) -> void:
 	var falling := me.vel.y > 1.0
+	if me.data.key == "flambe" and _flambe_air(dist):
+		return
 	if me.air_dashes > 0 and dist > 230.0 and me.pos.y < -60.0 and _chance(0.09 + level * 0.03):
 		_press(Controls.DASH | FWD, 2, 6)
 		_press([Controls.H, Controls.M][rng.randi() % 2])
@@ -221,6 +229,9 @@ func _ground_plan(dist: float) -> void:
 			else: _special("623", _any())
 			return
 	var r := rng.randf()
+	if o.state == Fighter.St.DOWN and dist > 320.0 and _chance(0.03):
+		_press(Controls.U | Controls.THROW)
+		return
 	if who == "osario" and _osario_grave(dist, r):
 		return
 	if o.state in [Fighter.St.DOWN, Fighter.St.WAKEUP] and dist < 260.0:
@@ -243,6 +254,9 @@ func _ground_plan(dist: float) -> void:
 		return
 	if who == "osario":
 		_osario_plan(dist, r)
+		return
+	if who == "flambe":
+		_flambe_plan(dist, r)
 		return
 	if dist > 520.0:
 		if r < 0.30: _special("236", _any())
@@ -502,3 +516,78 @@ func _osario_follow(m: Move, hit: bool) -> void:
 			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
 		"U":
 			if hit: _press(Controls.DOWN | Controls.L)
+
+
+## Flambé: subir cuanto antes, colgarse del trapecio y caer desde cualquier ángulo.
+func _swing_in(wait_: int) -> void:
+	# Trapecio y, a mitad del vaivén, un ataque
+	queue.append([Controls.U, 2])
+	queue.append([0, wait_])
+	var r := rng.randf()
+	if r < 0.34: _press(Controls.H)
+	elif r < 0.52: _press(Controls.M)
+	elif r < 0.70: _press(Controls.DOWN | Controls.H)
+	elif r < 0.88: _special("236", Controls.M)
+	else: queue.append([Controls.DASH | FWD, 2])
+
+
+func _flambe_air(dist: float) -> bool:
+	if not me.swung and me.pos.y < -80.0 and dist > 120.0 and dist < 560.0 and _chance(0.05 + 0.02 * level):
+		_swing_in(rng.randi_range(12, 34))
+		return true
+	if me.vel.y > 2.0 and dist < 70.0 and me.pos.y < -130.0 and _chance(0.5):
+		_press(Controls.DOWN | Controls.H)
+		return true
+	if me.air_jumps > 0 and me.vel.y > 5.0 and dist > 180.0 and _chance(0.06):
+		_press(Controls.UP | FWD, 3)
+		return true
+	return false
+
+
+func _flambe_plan(dist: float, r: float) -> void:
+	var hoop: Projectile = null
+	for p in me.game.projectiles:
+		if p.owner == me and p.kind == "hoop" and p.dying == 0: hoop = p
+	# Un aro entre los dos: a por él
+	if hoop and (hoop.pos.x - me.pos.x) * me.facing > 60.0 and _chance(0.35):
+		queue = [[Controls.UP | FWD, 5], [FWD, 6], [Controls.DASH | FWD, 2], [FWD, 14]]
+		return
+	if dist > 440.0:
+		if hoop == null and r < 0.32: _special("214", _any())
+		elif r < 0.56: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(10, 22)]]
+		elif r < 0.80: queue = [[Controls.UP | FWD, 5], [FWD, 5], [Controls.DASH | FWD, 2], [0, 8]]
+		elif r < 0.90: queue = [[Controls.UP | FWD, 5], [FWD, 10]]
+		else: wait = rng.randi_range(4, 16)
+	elif dist > 190.0:
+		if r < 0.24: _swing_in(rng.randi_range(14, 30))
+		elif r < 0.36: _special("236", Controls.M if dist < 270.0 else Controls.H)
+		elif r < 0.60: queue = [[Controls.UP | FWD, 5], [FWD, 3], [Controls.DASH | FWD, 2], [0, 6], [Controls.M if _chance(0.5) else Controls.H, 2]]
+		elif r < 0.74: queue = [[Controls.DASH | FWD, 2], [FWD, 9], [Controls.DOWN | Controls.M, 2]]
+		elif r < 0.82 and hoop == null: _special("214", Controls.L)
+		elif r < 0.92: queue = [[Controls.UP | FWD, 5], [FWD, 10]]
+		else: queue = [[BACK, 14]]
+	else:
+		if r < 0.22: _press(Controls.L)
+		elif r < 0.44: _press(Controls.DOWN | Controls.L)
+		elif r < 0.56: _press(Controls.DOWN | Controls.M)
+		elif r < 0.66 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.76: _press(FWD | Controls.H)
+		elif r < 0.84: _swing_in(rng.randi_range(10, 40))
+		elif r < 0.92: queue = [[Controls.UP, 5], [0, 12], [Controls.H, 2]]
+		else: wait = rng.randi_range(4, 14)
+
+
+func _flambe_follow(m: Move, hit: bool) -> void:
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M":
+			if hit and _chance(0.65): _press(Controls.DOWN | Controls.H)
+			elif _chance(0.7): _press(Controls.H)
+			else: _press(FWD | Controls.H)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 14], [FWD, 4], [Controls.M, 2]]
+			elif _chance(0.4): _special("236", Controls.L)
+		"5H":
+			if hit and _chance(0.4): _press(Controls.U)
+			else: _special("236", Controls.L if hit or _chance(0.5) else Controls.M)

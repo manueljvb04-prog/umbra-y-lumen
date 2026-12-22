@@ -221,6 +221,19 @@ static func bolt(c: CanvasItem, a: Vector2, b: Vector2, amp: float, seed_: int, 
 	c.draw_polyline(pts, Color(1, 1, 1, col.a), w * 0.4)
 
 
+## Llama de cartoon: lengua ondulante de cuatro dibujos, con alma clara. "at" es la base.
+static func flame(c: CanvasItem, at: Vector2, w: float, h: float, step: int, out: Color, core: Color, line := 5.0, lean := 0.0) -> void:
+	var q := posmod(step, 4)
+	var a: float = [0.0, 0.22, 0.05, -0.2][q]
+	var b: float = [0.12, -0.1, -0.22, 0.05][q]
+	for lay: Array in [[1.0, out, line], [0.56, core, 0.0]]:
+		var s: float = lay[0]
+		var ww := w * s
+		var hh := h * s
+		var tip := Vector2(ww * a * 1.4 + lean * hh, -hh * (1.0 + 0.1 * (q % 2)))
+		blob(c, [at + Vector2(-ww * 0.55, -hh * 0.02), at + Vector2(-ww, -hh * 0.3), at + Vector2(-ww * (0.62 + a) + lean * hh * 0.4, -hh * 0.62), at + tip + Vector2(-2, 4), at + tip, at + Vector2(ww * (0.5 + b) + lean * hh * 0.4, -hh * 0.58), at + Vector2(ww * 0.96, -hh * 0.27), at + Vector2(ww * 0.55, 0)], lay[1], lay[2])
+
+
 static var _links: ImageTexture
 
 
