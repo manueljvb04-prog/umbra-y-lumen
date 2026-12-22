@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.9.0. No hay nada hecho que esté sin publicar.
+Publicado en GitHub: 1.0.0.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -41,6 +41,10 @@ Versiones:
          su casino; El Proyeccionista jugable; Modo Caos; dashes nuevos de Kaze. Sale en dos
          versiones, normal y con todo desbloqueado, compatibles entre sí. No es compatible
          online con las anteriores.
+- 1.0.0  El Ensayo (tutorial), trofeos, repeticiones, periódico de fin de partida, Hemeroteca,
+         Historias cruzadas del Arcade (rivales nuevos: Salitre y Fortuna, Voltia y Toki,
+         Osario y Kaze) y accesibilidad con aviso de destellos. En la portada, el
+         entrenamiento y los retos pasan a APRENDER, y lo demás a EXTRAS.
 
 
 3. PENDIENTE
@@ -171,6 +175,55 @@ ARCADE (scripts/core/arcade.gd)
   punto por debajo de la dificultad elegida y acaba uno por encima. Al perder hay diez
   segundos para continuar. Cada personaje tiene su final (scripts/characters/finales.gd) y
   desbloquea su color Oro. Se guarda la mejor partida, pero aún no se enseña en ningún sitio.
+
+ACCESIBILIDAD (scripts/core/acceso.gd)
+  Ajustes > Accesibilidad: temblor de pantalla, destellos, filtro de película y movimiento en
+  menús. La primera vez que se abre el juego sale un aviso con la opción de suavizarlo todo.
+  Regla: cualquier parpadeo nuevo tiene que pasar por Acceso.blink() o Acceso.tick(); hay una
+  prueba que falla si se cuela uno.
+  Medido en la sala blanca con tests/capture.tscn (flashes0 normal, flashes1 suave,
+  flashes_base solo movimiento), en destellos por segundo de una zona amplia: el super de
+  Voltia pasa de 15 a 6, el de Aurelio de 13 a 5 y el de Lumen de 12 a 4,5; casi todos los
+  demás bajan también. Siguen altos en suave: Flambé (12, casi igual que en normal; 11 son del
+  propio vuelo y la cámara, sin efectos) y Osario (8,5 de 13,5; sin efectos marca 1, así que
+  es su desfile de esqueletos). Salitre no mejora, pero ya era bajo (2). Un combate normal
+  entre máquinas queda en 7,5 (8 en normal). La norma WCAG 2.3.1 pide no pasar de 3: en suave
+  NO se cumple en la mayoría de los supers. PENDIENTE: Osario y Flambé.
+  Es un medidor casero, no una certificación: no prometer que el juego sea seguro para
+  personas con epilepsia fotosensible.
+
+EL ENSAYO - Tutorial (scripts/core/ensayo.gd, scripts/ui/ensayo_hud.gd)
+  Diez lecciones en el teatro: Don Astilla grita y Filomena se disculpa. Cada una se supera
+  haciéndola, y los textos enseñan las teclas que tenga puestas el jugador. Las lecciones son
+  una tabla: nombre, objetivo, tareas, qué hace Filomena y lo que dicen los dos.
+
+EL PERIÓDICO - La Gaceta del Celuloide (scripts/characters/prensa.gd, scripts/ui/periodico.gd)
+  Sale tras cada partida (en el Arcade, tras cada victoria). Cronica apunta lo que pasa y
+  Prensa elige entre los dos motivos más llamativos: por los pelos, impecable, con burla, a
+  tiempo, premio gordo, cada regla del caos... Todos los textos están en prensa.gd y se pueden
+  retocar. Los apodos llevan artículo; evitar adjetivos que tengan que concordar.
+
+HEMEROTECA (scripts/core/hemeroteca.gd)
+  Guarda sola las 30 últimas portadas en user://portadas, más las recortadas (favoritas).
+  Cualquier portada se exporta como PNG a la carpeta Imágenes > Umbra y Lumen, sin pisar las
+  anteriores (Menu.save_cover). La foto pasa a grises con shaders/gris.gdshader.
+
+HISTORIAS CRUZADAS (scripts/characters/historias.gd)
+  Una trama por protagonista en tres capítulos: "meet" antes del cuarto combate del Arcade,
+  "before" antes del rival y "after" tras vencerlo. Todas apuntan a lo mismo: alguien
+  proyecta el mundo desde detrás de la luz. El personaje del encuentro sale siempre en el
+  cuarto combate. Se vuelven a ver en EXTRAS > HISTORIAS; en la versión desbloqueada están
+  todas abiertas. Los textos se pueden retocar sin tocar nada más.
+
+TROFEOS (scripts/core/trofeos.gd)
+  Veinte, más las cifras de siempre y los récords del Arcade por luchador. No cuentan en
+  online, en entrenamiento ni viendo repeticiones.
+
+REPETICIONES (scripts/core/grabacion.gd, scripts/ui/replay_hud.gd)
+  Se guardan solas las 12 últimas en user://repeticiones, más las marcadas como favoritas.
+  Solo se graban las teclas: el combate se vuelve a jugar igual. Por eso, si cambian las
+  reglas o los personajes, las grabaciones antiguas salen como «De otra versión» y no se
+  pueden ver. Para ir hacia atrás se rejuega deprisa desde el principio. No graba el online.
 
 MODO CAOS - La Ruleta de Fortuna (scripts/core/caos.gd, scripts/ui/ruleta.gd)
   Contra la CPU o entre dos. Antes de cada asalto Fortuna gira la ruleta y sale una regla;

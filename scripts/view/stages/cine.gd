@@ -24,7 +24,7 @@ func _screen(c: Layer) -> void:
 	var r := Rect2(-470, -500, 940, 440)
 	box(c, r.position.x - 24, r.position.y - 24, r.size.x + 48, r.size.y + 48, Color("4a3238"), 5)
 	var white := Color("f6eedb").lerp(Color("4a2f52"), burn)
-	c.draw_rect(r, white.darkened(0.05 * Ink.noise(clock / 3)))
+	c.draw_rect(r, white.darkened(0.05 * Ink.noise(clock / 3) if not Acceso.soft() else 0.025))
 	var t := clock % 1080
 	if t < 240:
 		# Cola de cuenta atrás: 4, 3, 2, 1
@@ -42,7 +42,7 @@ func _screen(c: Layer) -> void:
 		_shadows(c, r, (t - 240) / 210, (t - 240) % 210)
 	# Rayas y motas de la copia
 	for i in 3:
-		var x := r.position.x + r.size.x * Ink.noise(clock / 5 * 3 + i)
+		var x := r.position.x + r.size.x * Ink.noise(Acceso.tick(clock, 5) * 3 + i)
 		c.draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), Color(1, 1, 1, 0.35), 2.0)
 	if burn > 0.02:
 		# Agujeros de celuloide quemado que se van abriendo

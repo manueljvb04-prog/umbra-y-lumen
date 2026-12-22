@@ -13,6 +13,7 @@ func _ready() -> void:
 	Prefs.enabled = false
 	var a := OS.get_cmdline_user_args()
 	out = a[1]
+	Prefs.write("acceso", "avisado", true)
 	await get_tree().process_frame
 	var what: String = a[0]
 	if what.begins_with("sheet:"):
@@ -1061,3 +1062,309 @@ func ruleta() -> void:
 		await _shot(b, "cao_" + r)
 		g.queue_free()
 		await get_tree().process_frame
+
+
+## Tutorial, periódico, trofeos y repeticiones.
+func gaceta() -> void:
+	Prefs.enabled = false
+	Prefs._file = ConfigFile.new()
+	Prefs.write("acceso", "avisado", true)
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	for i in 4: await get_tree().process_frame
+	await snap("gac_0_portada")
+	m.menu.open("learn")
+	for i in 3: await get_tree().process_frame
+	await snap("gac_1_aprender")
+	m._on_menu("tutorial", null)
+	m.iris.finish()
+	var b: Battle = m.battle
+	b.set_physics_process(false)
+	b.forced = [0, 0]
+	_run(b, 0, 0, 120)
+	await _shot(b, "ens_0")
+	b.set_lesson(3)
+	b.forced = [-1, -1]
+	b.training.ensayo.done = {"L": 1}
+	b.game.fighters[0].start_move("5M")
+	_run(b, 0, 0, 22)
+	await _shot(b, "ens_1")
+	b.set_lesson(5)
+	_run(b, 0, 0, 60)
+	await _shot(b, "ens_2")
+	b.set_lesson(8)
+	b.game.fighters[0].start_move("236M")
+	_run(b, 0, 0, 40)
+	await _shot(b, "ens_3")
+	m._drop_battle()
+	await get_tree().process_frame
+	# Dos combates reales, con su periódico
+	var k := 0
+	for pair: Array in [["toki", "flambe", "circo"], ["filomena", "morvane", "teatro"], ["kaze", "proyec", "cine"]]:
+		m.mode = "cpu"
+		m.last_pair = [pair[0], pair[1]]
+		m.last_tints = [0, 0]
+		m.place = pair[2]
+		m.start_battle()
+		b = m.battle
+		b.set_physics_process(false)
+		var pilot := CpuPlayer.new(b.game.fighters[0], 2, 5 + k)
+		for i in 20000:
+			if b.over: break
+			b.forced[0] = pilot.read()
+			b.advance()
+		if k == 0:
+			for i in 9: await get_tree().process_frame
+			await snap("gac_2_girando")
+		for i in 50: await get_tree().process_frame
+		await snap("gac_3_periodico%d" % k)
+		k += 1
+	m.menu.page_age = 50
+	m.menu.open("press")
+	for i in 50: await get_tree().process_frame
+	await snap("gac_4_arcade")
+	var t: Grabacion = m.last_tape
+	m._start_replay(t)
+	b = m.battle
+	b.set_physics_process(false)
+	b.seek(1100)
+	for i in 20: b.advance()
+	for i in 3: await get_tree().process_frame
+	await snap("gac_5_repeticion")
+	m._drop_battle()
+	for id: String in ["estreno", "super", "rayo", "combo", "arcade", "ensayo", "pelos"]: Trofeos.award(id, true)
+	Trofeos.fresh.clear()
+	Trofeos.fresh.append("rayo")
+	for w: String in ["kaze", "toki", "aurelio"]:
+		Prefs.write("arcade_mejor", w, [w.length() - 4, 31000 + w.length() * 700])
+		Trial.mark(w, 0)
+		Trial.mark(w, 1)
+	m.menu.open("trophies")
+	for i in 40: await get_tree().process_frame
+	await snap("gac_6_trofeos")
+	m.menu.page = 1
+	for i in 3: await get_tree().process_frame
+	await snap("gac_7_cifras")
+	m.menu.open("replays")
+	m.menu.tapes[0].info.fav = true
+	for i in 3: await get_tree().process_frame
+	await snap("gac_8_lista")
+	for f in DirAccess.get_files_at(Grabacion.folder()): DirAccess.remove_absolute(Grabacion.folder().path_join(f))
+	DirAccess.remove_absolute(Grabacion.folder())
+	m.queue_free()
+
+
+## Hemeroteca, imagen exportada e historias.
+func tramas() -> void:
+	Prefs.enabled = false
+	Prefs._file = ConfigFile.new()
+	Prefs.write("acceso", "avisado", true)
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	var base := {"winner": 0, "g": "toki", "p": "flambe", "how": "ko", "by": "5H", "left": 0.5, "secs": 40, "total": 90, "roll": 0, "rules": [], "taunted": false, "score": [2, 0], "perfect": false, "comeback": false, "combo": 5, "damage": 200, "jumps": 3, "boss": false}
+	var n := 0
+	for t: Array in [["toki", "flambe", {"left": 0.03}], ["fortuna", "salitre", {"by": "super", "roll": 3}], ["kaze", "osario", {"perfect": true}], ["filomena", "voltia", {"taunted": true}], ["aurelio", "morvane", {"by": "2L"}]]:
+		var f := base.duplicate()
+		f.g = t[0]
+		f.p = t[1]
+		f.merge(t[2], true)
+		var h := Hemeroteca.archive(Prensa.write(f), Voces.win(t[0], t[1]), n + 41)
+		if n == 1: h.toggle_fav()
+		n += 1
+		OS.delay_msec(3)
+	for p: String in ["aurelio", "salitre", "voltia", "toki", "osario", "kaze", "morvane", "fortuna", "umbra"]:
+		var f := base.duplicate()
+		f.g = {"aurelio": "morvane", "morvane": "salitre", "umbra": "lumen"}.get(p, "fortuna")
+		f.p = p
+		m.menu.screen = "press"
+		m.menu.paper.show_news(Prensa.write(f), "")
+		m.menu.paper.age = 40
+		for i in 12: await get_tree().process_frame
+		await snap("tra_foto_" + p)
+	m.menu.open("extras")
+	for i in 3: await get_tree().process_frame
+	await snap("tra_0_extras")
+	m.menu.open("covers")
+	m.menu.index = 3
+	m.menu.paper.open_old(m.menu.covers[3])
+	for i in 20: await get_tree().process_frame
+	await snap("tra_1_hemeroteca")
+	await m.menu.save_cover()
+	DirAccess.copy_absolute(Hemeroteca.album().path_join("Gaceta %d.png" % m.menu.paper.number), ProjectSettings.globalize_path(out.path_join("tra_portada.png")))
+	for i in 3: await get_tree().process_frame
+	await snap("tra_2_guardada")
+	for h: String in Menu.ROSTER.slice(0, 4):
+		for p: String in Historias.PARTS: Historias.mark(h, p)
+	m.menu.open("stories")
+	m.menu.index = 7
+	for i in 3: await get_tree().process_frame
+	await snap("tra_3_historias")
+	for t: Array in [["salitre", "before", -1, 60], ["salitre", "before", 1, 300], ["filomena", "before", 1, 300], ["voltia", "after", 0, 300], ["morvane", "meet", 3, 300], ["flambe", "after", 2, 40], ["proyec", "before", 0, 300], ["toki", "after", 5, 300], ["fortuna", "after", 2, 300]]:
+		m.menu.play_scene(t[0], t[1])
+		m.menu.line = t[2]
+		m.menu.page_age = t[3]
+		for i in 4: await get_tree().process_frame
+		m.menu.page_age = t[3]
+		await get_tree().process_frame
+		await snap("tra_%s_%s_%d" % [t[0], t[1], t[2]])
+	for f in DirAccess.get_files_at(Hemeroteca.folder()): DirAccess.remove_absolute(Hemeroteca.folder().path_join(f))
+	DirAccess.remove_absolute(Hemeroteca.folder())
+	m.queue_free()
+
+
+## Cuenta destellos como la norma WCAG 2.3.1: cambios de luminancia de un 10 % o más, de ida
+## y vuelta, y qué superficie los sufre más de tres veces en un segundo. Uso: flashes <salida>
+func flashes(only := -1) -> void:
+	# [personaje, golpe, tinta, rival]
+	var shows := [["voltia", "super"], ["voltia", "236H"], ["aurelio", "super"], ["morvane", "super"], ["fortuna", "super"], ["flambe", "super"], ["lumen", "super"], ["salitre", "super"], ["toki", "super"], ["osario", "super"], ["kaze", "super"], ["filomena", "super"], ["lumen", "U"], ["lumen", "623H"], ["aurelio", ""], ["demo", ""]]
+	place = "sala"
+	for soft in ([0, 1] if only < 0 else [only]):
+		if soft: Acceso.calm()
+		else:
+			for o: Array in Acceso.OPTIONS: Acceso.put(o[0], 0)
+		var worst := [0.0, ""]
+		var lines: Array = []
+		for s: Array in shows:
+			seed(7)
+			var b := _battle(s[0], "aurelio" if s[0] != "aurelio" else "kaze", "versus", 220) if s[0] != "demo" else _battle("voltia", "flambe", "demo", 220)
+			Acceso.film(b.film)
+			var f := b.game.fighters[0]
+			f.meter = 100
+			if s[1] != "": f.start_move(s[1])
+			if s[0] == "fortuna": f.luck = 5
+			var frames: Array = []
+			for t in 150:
+				b.advance()
+				if cut: b.fx.visible = false
+				await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				var img := get_viewport().get_texture().get_image()
+				# Reducir a mitades promedia de verdad: cada celda es la media de 16 x 16 puntos
+				img.convert(Image.FORMAT_RGBF)
+				for k in 4: img.shrink_x2()
+				var lum := PackedFloat32Array()
+				for y in 45:
+					for x in 80: lum.append(img.get_pixel(x, y).srgb_to_linear().get_luminance())
+				frames.append(lum)
+			var got := _count(frames)
+			lines.append("%s %s: %.1f (%s)" % [s[0], s[1], got, peak])
+			if got > worst[0]: worst = [got, "%s %s" % s]
+			b.get_parent().queue_free()
+			await get_tree().process_frame
+		print("FLASH ", ["normal", "suave"][soft], " peor %.1f por segundo (%s)  ·  " % worst, "  ".join(lines))
+
+
+## Destellos por segundo, en el peor campo de visión y el peor segundo. Cuenta uno cuando una
+## cuarta parte de ese campo se aclara a la vez y luego se oscurece (o al revés); algo que
+## solo pasa por delante no enciende y apaga una zona entera. La norma permite tres.
+var peak := ""
+
+
+func _count(frames: Array) -> float:
+	var total := frames.size()
+	# Cambios de sentido de cada celda, con su frame: +1 aclara, -1 oscurece
+	var up: Array = []
+	var down: Array = []
+	for t in total:
+		var a := PackedInt32Array()
+		a.resize(81 * 46)
+		up.append(a)
+		down.append(a.duplicate())
+	for y in 45:
+		for x in 80:
+			var c := y * 80 + x
+			var ext: float = frames[0][c]
+			var dir := 0
+			for t in range(1, total):
+				var v: float = frames[t][c]
+				if (dir > 0 and v > ext) or (dir < 0 and v < ext): ext = v
+				elif absf(v - ext) >= 0.1 and minf(v, ext) < 0.8:
+					dir = 1 if v > ext else -1
+					(up if dir > 0 else down)[t][(y + 1) * 81 + x + 1] = 1
+					ext = v
+	for list: Array in [up, down]:
+		for t in total:
+			for y in range(1, 46):
+				var row := 0
+				for x in range(1, 81):
+					row += list[t][y * 81 + x]
+					list[t][y * 81 + x] = row + list[t][(y - 1) * 81 + x]
+	var best := 0.0
+	peak = ""
+	for y in range(0, 31, 3):
+		for x in range(0, 54, 3):
+			var hits: Array = []           # [frame, sentido] de todo el campo
+			var last := 0
+			var sums := [[], []]
+			for k in 2:
+				for t in total:
+					var q: PackedInt32Array = [up, down][k][t]
+					sums[k].append(q[(y + 15) * 81 + x + 27] - q[y * 81 + x + 27] - q[(y + 15) * 81 + x] + q[y * 81 + x])
+			var since := 0                 # lo ya contado no vuelve a contar
+			for t in range(1, total):
+				for k in 2:
+					var near := 0
+					for d in range(maxi(since, t - 4), t + 1): near += sums[k][d]
+					var way := 1 if k == 0 else -1
+					if near >= 101 and way != last:
+						hits.append(t)
+						last = way
+						since = t + 1
+			for h in hits.size():
+				var n := 0
+				for g in range(h, hits.size()): n += int(hits[g] < hits[h] + 60)
+				if n / 2.0 > best:
+					best = n / 2.0
+					peak = "f%d en %d,%d" % [hits[h], x * 16, y * 16]
+	return best
+
+
+func calma() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	m.menu.open("warning")
+	for i in 4: await get_tree().process_frame
+	await snap("acc_0_aviso")
+	m.menu.open("settings")
+	m.menu.index = 5
+	for i in 3: await get_tree().process_frame
+	await snap("acc_1_ajustes")
+	m.menu.open("access")
+	m.menu.index = 1
+	Acceso.put("temblor", 1)
+	for i in 3: await get_tree().process_frame
+	await snap("acc_2_opciones")
+	m.queue_free()
+	await get_tree().process_frame
+	place = "ciudad"
+	for soft in 2:
+		if soft: Acceso.calm()
+		else:
+			for o: Array in Acceso.OPTIONS: Acceso.put(o[0], 0)
+		seed(3)
+		var b := _battle("voltia", "aurelio", "versus", 200)
+		Acceso.film(b.film)
+		b.game.fighters[0].meter = 100
+		b.game.fighters[0].start_move("super")
+		_run(b, 0, 0, 80)
+		await _shot(b, "acc_3_%d" % soft)
+		b.get_parent().queue_free()
+		await get_tree().process_frame
+
+
+
+var cut := false                 # sin efectos: solo lo que se mueven los luchadores
+
+
+## Referencia: lo que marca el medidor por puro movimiento. Lo que pase de aquí son destellos.
+func flashes_base() -> void:
+	cut = true
+	await flashes(1)
+
+
+func flashes0() -> void: await flashes(0)
+func flashes1() -> void: await flashes(1)
+

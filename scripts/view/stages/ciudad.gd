@@ -86,7 +86,7 @@ func _neon(c: Layer) -> void:
 	for i in signs.size():
 		var at: Vector2 = signs[i][0]
 		var col: Color = signs[i][2]
-		var on := not (i == 1 and (clock / 5) % 23 in [0, 2, 3])
+		var on := not (i == 1 and (clock / 5) % 23 in [0, 2, 3] and not Acceso.soft())
 		var w := 150.0
 		box(c, at.x - w / 2, at.y - 34, w, 48, Color("34476a"), 3)
 		if on:

@@ -16,6 +16,7 @@ func _ready() -> void:
 	Prefs.enabled = false
 	Prefs._file = ConfigFile.new()
 	Controls.load_binds()
+	Prefs.write("acceso", "avisado", true)
 	var args := OS.get_cmdline_user_args()
 	var what: String = args[0] if args.size() > 0 else "rules"
 	match what:
@@ -28,14 +29,24 @@ func _ready() -> void:
 		"trials": trials()
 		"arcade": arcade()
 		"luck": gamble()
+		"extras": await extras()
 		"chaos": chaos(int(args[1]) if args.size() > 1 else 0)
 		"boss": boss(int(args[1]) if args.size() > 1 else 1)
 		"training": training()
 		"flow": await flow()
 		"net": net(int(args[1]) if args.size() > 1 else 1)
 		"lobby": await lobby(args[1])
+	_sweep()
 	print("%s: %d comprobaciones, %d fallos" % [what, checks, fails])
 	get_tree().quit(1 if fails else 0)
+
+
+## Borra las carpetas temporales de esta prueba.
+func _sweep() -> void:
+	for dir: String in [Grabacion.folder(), Hemeroteca.folder()]:
+		if dir.begins_with("user://") or not DirAccess.dir_exists_absolute(dir): continue
+		for f in DirAccess.get_files_at(dir): DirAccess.remove_absolute(dir.path_join(f))
+		DirAccess.remove_absolute(dir)
 
 
 func ok(cond: bool, text: String) -> void:
@@ -1328,8 +1339,11 @@ func flow() -> void:
 	add_child(main)
 	await _wait(40)
 	ok(main.menu.screen == "title" and main.menu.visible, "arranca en la portada")
-	for i in 4: await _tap(KEY_S)
-	ok(main.menu.index == 4, "el menú baja con S")
+	for i in 5: await _tap(KEY_S)
+	ok(main.menu.index == 5, "el menú baja con S")
+	await _tap(KEY_J)
+	ok(main.menu.screen == "learn", "Aprender agrupa tutorial, práctica y retos")
+	await _tap(KEY_S)
 	await _tap(KEY_J)
 	await _wait(70)
 	ok(main.menu.screen == "select", "entrenamiento lleva a la selección")
@@ -1451,7 +1465,10 @@ func flow() -> void:
 	# Fin de partida y revancha
 	main.battle.game.phase = Match.Phase.MATCH_END
 	main._on_finished(0)
-	ok(main.menu.screen == "result", "pantalla de resultado")
+	ok(main.menu.screen == "result" and not main.menu.paper.news.is_empty(), "resultado con su periódico")
+	await _tap(KEY_J)
+	ok(main.menu.screen == "result" and main.menu.visible, "un botonazo tardío no elige nada")
+	await _wait(18)
 	var old: Battle = main.battle
 	await _tap(KEY_J)
 	await _wait(80)
@@ -1462,7 +1479,8 @@ func flow() -> void:
 	await _wait(80)
 	ok(main.menu.screen == "title" and main.battle == null, "vuelta al menú")
 	# Retos: elegir a Kaze con otro color, ver la demostración y salir a otro reto
-	main.menu.index = 5
+	main.menu.open("learn")
+	main.menu.index = 2
 	await _tap(KEY_J)
 	await _wait(70)
 	ok(main.menu.screen == "select" and main.menu.for_trials, "los retos piden un solo personaje")
@@ -1544,11 +1562,21 @@ func flow() -> void:
 	await _tap(KEY_J)
 	await _wait(70)
 	ok(main.menu.screen == "arcade" and main.arcade.who == "salitre" and main.arcade.order.size() == 9 and main.arcade.order[-1] == "lumen", "recorrido de nueve combates")
-	ok(main.arcade.order[7] == "voltia" and not "salitre" in main.arcade.order, "la penúltima es su rival")
+	ok(main.arcade.order[7] == "fortuna" and main.arcade.order[3] == "voltia" and not "salitre" in main.arcade.order, "su encuentro a mitad y su rival al final")
 	for stop in 9:
 		await _wait(16)
 		await _tap(KEY_J)
 		await _wait(80)
+		if stop in [3, 7]:
+			ok(main.menu.screen == "scene" and main.battle == null and main.menu.part == ("meet" if stop == 3 else "before") and Sfx.song == main.arcade.stage(), "capítulo antes del combate %d" % (stop + 1))
+			if stop == 3:
+				# Se lee entera, a golpe de botón
+				for k in 40:
+					if main.menu.screen != "scene" or main.iris.busy(): break
+					await _wait(14)
+					await _tap(KEY_J)
+			else: await _tap(KEY_ESCAPE)
+			await _wait(150)
 		if main.battle == null:
 			ok(false, "combate %d no empieza" % stop)
 			return
@@ -1567,7 +1595,16 @@ func flow() -> void:
 			ok(main.menu.screen == "arcade_pause", "pausa del Arcade")
 			await _tap(KEY_ESCAPE)
 		main._on_finished(0)
+		ok(main.menu.screen == "press" and Prensa.NAME[main.menu.paper.news.facts.g] == "Tío Salitre", "cada victoria sale en el periódico")
+		await _wait(20)
+		await _tap(KEY_J)
 		await _wait(70)
+		if stop == 7:
+			ok(main.menu.screen == "scene" and main.menu.part == "after", "y otro después de vencer a su rival")
+			await _wait(14)
+			await _tap(KEY_ESCAPE)
+			await _wait(80)
+			ok(main.menu.screen == "arcade" and Historias.count() == 3, "tres capítulos vistos: %d" % Historias.count())
 	ok(main.menu.screen == "ending" and Sfx.song == "final" and main.battle == null, "tras el jefe, el final")
 	ok(Paletas.gold_open("salitre") and not Paletas.gold_open("toki"), "gana el oro solo quien lo termina")
 	for i in 3:
@@ -1580,6 +1617,110 @@ func flow() -> void:
 	await _tap(KEY_J)
 	await _wait(70)
 	ok(main.menu.screen == "title", "y de vuelta a la portada")
+	ok(Trofeos.has("arcade") and not Trofeos.has("invicto"), "trofeo del Arcade; sin continuar, no")
+	# Un combate entero contra la CPU, su repetición, y volver
+	main.mode = "cpu"
+	main.last_pair = ["fortuna", "proyec"]
+	main.last_tints = [1, 2]
+	main.place = "casino"
+	main.fresh = false
+	main.start_battle()
+	var bt: Battle = main.battle
+	var pilot := CpuPlayer.new(bt.game.fighters[0], 2, 5)
+	bt.set_physics_process(false)
+	for i in 20000:
+		if bt.over: break
+		bt.forced[0] = pilot.read()
+		bt.advance()
+	var want := [bt.game.match_winner, bt.game.fighters[0].hp, bt.game.fighters[1].hp, bt.game.fighters[1].data.key, bt.cron.best_combo.duplicate()]
+	ok(bt.over and main.menu.screen == "result" and main.last_tape != null and "VER REPETICIÓN" in main.menu.items(), "el combate se graba solo")
+	if main.last_tape == null: return
+	await _wait(18)
+	ok(main.menu.items()[2] == "VER REPETICIÓN" and Hemeroteca.list()[0].news.headline == main.menu.paper.news.headline, "la portada queda archivada")
+	main.menu.index = 2
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.battle != null and main.battle.play != null and not main.menu.visible, "empieza la repetición")
+	if main.battle == null or main.battle.play == null: return
+	ok(main.battle.tape == null and main.battle.cron == null, "ver una repetición no graba ni da trofeos")
+	await _tap(KEY_J)
+	var stop: int = main.battle.game.tick_no
+	await _wait(10)
+	ok(main.battle.game.tick_no == stop, "pausa")
+	await _tap(KEY_O)
+	ok(main.battle.game.tick_no == stop + 1, "frame a frame")
+	await _tap(KEY_D)
+	ok(main.battle.game.tick_no == stop + 301, "cinco segundos adelante")
+	await _tap(KEY_A)
+	ok(main.battle.game.tick_no == stop + 1 and not main.battle.play.playing, "y atrás, sin perder la pausa: %d" % main.battle.game.tick_no)
+	await _tap(KEY_K)
+	ok(main.battle.play.clean, "se esconden los mandos")
+	await _tap(KEY_W)
+	ok(main.battle.play.speed == 3, "más deprisa")
+	await _tap(KEY_ESCAPE)
+	await _wait(80)
+	ok(main.menu.screen == "result" and main.battle == null and main.menu.paper.visible, "al salir vuelve al periódico")
+	# La sala, las repeticiones guardadas y El Ensayo
+	main.menu.open("extras")
+	await _wait(3)
+	await _tap(KEY_J)
+	ok(main.menu.screen == "trophies" and main.menu.page == 0, "sala de trofeos")
+	await _tap(KEY_D)
+	ok(main.menu.page == 1, "cifras y récords")
+	await _tap(KEY_ESCAPE)
+	await _tap(KEY_S)
+	await _tap(KEY_J)
+	var stored := Hemeroteca.list().size()
+	ok(main.menu.screen == "covers" and main.menu.covers.size() == stored and stored >= 10, "hemeroteca con %d portadas" % stored)
+	await _tap(KEY_S)
+	ok(main.menu.index == 1 and main.menu.paper.news == main.menu.covers[1].news and main.menu.paper.visible, "se hojea")
+	await _tap(KEY_K)
+	ok(Hemeroteca.list()[1].fav, "se recorta")
+	await _tap(KEY_ESCAPE)
+	main.menu.index = 2
+	await _tap(KEY_J)
+	ok(main.menu.screen == "stories", "historias")
+	await _tap(KEY_J)
+	await _wait(10)
+	ok(main.menu.screen == "stories", "lo que no se ha visto no se puede ver")
+	main.menu.index = 6
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.menu.screen == "scene" and main.menu.hero == "salitre" and main.menu.part == "meet", "lo visto, sí")
+	await _tap(KEY_ESCAPE)
+	await _wait(80)
+	ok(main.menu.screen == "stories" and main.menu.index == 6, "y vuelve a su sitio")
+	await _tap(KEY_ESCAPE)
+	main.menu.index = 3
+	await _tap(KEY_J)
+	ok(main.menu.screen == "replays" and main.menu.tapes.size() >= 1, "lista de repeticiones")
+	await _tap(KEY_K)
+	ok(Grabacion.list()[0].info.fav, "favorita")
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.battle != null and main.battle.play != null, "se ve desde la lista")
+	main.battle.seek(99999)
+	ok(main.battle.play.ended and [main.battle.game.match_winner, main.battle.game.fighters[0].hp, main.battle.game.fighters[1].hp, main.battle.game.fighters[1].data.key] == want.slice(0, 4), "acaba igual que el original")
+	await _tap(KEY_ESCAPE)
+	await _wait(80)
+	ok(main.menu.screen == "replays", "y vuelve a la lista")
+	main.menu.open("learn")
+	await _wait(3)
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.battle != null and main.battle.training.ensayo != null and main.battle.hud.speech.side == 1, "Don Astilla empieza a gritar")
+	await _tap(KEY_F6)
+	ok(main.battle.training.ensayo.index == 1, "F6 pasa de lección")
+	await _tap(KEY_ESCAPE)
+	ok(main.menu.screen == "lesson_pause", "pausa del Ensayo")
+	main.menu.index = 2
+	main.menu.input(Controls.LEFT, 0, false, false)
+	ok(main.battle.training.ensayo.index == 0 and not main.battle.paused, "y desde la pausa también")
+	main.battle.set_lesson(9)
+	main.battle.training.ensayo.done = {"super": 1, "cancel": 1}
+	await _wait(200)
+	await _wait(80)
+	ok(main.menu.screen == "learn" and Ensayo.finished() and Trofeos.has("ensayo"), "al terminar, trofeo y vuelta al menú")
 	main.queue_free()
 	await _wait(3)
 
@@ -2501,3 +2642,252 @@ func _chaos_soak(seed_: int) -> void:
 		length[tag] = length.get(tag, []) + [guard / 60]
 	for r: String in worst: ok(worst[r][0] < 45, "%s: combo de %d golpes" % [r, worst[r][0]])
 	print("  combos ", worst, "\n  segundos ", length, "\n  gigante %d, diminuto %d" % tall)
+
+
+# --- Tutorial, trofeos, repeticiones y periódico ---------------------------------
+
+func extras() -> void:
+	# Repeticiones: el combate vuelve a salir idéntico, con ruleta, jefe o presentación
+	for cfg: Array in [["kaze", "filomena", false, false], ["fortuna", "osario", true, false], ["filomena", "proyec", true, true], ["voltia", "lumen", false, true]]:
+		var games: Array = []
+		var tape := Grabacion.new()
+		tape.info = {"a": cfg[0], "b": cfg[1], "fav": false, "print": Grabacion.rules_print()}
+		for turn in 2:
+			var m := Match.new()
+			m.chaos = cfg[2]
+			m.chaos_seed = 4242
+			m.grand = cfg[3]
+			m.boss = cfg[1] == "lumen"
+			if m.boss: m.need = 1
+			m.setup(CharacterData.load_by_key(cfg[0]), CharacterData.load_by_key(cfg[1]))
+			var c1 := CpuPlayer.new(m.fighters[0], 2, 11)
+			var c2 := CpuPlayer.new(m.fighters[1], 2, 12)
+			for t in 60 * 300:
+				if m.phase == Match.Phase.MATCH_END: break
+				if turn == 0:
+					var a := c1.read()
+					var b := c2.read()
+					tape.push(a, b)
+					m.tick(a, b)
+				else:
+					var q := tape.next()
+					if q.is_empty(): break
+					m.tick(q[0], q[1])
+				m.take_events()
+			games.append(m)
+			if turn == 0:
+				tape.save()
+				tape = Grabacion.read(tape.id)
+				ok(tape != null and tape.playable() and tape.ticks > 600, "%s contra %s: se guarda y se lee" % [cfg[0], cfg[1]])
+				if tape == null: return
+		ok(games[0].tick_no == games[1].tick_no and StateIO.checksum(StateIO.save(games[0])) == StateIO.checksum(StateIO.save(games[1])), "%s contra %s: idéntico tras %d frames" % [cfg[0], cfg[1], games[0].tick_no])
+	# Solo se quedan las últimas, más las favoritas
+	Grabacion.list()[-1].toggle_fav()
+	var keep: String = Grabacion.list().filter(func(g: Grabacion) -> bool: return g.info.fav)[0].id
+	for i in 15:
+		var g := Grabacion.new()
+		g.id = "%d_%03d" % [9000000000 + i, 0]
+		g.info = {"a": "toki", "b": "kaze", "fav": false, "print": 1}
+		g.push(0, 0)
+		g.save()
+	var all := Grabacion.list()
+	ok(all.size() == Grabacion.KEEP + 1 and all.any(func(g: Grabacion) -> bool: return g.id == keep) and all[0].id.begins_with("9000000014"), "quedan %d" % all.size())
+	ok(not all[0].playable(), "las de otra versión no se pueden ver")
+	ok(not Grabacion.folder().begins_with("user://"), "las pruebas no tocan las del jugador")
+	for f in DirAccess.get_files_at(Grabacion.folder()): DirAccess.remove_absolute(Grabacion.folder().path_join(f))
+	DirAccess.remove_absolute(Grabacion.folder())
+
+	# Periódico: todos los motivos, con todas las parejas, sin huecos y a la medida
+	var topics := {}
+	var font := Ink.display()
+	var who: Array = ALL + ["lumen", "umbra"]
+	for g: String in who:
+		for p: String in who:
+			for topic: String in Prensa.STORY:
+				var f := {"winner": 0, "g": g, "p": p, "combo": 12, "secs": 9}
+				for kind in 2:
+					for text: String in Prensa.STORY[topic][kind]:
+						var s := Prensa._fill(text, f)
+						if "{" in s or s.length() > (72 if kind == 0 else 150): ok(false, "%s: «%s»" % [topic, s])
+						if kind == 0 and font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_CENTER, 800, 26).y > 118.0: ok(false, "no cabe: " + s)
+		ok(Prensa.WIN[g].size() >= 2 and Prensa.LOSE[g].size() >= 2 and Prensa.NICK.has(g), g + ": tiene comentarios")
+	var plain := {"winner": 0, "g": "toki", "p": "flambe", "how": "ko", "by": "5H", "left": 0.5, "secs": 40, "total": 90, "roll": 0, "rules": [], "taunted": false, "score": [2, 0], "perfect": false, "comeback": false, "combo": 5, "damage": 200, "jumps": 3, "boss": false}
+	for t: Array in [[{}, "normal"], [{"winner": -1}, "empate"], [{"boss": true}, "boss"], [{"by": "super", "roll": 3}, "gordo"], [{"by": "super", "roll": 1}, "super"], [{"perfect": true}, "perfecto"], [{"left": 0.03}, "pelos"],
+			[{"how": "time"}, "tiempo"], [{"comeback": true}, "remontada"], [{"taunted": true}, "burla"], [{"rules": ["hielo"]}, "hielo"], [{"p": "toki"}, "espejo"], [{"by": "throw"}, "agarre"], [{"by": "2L"}, "toquecito"],
+			[{"combo": 11}, "combo"], [{"secs": 8}, "rapido"], [{"secs": 90}, "largo"]]:
+		var f := plain.duplicate()
+		f.merge(t[0], true)
+		ok(Prensa.reasons(f)[0] == t[1], "%s da portada de %s" % [t[0], Prensa.reasons(f)])
+		var n := Prensa.write(f)
+		topics[n.topic] = true
+		ok(n.headline != "" and n.lead != "" and n.ads.size() == 2, "portada completa")
+	ok(Caos.RULES.keys().all(func(r: String) -> bool: return Prensa.STORY.has(r)), "cada regla del caos tiene su noticia")
+
+	# Trofeos: un combate de verdad y casos sueltos
+	var m := new_match("kaze", "aurelio", 120)
+	var c := Cronica.new()
+	m.fighters[1].hp = 4
+	m.fighters[0].start_move("5M")
+	c.feed(m, [{"type": "fight"}])
+	for i in 700:
+		m.tick(0, 0)
+		var ev := m.take_events()
+		c.feed(m, ev)
+		for e in ev: Trofeos.watch(c, m, e, [true, false])
+		if m.round_no == 2 and m.phase == Match.Phase.FIGHT:
+			m.fighters[1].hp = 4
+			if m.fighters[0].actionable() and m.fighters[1].pos.x - m.fighters[0].pos.x > 130: m.fighters[1].pos.x = m.fighters[0].pos.x + 120
+			if m.fighters[0].actionable(): m.fighters[0].start_move("5M")
+	ok(m.match_winner == 0 and c.rounds.size() == 2 and c.score(0) == 2, "la crónica cuenta %d asaltos" % c.rounds.size())
+	Trofeos.finish(c, 0, [true, false], ["kaze", "aurelio"])
+	for id: String in ["estreno", "impecable", "rayo", "suelo"]: ok(Trofeos.has(id), "trofeo " + id)
+	for id: String in ["pelos", "super", "burla", "remontada", "combo", "elenco", "arcade"]: ok(not Trofeos.has(id), "todavía no: " + id)
+	ok(Trofeos.fresh.size() == Trofeos.count() and Trofeos.number("combates") == 1 and Trofeos.number("gana_kaze") == 1, "avisos y cifras")
+	Trofeos.finish(c, 0, [false, true], ["kaze", "aurelio"])
+	ok(Trofeos.number("gana_kaze") == 1 and Trofeos.number("victorias") == 1, "si gana la CPU no se apunta")
+	for k: String in Menu.ROSTER: Prefs.write("cifras", "gana_" + k, 1)
+	Trofeos.finish(c, 0, [true, false], ["toki", "aurelio"])
+	ok(Trofeos.has("elenco"), "todo el reparto")
+	for r: String in Caos.RULES: Trofeos.watch(c, m, {"type": "rule", "rule": r}, [true, false])
+	ok(Trofeos.has("ruleta"), "las ocho reglas")
+	for k: String in Trials.LIST:
+		for i in 6: Trial.mark(k, i)
+	Trofeos.trials()
+	ok(Trofeos.has("retos"), "todos los retos")
+	var ids := {}
+	for t: Array in Trofeos.LIST: ids[t[0]] = true
+	ok(ids.size() == 20, "veinte trofeos distintos")
+	Prefs._file = ConfigFile.new()
+	Trofeos.fresh.clear()
+
+	# El Ensayo: las diez lecciones se superan con las teclas que piden, y no antes
+	var D := Controls.DOWN
+	var U := Controls.UP
+	var way := {0: [[F, 40], [B, 40]], 1: [[U, 3], [0, 14], [U, 3], [0, 80], [U, 3], [0, 60]], 2: [[F | Controls.DASH, 2], [F, 14], [0, 20], [B | Controls.DASH, 2], [0, 40], [U, 4], [0, 12], [F | Controls.DASH, 2], [0, 60]],
+		3: [[Controls.L, 2], [0, 45], [Controls.M, 2], [0, 60], [Controls.H, 2], [0, 60]], 4: [[B, 1000]], 5: [[-1, 1600]],
+		6: [[F, 12], [Controls.THROW, 2], [0, 150], [F, 40], [Controls.THROW, 2], [0, 150], [F, 40], [Controls.THROW, 2], [0, 120]],
+		7: [[Controls.L, 3], [0, 3], [Controls.M, 3], [0, 14], [Controls.H, 3], [0, 90], [F, 26], [Controls.L, 3], [0, 3], [Controls.M, 3], [0, 14], [Controls.H, 3], [0, 90]],
+		8: [[D, 2], [D | F, 2], [F, 2], [F | Controls.M, 3], [0, 130], [D, 2], [D | F, 2], [F, 2], [F | Controls.M, 3], [0, 130]],
+		9: [[D, 2], [D | F, 2], [F, 2], [D, 2], [D | F, 2], [F, 1], [F | Controls.H, 3], [0, 230], [F | Controls.DASH, 2], [F, 22], [Controls.M, 2], [0, 9], [Controls.CANCEL, 3], [0, 60]]}
+	for i in Ensayo.LESSONS.size():
+		for good in [false, true]:
+			var g := Match.new()
+			g.setup(CharacterData.load_by_key("aurelio"), CharacterData.load_by_key("filomena"), true)
+			var room := Training.school()
+			room.ensayo = Ensayo.new()
+			room.ensayo.index = i
+			room.place(g)
+			g.take_events()
+			var passed := false
+			for step: Array in (way[i] if good else [[0, 500]]):
+				for t in int(step[1]):
+					var rel: int = step[0]
+					if rel == -1:
+						# Agachado a lo bajo y de pie a lo alto, como dice el aviso
+						rel = B | (D if (room.ensayo._swing == "low" or room.ensayo._swing == "") else 0)
+					var pair := room.inputs(g, bits(g.fighters[0], rel), func() -> int: return 0)
+					g.tick(pair[0], pair[1])
+					if room.ensayo.feed(g, g.take_events()): passed = true
+			ok(passed == good, "lección %d «%s» %s: %s" % [i + 1, Ensayo.LESSONS[i].name, "bien hecha" if good else "sin hacer nada", room.ensayo.done])
+		var le: Dictionary = Ensayo.LESSONS[i]
+		ok(not "{" in Ensayo.keys(le.goal) and le.tasks.all(func(t: Array) -> bool: return not "{" in Ensayo.keys(t[1])), "lección %d: teclas escritas" % [i + 1])
+		ok(" — " in le.say and " — " in le.win and le.say.length() < 125, "lección %d: hablan los dos" % [i + 1])
+
+	_cuttings()
+	await _calmness()
+
+
+## Hemeroteca e historias cruzadas.
+func _cuttings() -> void:
+	var f := {"winner": 0, "g": "toki", "p": "flambe", "how": "ko", "by": "5H", "left": 0.5, "secs": 40, "total": 90, "roll": 0, "rules": [], "taunted": false, "score": [2, 0], "perfect": false, "comeback": false, "combo": 5, "damage": 200, "jumps": 3, "boss": false}
+	var first := Hemeroteca.archive(Prensa.write(f), "Espero.", 1)
+	first.toggle_fav()
+	for i in Hemeroteca.KEEP + 6:
+		var h := Hemeroteca.new()
+		h.news = Prensa.write(f)
+		h.number = i + 2
+		h.id = "%d_000" % (9000000000 + i)
+		h.save()
+	Hemeroteca.archive(Prensa.write(f), "", 99)
+	var all := Hemeroteca.list()
+	ok(all.size() == Hemeroteca.KEEP + 1 and all.any(func(h: Hemeroteca) -> bool: return h.id == first.id and h.fav and h.quote == "Espero."), "se guardan las últimas y las recortadas: %d" % all.size())
+	var a := Hemeroteca.image_path(7)
+	FileAccess.open(a, FileAccess.WRITE).store_string("x")
+	ok(Hemeroteca.image_path(7) != a and not a.begins_with("user://"), "una imagen nunca pisa a otra")
+	# Las 33 escenas
+	var pairs := {}
+	for who: String in Menu.ROSTER:
+		ok(Historias.TALES.has(who), who + ": tiene historia")
+		var t: Dictionary = Historias.TALES[who]
+		ok(t.who != who and t.who != Arcade.RIVAL[who] and t.who != Arcade.PRIZE and t.who in Menu.ROSTER, who + ": se cruza con " + t.who)
+		pairs[who] = Arcade.RIVAL[who]
+		for part: String in Historias.PARTS:
+			var lines: Array = t[part]
+			ok(lines.size() >= 3 and lines.any(func(l: Array) -> bool: return l[0] == 0) and lines.any(func(l: Array) -> bool: return l[0] == 1), "%s %s: hablan los dos" % [who, part])
+			for l: Array in lines:
+				var speaker: String = [who, Historias.other(who, part)][l[0]]
+				ok(l.size() == 3 and l[2] in ["calm", "smug", "happy", "angry", "hurt", "shout"] and l[1].length() > 1 and l[1].length() < 125, "%s %s: «%s»" % [who, part, l[1]])
+				ok((" — " in l[1]) == (speaker == "filomena"), "%s %s: la raya es de Filomena: «%s»" % [who, part, l[1]])
+			ok(Stage.NAMES.has(Historias.place(who, part)), "%s %s: tiene escenario" % [who, part])
+		for i in 8:
+			var ar := Arcade.new(who, 1)
+			ok(ar.order.size() == 9 and ar.order[3] == t.who and ar.order[7] == Arcade.RIVAL[who] and ar.order.slice(0, 8).all(func(k: String) -> bool: return ar.order.count(k) == 1 and k != who), who + ": recorrido con su encuentro y su rival")
+			var seen: Array = []
+			while ar.step <= 8:
+				seen.append(ar.chapter())
+				ar.told[ar.chapter()] = true
+				ar.step += 1
+			ok(seen == ["", "", "", "meet", "", "", "", "before", "after"], who + ": capítulos en su sitio")
+	for who: String in pairs:
+		if who != "proyec": ok(pairs[pairs[who]] == who, "%s y %s son rivales mutuos" % [who, pairs[who]])
+
+
+## Accesibilidad: las opciones hacen lo que dicen y nada parpadea por su cuenta.
+func _calmness() -> void:
+	for o: Array in Acceso.OPTIONS: Acceso.put(o[0], 0)
+	ok(Acceso.shake() == 1.0 and not Acceso.soft() and Acceso.blink(1, 4, 2) and not Acceso.blink(3, 4, 2) and Acceso.tick(12, 2) == 6, "de serie, todo normal")
+	Acceso.calm()
+	ok(Acceso.shake() == 0.0 and Acceso.soft() and Acceso.still() and range(40).all(func(t: int) -> bool: return Acceso.blink(t, 4, 2) and not Acceso.blink(t, 4, 2, false)), "en suave nada parpadea")
+	ok(int(Prefs.read("acceso", "destellos", 0)) == 1, "se guarda")
+	for o: Array in Acceso.OPTIONS: Acceso.put(o[0], 0)
+	# Ningún parpadeo de menos de 20 frames fuera de Acceso (las bocas al hablar no cuentan)
+	var rx := RegEx.create_from_string("clock_? % (\\d+) < \\d+")
+	var bad: Array = []
+	var dirs: Array = ["res://scripts"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(d): dirs.append(d.path_join(sub))
+		for file in DirAccess.get_files_at(d):
+			if not file.ends_with(".gd"): continue
+			for row: String in FileAccess.get_file_as_string(d.path_join(file)).split("\n"):
+				var m := rx.search(row)
+				if m and int(m.get_string(1)) < 20 and not "jaw" in row and not "mood" in row and file != "acceso.gd" and not "shake" in row and not "talk" in row: bad.append(file + ": " + row.strip_edges())
+	ok(bad.is_empty(), "parpadeos rápidos sin opción: %s" % [bad])
+	# El aviso sale una sola vez, y elegir lo suave deja todo en calma
+	Prefs.write("acceso", "avisado", false)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _wait(5)
+	ok(main.menu.screen == "warning", "la primera vez, el aviso")
+	main.menu.input(0, 0, false, true)
+	ok(main.menu.screen == "warning", "no se puede saltar sin leer")
+	main.menu.input(0, 0, true, false)
+	ok(main.menu.screen == "title" and Acceso.soft() and Acceso.warned() and main.film_mat.get_shader_parameter("flicker") == 0.0, "suavizar desde el aviso")
+	main.queue_free()
+	await _wait(3)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _wait(5)
+	ok(main.menu.screen == "title", "la segunda vez, directo a la portada")
+	main.menu.open("settings")
+	main.menu.index = 5
+	main.menu.input(Controls.L, 0, false, false)
+	ok(main.menu.screen == "access", "Accesibilidad en Ajustes")
+	main.menu.index = 0
+	main.menu.input(Controls.RIGHT, 0, false, false)
+	ok(Acceso.level("temblor") == 0 and Acceso.shake() == 1.0, "se cambia de lado a lado")
+	main.menu.input(0, 0, false, true)
+	ok(main.menu.screen == "settings" and main.menu.index == 5, "y se vuelve a su sitio")
+	main.queue_free()
+	for o: Array in Acceso.OPTIONS: Acceso.put(o[0], 0)
+	await _wait(3)

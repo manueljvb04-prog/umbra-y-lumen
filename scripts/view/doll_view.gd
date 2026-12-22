@@ -47,7 +47,7 @@ func step(frozen: bool) -> void:
 	talk = maxi(0, talk - 1)
 	puppet.jaw = 1.0 if talk > 0 and (Engine.get_physics_frames() / 4) % 2 == 0 else 0.0
 	tint = maxf(0.0, tint - 0.14)
-	self_modulate = Color.WHITE.lerp(Color("fff4d0") * 2.2, tint * 0.8)
+	self_modulate = Color.WHITE.lerp(Color("fff4d0") * (2.2 if not Acceso.soft() else 1.15), tint * (0.8 if not Acceso.soft() else 0.4))
 	z_index = 1 if d.state == Doll.St.ATTACK else 0
 	queue_redraw()
 
@@ -56,7 +56,7 @@ func xform() -> Transform2D:
 	var shake := Vector2.ZERO
 	if d.hitstop > 0 and d.state in [Doll.St.HURT, Doll.St.BROKEN]:
 		shake.x = 4.0 if d.hitstop % 4 < 2 else -4.0
-	return puppet.body_xform(pose, d.pos + shift + shake, d.facing)
+	return puppet.body_xform(pose, d.pos + shift + shake * Acceso.shake(), d.facing)
 
 
 func _draw() -> void:

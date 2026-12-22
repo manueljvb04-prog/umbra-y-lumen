@@ -9,6 +9,10 @@ var mode := "cpu"
 var last_pair := ["aurelio", "morvane"]
 var last_tints := [0, 0]
 var arcade: Arcade
+var tutor := Training.school()   # la clase de El Ensayo
+var last_tape: Grabacion         # la del último combate
+var after_scene := func() -> void: pass   # qué viene detrás de la escena en marcha
+var tape_from := "replays"       # a qué pantalla se vuelve al dejar de verla
 var school := Training.school()   # la práctica de los retos, con sus propias condiciones
 var fresh := false               # combate recién elegido: toca presentación
 var place := "sala"              # escenario del combate en marcha
@@ -64,6 +68,8 @@ func _ready() -> void:
 	add_child(ui)
 	ui.add_child(menu)
 	ui.add_child(iris)
+	ui.add_child(Aviso.new())
+	Trofeos.catch_up()
 	menu.chosen.connect(_on_menu)
 	var top := CanvasLayer.new()
 	top.layer = 50
@@ -73,6 +79,8 @@ func _ready() -> void:
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	film_mat.shader = load("res://shaders/retro_film.gdshader")
 	rect.material = film_mat
+	Acceso.film(film_mat)
+	if not Acceso.warned(): menu.open("warning")
 	top.add_child(rect)
 	Sfx.music("title")
 	add_child(net)
@@ -127,7 +135,9 @@ func _physics_process(_d: float) -> void:
 	if menu.visible:
 		menu.input(e[0], e[1], enter, esc)
 	elif battle:
-		if esc and not battle.over:
+		if battle.play:
+			_replay_keys(e[0] | e[1], enter, esc)
+		elif esc and not battle.over:
 			# En online el combate sigue: solo se dejan de leer mis botones.
 			battle.paused = mode != "online"
 			battle.deaf = true
@@ -136,14 +146,64 @@ func _physics_process(_d: float) -> void:
 			if mode == "training":
 				menu.training = training
 				menu.picks = [Menu.ROSTER.find(last_pair[0]), Menu.ROSTER.find(last_pair[1])]
-			menu.training = school if mode == "trials" else training
-			menu.open({"online": "net_pause", "training": "train", "trials": "trial_pause", "arcade": "arcade_pause"}.get(mode, "pause"))
+			menu.training = {"trials": school, "tutorial": tutor}.get(mode, training)
+			menu.open({"online": "net_pause", "training": "train", "trials": "trial_pause", "arcade": "arcade_pause", "tutorial": "lesson_pause"}.get(mode, "pause"))
 		elif mode == "trials":
 			_trial_keys(f1, f3, lab)
+		elif mode == "tutorial":
+			var now_ := tutor.ensayo.index
+			if f3: battle.set_lesson(now_)
+			if lab[0]: battle.set_lesson(now_ - 1)
+			if lab[2]: battle.set_lesson(now_ + 1)
 		elif battle.mode == "training":
 			_training_keys(f1, f2, f3, lab)
 		elif f1:
 			battle.fx.show_boxes = not battle.fx.show_boxes
+
+
+func _replay_keys(e: int, enter: bool, esc: bool) -> void:
+	var p := battle.play
+	var at := battle.game.tick_no
+	if esc or e & Controls.H:
+		var back := tape_from
+		iris.go(Vector2(640, 380), func() -> void:
+			_drop_battle()
+			Sfx.music("title")
+			menu.open(back))
+		return
+	if enter or e & Controls.L:
+		if p.ended: _start_replay(p.tape)
+		else: p.playing = not p.playing
+	elif e & Controls.M: p.clean = not p.clean
+	elif e & Controls.DASH:
+		p.playing = false
+		battle._beat()
+	elif e & Controls.UP: p.turn_speed(1)
+	elif e & Controls.DOWN: p.turn_speed(-1)
+	elif e & Controls.RIGHT: battle.seek(at + 300)
+	elif e & Controls.LEFT: _start_replay(p.tape, maxi(0, at - 300), p)
+
+
+## Pone una repetición. Para ir hacia atrás se vuelve a montar y se juega deprisa hasta ahí.
+func _start_replay(t: Grabacion, at := 0, old: ReplayHud = null) -> void:
+	var p := ReplayHud.new()
+	if old:
+		p.playing = old.playing
+		p.speed = old.speed
+		p.clean = old.clean
+	_drop_battle()
+	menu.visible = false
+	t.rewind()
+	p.tape = t
+	battle = Battle.new()
+	battle.film = film_mat
+	battle.play = p
+	battle.game.chaos = t.info.chaos
+	battle.game.chaos_seed = t.info.seed
+	add_child(battle)
+	battle.start(t.info.a, t.info.b, "replay", 1, t.info.place, t.info.grand, t.info.tints)
+	if at > 0: battle.seek(at)
+	Sfx.stage_music(t.info.place)
 
 
 func _trial_keys(f1: bool, f3: bool, lab: Array) -> void:
@@ -202,6 +262,44 @@ func _on_menu(what: String, value: Variant) -> void:
 			# value: dos jugadores
 			_on_menu("mode", "chaos")
 			menu.two_players = value
+		"tutorial":
+			mode = "tutorial"
+			menu.online = false
+			last_pair = ["aurelio", "filomena"]
+			last_tints = [0, 0]
+			place = "teatro"
+			fresh = false
+			tutor.opts.inputs = 0
+			tutor.ensayo = Ensayo.new()
+			iris.go(Vector2(640, 380), func() -> void:
+				start_battle()
+				battle.set_lesson(0))
+		"lesson":
+			menu.visible = false
+			battle.paused = false
+			battle.deaf = false
+			battle.set_lesson(value)
+		"replay":
+			tape_from = menu.screen
+			iris.go(Vector2(640, 380), func() -> void: _start_replay(value))
+		"press_next":
+			iris.go(Vector2(640, 380), func() -> void:
+				_drop_battle()
+				if arcade.chapter() == "after":
+					_tell(_arcade_map, true)
+					return
+				_arcade_map())
+		"scene_done": iris.go(Vector2(640, 380), after_scene)
+		"story":
+			var who_: String = Menu.ROSTER[value / 3]
+			var part_: String = Historias.PARTS[value % 3]
+			after_scene = func() -> void:
+				Sfx.music("title")
+				menu.open("stories")
+				menu.index = value
+			iris.go(Vector2(640, 380), func() -> void:
+				Sfx.stage_music(Historias.place(who_, part_))
+				menu.play_scene(who_, part_))
 		"fight":
 			last_pair = value
 			last_tints = [menu.tint(0), menu.tint(1)]
@@ -215,6 +313,9 @@ func _on_menu(what: String, value: Variant) -> void:
 		"arcade_go":
 			# value: es una continuación
 			if value: arcade.continues += 1
+			elif arcade.chapter() != "":
+				_tell(func() -> void: _on_menu("arcade_go", false))
+				return
 			last_pair = [arcade.who, arcade.foe()]
 			last_tints = [menu.tint(0), 1 if arcade.who == Arcade.PRIZE and arcade.at_boss() and menu.tint(0) == 0 else 0]
 			place = arcade.stage()
@@ -270,6 +371,7 @@ func _on_menu(what: String, value: Variant) -> void:
 				menu.open("title"))
 		"quit": get_tree().quit()
 		"fullscreen": _toggle_fullscreen()
+		"film": Acceso.film(film_mat)
 		"net_host":
 			menu.net_address = ""
 			menu.net_text = ""
@@ -334,6 +436,23 @@ func _drop_battle() -> void:
 	film_mat.set_shader_parameter("drama", 0.0)
 
 
+func _arcade_map() -> void:
+	Sfx.music("final" if arcade.over() else "title")
+	menu.open("ending" if arcade.over() else "arcade")
+
+
+## Cuenta el capítulo que toca y, al acabar, sigue con lo que hubiera pendiente.
+func _tell(then: Callable, now := false) -> void:
+	var part := arcade.chapter()
+	arcade.told[part] = true
+	after_scene = then
+	var go := func() -> void:
+		Sfx.stage_music(Historias.place(arcade.who, part))
+		menu.play_scene(arcade.who, part, menu.tint(0))
+	if now: go.call()
+	else: iris.go(Vector2(640, 380), go)
+
+
 ## Tras un combate del Arcade: siguiente rival, final o cuenta atrás para continuar.
 func _arcade_result(w: int) -> void:
 	arcade.ticks += battle.game.tick_no
@@ -341,17 +460,27 @@ func _arcade_result(w: int) -> void:
 		arcade.win()
 	else:
 		menu.quote = "" if w < 0 else Voces.win(battle.game.fighters[1].data.key, arcade.who)
+	if w == 0:
+		if arcade.over(): Trofeos.arcade(arcade)
+		_press(w)
+		menu.open("press")
+		return
 	iris.go(Vector2(640, 380), func() -> void:
 		_drop_battle()
-		if w != 0:
-			Sfx.music("title")
-			menu.open("continue")
-		elif arcade.over():
-			Sfx.music("final")
-			menu.open("ending")
-		else:
-			Sfx.music("title")
-			menu.open("arcade"))
+		Sfx.music("title")
+		menu.open("continue"))
+
+
+## Cierra la edición: el periódico cuenta el combate que acaba de terminar.
+func _press(w: int) -> void:
+	var c := battle.cron if battle.cron else Cronica.new()
+	var f := c.facts(battle.game, w)
+	menu.note = ""
+	menu.paper.show_news(Prensa.write(f), "" if w < 0 else Voces.win(f.g, f.p))
+	Hemeroteca.archive(menu.paper.news, menu.paper.quote, menu.paper.number)
+	var all := Grabacion.list() if battle.cron and mode != "online" else []
+	last_tape = all[0] if not all.is_empty() else null
+	menu.last_tape = last_tape
 
 
 func start_battle() -> void:
@@ -359,14 +488,14 @@ func start_battle() -> void:
 	menu.visible = false
 	battle = Battle.new()
 	battle.film = film_mat
-	if mode in ["training", "trials"]:
+	if mode in ["training", "trials", "tutorial"]:
 		training.frozen = false
-		battle.training = school if mode == "trials" else training
+		battle.training = {"trials": school, "tutorial": tutor}.get(mode, training)
 	add_child(battle)
 	if mode == "chaos":
 		battle.game.chaos = true
 		battle.game.chaos_seed = randi() & 0x7FFFFFFF
-	battle.start(last_pair[0], last_pair[1], {"trials": "training", "arcade": "cpu", "chaos": "versus" if menu.two_players else "cpu"}.get(mode, mode), arcade.level() if mode == "arcade" else menu.level, place, fresh, last_tints)
+	battle.start(last_pair[0], last_pair[1], {"trials": "training", "tutorial": "training", "arcade": "cpu", "chaos": "versus" if menu.two_players else "cpu"}.get(mode, mode), arcade.level() if mode == "arcade" else menu.level, place, fresh, last_tints)
 	fresh = false
 	battle.finished.connect(_on_finished)
 	if mode == "online":
@@ -378,6 +507,12 @@ func start_battle() -> void:
 
 
 func _on_finished(w: int) -> void:
+	if mode == "tutorial":
+		iris.go(Vector2(640, 380), func() -> void:
+			_drop_battle()
+			Sfx.music("title")
+			menu.open("learn"))
+		return
 	if mode == "arcade":
 		_arcade_result(w)
 		return
@@ -387,5 +522,5 @@ func _on_finished(w: int) -> void:
 	if mode == "chaos" and w >= 0:
 		# Con los papeles cambiados, el nombre del personaje no diría quién ha ganado
 		menu.winner_name = "GANA EL JUGADOR %d" % (w + 1) if menu.two_players else ("¡HAS GANADO!" if w == 0 else "GANA LA CPU")
-	menu.quote = "" if w < 0 else Voces.win(menu.winner_key, battle.game.fighters[1 - w].data.key)
+	_press(w)
 	menu.open("result")

@@ -336,6 +336,12 @@ static func text(c: CanvasItem, at: Vector2, s: String, size: int, col := PAPER,
 	c.draw_string(f, at, s, align, width, size, col)
 
 
+## Texto que termina en "at".
+static func text_right(c: CanvasItem, at: Vector2, s: String, size: int, col := PAPER, outline := 10, font: Font = null) -> void:
+	var f := font if font else display()
+	text(c, at - Vector2(f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x, 0), s, size, col, HORIZONTAL_ALIGNMENT_LEFT, -1, outline, f)
+
+
 static func text_center(c: CanvasItem, at: Vector2, s: String, size: int, col := PAPER, outline := 10, font: Font = null) -> void:
 	var f := font if font else display()
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x

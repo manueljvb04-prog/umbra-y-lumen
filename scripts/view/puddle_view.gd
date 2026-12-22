@@ -25,7 +25,7 @@ func _draw() -> void:
 		if grown[i] <= 0.02:
 			continue
 		# Parpadea cuando está a punto de secarse
-		if f.puddle_time > 0 and f.puddle_time < 90 and clock % 10 < 4:
+		if f.puddle_time > 0 and f.puddle_time < 90 and Acceso.blink(clock, 10, 4, false):
 			continue
 		var at := Vector2(f.puddle_x, 7)
 		var w: float = (Fighter.PUDDLE_HALF + 8.0) * grown[i]

@@ -18,6 +18,7 @@ var my_side := -1                # marca "TÚ" en online
 var clock := 0
 var portraits: Array[Portrait] = []
 var lab: TrainingHud
+var board: EnsayoHud
 var _finale_out := 0
 var school: TrialHud
 var hurt_shake := [0.0, 0.0]
@@ -62,14 +63,14 @@ class Portrait extends Node2D:
 		Ink.ellipse(self, Vector2.ZERO, Vector2(53, 53), Ink.GOLD, 6.0)
 		if xray:
 			# Electrocutado: fondo de chispazo y calavera
-			var hot := clock % 4 < 2
+			var hot := Acceso.blink(clock, 4, 2, false)
 			Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), Color("ffe45c") if hot else Color("6fb4ff"), 4.0)
 			draw_set_transform_matrix(_place())
 			puppet.skull()
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 			for k in 3:
 				var a := clock * 0.9 + k * TAU / 3.0
-				Ink.bolt(self, Vector2.from_angle(a) * 40.0, Vector2.from_angle(a + 0.35) * 66.0, 7.0, clock / 2 + k * 11, 4.0, Color("6fb4ff") if hot else Color("ffe45c"))
+				Ink.bolt(self, Vector2.from_angle(a) * 40.0, Vector2.from_angle(a + 0.35) * 66.0, 7.0, Acceso.tick(clock, 2) + k * 11, 4.0, Color("6fb4ff") if hot else Color("ffe45c"))
 			return
 		Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), {"morvane": Color("6b5a52"), "osario": Color("71806a")}.get(f.data.key, Color("3a2c30")), 4.0)
 		draw_set_transform_matrix(_place())
@@ -88,6 +89,10 @@ func setup(battle: Battle) -> void:
 		lab = TrainingHud.new()
 		lab.b = b
 		add_child(lab)
+		if b.training.ensayo:
+			board = EnsayoHud.new()
+			board.b = b
+			add_child(board)
 		if b.training.trial:
 			school = TrialHud.new()
 			school.b = b
@@ -142,7 +147,7 @@ func handle(e: Dictionary) -> void:
 			if e.winner >= 0:
 				s = "¡Victoria impecable!" if e.perfect else "Vence " + b.game.fighters[e.winner].data.display_name.capitalize()
 			show_card(t, s, 98)     # se quita a tiempo de ver la celebración
-		"hit": hurt_shake[e.fighter] = 7.0
+		"hit": hurt_shake[e.fighter] = 7.0 * Acceso.shake()
 		"counter": counter_age[e.fighter] = 0
 		"kime": kime_age[e.fighter] = 0
 
@@ -182,6 +187,8 @@ func step() -> void:
 		lab.step(clock)
 	if school:
 		school.step(clock)
+	if board:
+		board.step(clock)
 	queue_redraw()
 
 
@@ -239,10 +246,10 @@ func _side(i: int) -> void:
 		draw_colored_polygon(_bar(i, 111, BAR_W, 38, 24, 0, ghost[i], Ink.INK, 8.0), Color("b5432f"))
 	if hp > 0.002:
 		var col := Color("d8b04c")
-		if f.burn > 0 and clock % 8 < 4:
+		if f.burn > 0 and Acceso.blink(clock, 8, 4):
 			col = Color("f08a3a")
 		if hp < 0.3:
-			col = Color("a8322f").lerp(Color("e0683a"), 0.5 + 0.5 * sin(clock * 0.2))
+			col = Color("a8322f").lerp(Color("e0683a"), 0.5 + 0.5 * sin(clock * (0.2 if not Acceso.soft() else 0.05)))
 		draw_colored_polygon(_bar(i, 111, BAR_W, 38, 24, 0, hp, Ink.INK, 8.0), col)
 		draw_colored_polygon(_bar(i, 113, BAR_W, 41, 6, 0, hp, Ink.INK, 2.0), col.lightened(0.42))
 	draw_set_transform(Vector2.ZERO)
@@ -281,7 +288,7 @@ func _side(i: int) -> void:
 		var fixing := f.doll.broken()
 		if fixing: u = clampf(float(f.doll.frame) / Doll.REPAIR, 0.0, 1.0)
 		Ink.shape(self, _bar(i, 330, 170, 106, 12, 0, 1, Ink.INK, 5.0), Color("2b2024"), 5.0)
-		var wood := Color("8a7a70") if fixing else (Color("d9a066") if u > 0.35 or clock % 16 < 8 else Color("e0683a"))
+		var wood := Color("8a7a70") if fixing else (Color("d9a066") if u > 0.35 or Acceso.blink(clock, 16, 8, false) else Color("e0683a"))
 		draw_colored_polygon(_bar(i, 332, 166, 108, 8, 0, maxf(0.03, u), Ink.INK, 4.0), wood)
 		var tag := "ROTO" if fixing else "ASTILLA"
 		var dw := Ink.body().get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
@@ -320,7 +327,7 @@ func _timer() -> void:
 	Ink.ellipse(self, c, Vector2(41, 41), Color("2b2024"), 5.0)
 	var s := "--" if b.game.training else str(ceili(maxf(0, b.game.timer) / 60.0))
 	var low := not b.game.training and b.game.timer < 600
-	Ink.text_center(self, c + Vector2(0, 14), s, 38, Color("e0683a") if low and clock % 30 < 15 else Ink.PAPER, 6)
+	Ink.text_center(self, c + Vector2(0, 14), s, 38, Color("e0683a") if low and Acceso.blink(clock, 30, 15) else Ink.PAPER, 6)
 
 
 func _combo(i: int) -> void:
@@ -346,8 +353,8 @@ func _combo(i: int) -> void:
 func _speech() -> void:
 	var i: int = speech.side
 	var f := b.game.fighters[i]
-	var size_ := 25
-	var width := 500.0
+	var size_ := 25 if board == null else 20
+	var width := 500.0 if board == null else 640.0
 	var box := Ink.body().get_multiline_string_size(speech.text, HORIZONTAL_ALIGNMENT_LEFT, width, size_)
 	var pop := minf(1.0, speech.age / 6.0)
 	pop = pop * (1.0 + 0.25 * (1.0 - pop)) * minf(1.0, (speech.life - speech.age) / 5.0)
@@ -358,7 +365,7 @@ func _speech() -> void:
 	var w := box.x + 52.0
 	var h := box.y + 34.0
 	var x := clampf(screen.x - w * (0.35 if i == 0 else 0.65), 24.0, 1256.0 - w)
-	var y := clampf(screen.y - h - 34.0, 112.0, 420.0)
+	var y := clampf(screen.y - h - 34.0, 112.0, 420.0) if board == null else 234.0
 	var foot := Vector2(clampf(screen.x, x + 40, x + w - 40), y + h)
 	draw_set_transform(foot, 0.0, Vector2(pop, pop))
 	var o := Vector2(x, y) - foot
@@ -409,7 +416,7 @@ func _finale(t: int) -> void:
 func _card() -> void:
 	var a := minf(1.0, card.age / 7.0) * minf(1.0, (card.life - card.age) / 7.0)
 	var h := (92.0 if card.sub == "" else 118.0) * a
-	var cy := 356.0 if school else 300.0      # en los retos, por debajo de la tira de pasos
+	var cy := 400.0 if board else (356.0 if school else 300.0)      # en los retos, por debajo de la tira de pasos
 	draw_rect(Rect2(0, cy - h, 1280, h * 2), Color(Ink.INK, 0.90))
 	for s: float in [-1.0, 1.0]:
 		draw_line(Vector2(0, cy + s * (h - 10)), Vector2(1280, cy + s * (h - 10)), Ink.GOLD, 4.0)

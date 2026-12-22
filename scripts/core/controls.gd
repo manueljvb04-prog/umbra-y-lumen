@@ -164,12 +164,12 @@ func read_menu(player: int, arrows: bool) -> int:
 	if player < pads.size():
 		var dev: int = pads[player]
 		for p: Array in [[JOY_BUTTON_DPAD_UP, UP], [JOY_BUTTON_DPAD_DOWN, DOWN], [JOY_BUTTON_DPAD_LEFT, LEFT],
-				[JOY_BUTTON_DPAD_RIGHT, RIGHT], [JOY_BUTTON_A, L], [JOY_BUTTON_B, H], [JOY_BUTTON_X, M]]:
+				[JOY_BUTTON_DPAD_RIGHT, RIGHT], [JOY_BUTTON_A, L], [JOY_BUTTON_B, H], [JOY_BUTTON_X, M], [JOY_BUTTON_RIGHT_SHOULDER, DASH]]:
 			if Input.is_joy_button_pressed(dev, p[0]):
 				bits |= p[1]
 		bits |= _stick(dev)
-	# Del teclado propio valen las direcciones, el golpe ligero y el fuerte.
-	for a: int in [UP, DOWN, LEFT, RIGHT, L, M, H]:
+	# Del teclado propio valen las direcciones, los tres golpes y el dash (repeticiones).
+	for a: int in [UP, DOWN, LEFT, RIGHT, L, M, H, DASH]:
 		for k: int in binds[player][a]:
 			if Input.is_physical_key_pressed(k as Key):
 				bits |= a

@@ -4,9 +4,10 @@ extends RefCounted
 
 const BOSS := "lumen"
 ## El penúltimo combate es siempre contra quien más cuentas pendientes tiene.
-const RIVAL := {"aurelio": "morvane", "morvane": "aurelio", "salitre": "voltia", "voltia": "salitre", "toki": "kaze",
-	"osario": "toki", "flambe": "filomena", "kaze": "osario", "filomena": "flambe",
+const RIVAL := {"aurelio": "morvane", "morvane": "aurelio", "salitre": "fortuna", "voltia": "toki", "toki": "voltia",
+	"osario": "kaze", "flambe": "filomena", "kaze": "osario", "filomena": "flambe",
 	"fortuna": "salitre", "proyec": "aurelio"}
+const MEET_AT := 3               # combate en el que toca el encuentro de su historia
 const FOES := 8                  # rivales antes del jefe
 ## Terminarlo con tantos luchadores distintos abre a El Proyeccionista en la selección.
 const NEED := 9
@@ -22,21 +23,29 @@ var step := 0
 var continues := 0
 var ticks := 0                   # frames de combate, para el tiempo final
 var base := 1                    # dificultad elegida en el menú
+var told := {}                   # capítulos ya contados en esta partida
 var news := false                # esta victoria ha abierto a El Proyeccionista
 
 
 func _init(hero: String, level: int) -> void:
 	who = hero
 	base = level
-	order = Menu.ROSTER.filter(func(k: String) -> bool: return k != hero and k != RIVAL[hero] and k != PRIZE)
+	order = Menu.ROSTER.filter(func(k: String) -> bool: return k != hero and k != RIVAL[hero] and k != PRIZE and k != Historias.TALES[hero].who)
 	order.shuffle()
-	order.resize(FOES - 1)
+	order.resize(FOES - 2)
+	order.insert(MEET_AT, Historias.TALES[hero].who)
 	order.append(RIVAL[hero])
 	order.append(BOSS)
 
 
 func foe() -> String:
 	return order[step]
+
+
+## Capítulo que toca contar ahora, o "" si ninguno.
+func chapter() -> String:
+	var part: String = {MEET_AT: "meet", FOES - 1: "before", FOES: "after"}.get(step, "")
+	return "" if told.has(part) else part
 
 
 func at_boss() -> bool:

@@ -8,6 +8,7 @@ var cam := Camera2D.new()
 var cast := Cast.new()
 var id := ""
 var clock := 0
+var still := false               # escenas: a pantalla completa y con la cámara quieta
 
 
 class Cast extends Node2D:
@@ -28,6 +29,13 @@ func _init() -> void:
 	cam.zoom = Vector2.ONE * 0.86
 
 
+## Tamaño completo, para las escenas del Arcade.
+func widescreen() -> void:
+	size = Vector2i(1280, 720)
+	still = true
+	cam.zoom = Vector2.ONE * 1.12
+
+
 func show_place(name_: String) -> void:
 	if name_ == id:
 		return
@@ -42,7 +50,7 @@ func show_place(name_: String) -> void:
 func step() -> void:
 	clock += 1
 	# La cámara pasea para que se aprecie la profundidad
-	cam.position = Vector2(sin(clock * 0.009) * 240.0, -205.0)
+	cam.position = Vector2(sin(clock * 0.009) * 240.0, -205.0) if not still else Vector2(sin(clock * 0.004) * 26.0, -196.0)
 	stage.step(cam.position)
 	cast.queue_redraw()
 	render_target_update_mode = SubViewport.UPDATE_ONCE

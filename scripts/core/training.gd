@@ -27,6 +27,7 @@ enum Cell { FREE, STARTUP, ACTIVE, RECOVERY, HIT, BLOCK, DOWN, MOVE }
 
 var opts := DEFAULTS.duplicate()
 var trial: Trial                # reto en marcha, si lo hay
+var ensayo: Ensayo              # lección del tutorial, si la hay
 var frozen := false              # pausa frame a frame
 var spot := 0                    # -1 esquina izquierda, 0 centro, 1 derecha
 var tape: Array[int] = []        # entradas grabadas, relativas a hacia dónde mira
@@ -86,6 +87,9 @@ func clear() -> void:
 
 
 func place(game: Match) -> void:
+	if ensayo:
+		ensayo.setup(game)
+		return
 	if trial:
 		trial.setup(game)
 		return
@@ -116,6 +120,8 @@ static func to_rel(bits: int, facing: int) -> int:
 ## Reparte las entradas de este frame. "cpu" se llama solo si hace falta.
 func inputs(game: Match, mine: int, cpu: Callable) -> Array:
 	var d := game.fighters[1]
+	if ensayo:
+		return [mine, to_abs(ensayo.dummy(game, self), d.facing)]
 	if trial and trial.demo_on:
 		return [trial.demo_bits(), to_abs(_dummy(game, d), d.facing)]
 	match tape_mode:

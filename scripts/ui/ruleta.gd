@@ -115,7 +115,7 @@ static func wheel(c: CanvasItem, at: Vector2, r: float, ang: float, clock_: int,
 	for i in n:
 		var mid := ang + TAU * i / n - PI / 2
 		var col: Color = Caos.RULES[ids[i]][2]
-		if i == lit and clock_ % 16 < 8: col = col.lightened(0.4)
+		if i == lit and Acceso.blink(clock_, 16, 8): col = col.lightened(0.4)
 		elif lit >= 0 and i != lit: col = col.darkened(0.45)
 		var pts := PackedVector2Array([at])
 		for k in 9: pts.append(at + Vector2.from_angle(mid + TAU / n * (k / 8.0 - 0.5)) * r)
@@ -126,7 +126,7 @@ static func wheel(c: CanvasItem, at: Vector2, r: float, ang: float, clock_: int,
 	for i in 24:
 		var q := at + Vector2.from_angle(TAU * i / 24.0) * (r + 13)
 		Ink.dot(c, q, 6.5, Ink.INK)
-		Ink.dot(c, q, 4.5, Color("fff0a8") if (clock_ / 6 + i) % 2 == 0 else Color("c8862c"))
+		Ink.dot(c, q, 4.5, Color("fff0a8") if (Acceso.tick(clock_, 6) + i) % 2 == 0 else Color("c8862c"))
 	Ink.ellipse(c, at, Vector2(r * 0.2, r * 0.2), Ink.GOLD, 6.0)
 	Puppet.suit(c, at, 5, r / 230.0, ang)
 	# Aguja

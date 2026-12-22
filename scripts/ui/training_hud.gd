@@ -28,7 +28,7 @@ func _draw() -> void:
 		_meter(tr)
 	if tr.opts.inputs == 1:
 		_history(tr)
-	if tr.trial == null:
+	if tr.trial == null and tr.ensayo == null:
 		_status(tr)
 
 

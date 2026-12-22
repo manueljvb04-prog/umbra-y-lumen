@@ -19,7 +19,8 @@ Son los de fábrica: se cambian en **Ajustes > Cambiar controles** (dos teclados
 | Corte de Tinta (50) | P (o M+H) | Num 0 | R2 (RT) |
 
 F11 pantalla completa · Esc pausa · F1 ver hitboxes. 
-En **Ajustes** también está el volumen general, de la música y de los efectos.
+En **Ajustes** también están el volumen y la **accesibilidad**: temblor de pantalla, destellos, filtro de película y movimiento.
+El juego tiene destellos y parpadeos; se pueden suavizar, pero no eliminar del todo.
 
 ## Entrenamiento
 
@@ -108,6 +109,10 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 | Victoria, burla y gestos | `scripts/characters/gestos.gd` |
 | Entradas al combate | `scripts/view/entrance.gd` |
 | Pantalla de escenarios | `scripts/ui/menu.gd` y la miniatura en `scripts/ui/preview.gd` |
+| Tutorial | `scripts/core/ensayo.gd` (lecciones) y `scripts/ui/ensayo_hud.gd` |
+| Periódico | `scripts/characters/prensa.gd` (textos), `scripts/core/cronica.gd` (datos) y `scripts/ui/periodico.gd` |
+| Hemeroteca e historias | `scripts/core/hemeroteca.gd` y `scripts/characters/historias.gd` (las 33 escenas) |
+| Trofeos y repeticiones | `scripts/core/trofeos.gd`, `scripts/core/grabacion.gd` y `scripts/ui/replay_hud.gd` |
 | Modo Caos | `scripts/core/caos.gd` (reglas) y `scripts/ui/ruleta.gd` (ruleta y dibujos) |
 | Arcade | `scripts/core/arcade.gd` (recorrido), `scripts/characters/proyeccionista.gd` (jefe), `scripts/characters/finales.gd` (textos) y `scripts/view/stages/cine.gd` |
 | Retos de combos | `scripts/core/trials.gd` (la lista), `trial.gd` (el seguimiento), `demos.gd` (generado) y `scripts/ui/trial_hud.gd` |

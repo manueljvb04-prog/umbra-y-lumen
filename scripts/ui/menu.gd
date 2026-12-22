@@ -52,6 +52,19 @@ var place := 0
 var lab_place := Stage.NAMES.size()
 var here := "sala"               # el del combate en marcha
 var preview := Preview.new()
+var paper := Periodico.new()     # la portada de fin de partida
+var last_tape: Grabacion         # la repetición de ese combate
+var tapes: Array = []            # las guardadas
+var covers: Array = []           # portadas archivadas
+var note := ""                   # aviso breve: «Guardada en Imágenes»
+var note_age := 0
+var theater := Preview.new()     # el escenario de las historias, a toda pantalla
+var hero := ""                   # historia en marcha
+var part := ""
+var line := -1                   # -1: el rótulo del capítulo
+var hero_tint := 0
+var mood := ""                   # cara impuesta al dibujar a quien habla
+var doll_talks := false
 
 
 func _ready() -> void:
@@ -66,6 +79,11 @@ func _ready() -> void:
 			tints[p][k] = clampi(int(Prefs.read("colores%d" % p, k, 0)), 0, Paletas.open(k) - 1)
 	preview.cast.paint = _preview_cast
 	add_child(preview)
+	paper.menu = self
+	add_child(paper)
+	theater.widescreen()
+	theater.cast.paint = _scene_cast
+	add_child(theater)
 
 
 ## El Proyeccionista no se puede elegir hasta ganárselo.
@@ -122,6 +140,11 @@ func open(s: String) -> void:
 		locked = [false, false]
 	elif s == "stage":
 		index = _slot()
+	elif s == "replays":
+		tapes = Grabacion.list()
+	elif s == "covers":
+		covers = Hemeroteca.list()
+		if not covers.is_empty(): paper.open_old(covers[0])
 	elif s == "trials":
 		# El primero que falte por hacer
 		var who: String = ROSTER[picks[0]]
@@ -132,17 +155,24 @@ func open(s: String) -> void:
 
 func items() -> Array:
 	match screen:
-		"title": return ["ARCADE", "1 JUGADOR", "2 JUGADORES", "MODO CAOS", "ENTRENAMIENTO", "RETOS DE COMBOS", "JUGAR ONLINE", "DIFICULTAD: " + LEVELS[level], "AJUSTES", "SALIR"]
-		"settings": return ["VOLUMEN GENERAL", "MÚSICA", "EFECTOS", "CAMBIAR CONTROLES", "CÓMO SE JUEGA",
+		"title": return ["ARCADE", "1 JUGADOR", "2 JUGADORES", "MODO CAOS", "JUGAR ONLINE", "APRENDER", "EXTRAS", "DIFICULTAD: " + LEVELS[level], "AJUSTES", "SALIR"]
+		"settings": return ["VOLUMEN GENERAL", "MÚSICA", "EFECTOS", "CAMBIAR CONTROLES", "CÓMO SE JUEGA", "ACCESIBILIDAD",
 			"PANTALLA COMPLETA: " + ("SÍ" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "NO"), "VOLVER"]
 		"train":
 			var list: Array = ["MI PERSONAJE", "RIVAL"]
 			for o: Array in Training.OPTIONS: list.append(o[1])
 			return list + ["ESCENARIO", "CONTINUAR", "MOVIMIENTOS", "AJUSTES", "MENÚ PRINCIPAL"]
+		"access": return Acceso.OPTIONS.map(func(o: Array) -> String: return o[1]) + ["TODO EN SUAVE", "VOLVER"]
+		"warning": return ["SUAVIZAR DESTELLOS Y TEMBLOR", "JUGAR ASÍ"]
 		"remap":
 			var rows: Array = [COLUMNS[column]]
 			for a: int in Controls.ACTIONS: rows.append(Controls.ACTION_NAMES[a])
 			return rows + ["RESTAURAR ESTA TABLA", "VOLVER"]
+		"learn": return ["EL ENSAYO: TUTORIAL", "ENTRENAMIENTO", "RETOS DE COMBOS", "VOLVER"]
+		"extras": return ["SALA DE TROFEOS", "HEMEROTECA", "HISTORIAS", "REPETICIONES", "VOLVER"]
+		"covers": return covers
+		"replays": return tapes
+		"lesson_pause": return ["CONTINUAR", "REPETIR LECCIÓN", "LECCIÓN:  ‹  %d DE %d  ›" % [training.ensayo.index + 1, Ensayo.LESSONS.size()], "AJUSTES", "MENÚ PRINCIPAL"]
 		"chaos": return ["CONTRA LA CPU", "DOS JUGADORES", "VOLVER"]
 		"online": return ["CREAR PARTIDA POR INTERNET", "CREAR PARTIDA EN RED LOCAL O VPN", "UNIRSE A UNA PARTIDA", "VOLVER"]
 		"trials": return Trials.LIST[ROSTER[picks[0]]].map(func(t: Dictionary) -> String: return t.name)
@@ -151,7 +181,7 @@ func items() -> Array:
 		"net_pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "ABANDONAR"]
 		"notice": return ["VOLVER"]
 		"pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "ESCENARIO:  ‹  " + Stage.NAMES[here].to_upper() + "  ›", "REINICIAR", "MENÚ PRINCIPAL"]
-		"result": return ["REVANCHA", "CAMBIAR PERSONAJE", "MENÚ PRINCIPAL"]
+		"result": return ["REVANCHA", "CAMBIAR PERSONAJE"] + (["VER REPETICIÓN"] if last_tape and not online else []) + ["GUARDAR PORTADA", "MENÚ PRINCIPAL"]
 	return []
 
 
@@ -167,6 +197,52 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 		return
 	if screen == "stage":
 		_stage_input(any, yes, no)
+		return
+	if screen in ["result", "press"] and page_age < 16:
+		return                       # el último botonazo del combate no elige nada
+	if screen == "press":
+		if any & Controls.M: save_cover()
+		elif yes or no:
+			Sfx.play("ui_ok")
+			chosen.emit("press_next", null)
+		return
+	if screen == "scene":
+		_scene_input(yes, no)
+		return
+	if screen == "stories":
+		_stories_input(any, yes, no)
+		return
+	if screen == "covers":
+		if no or covers.is_empty():
+			if yes or no:
+				Sfx.play("ui_move")
+				open("extras")
+			return
+		var hop := int(bool(any & (Controls.RIGHT | Controls.DOWN))) - int(bool(any & (Controls.LEFT | Controls.UP)))
+		if hop != 0:
+			index = posmod(index + hop, covers.size())
+			paper.open_old(covers[index])
+			Sfx.play("card", 0.7)
+		elif any & Controls.M:
+			covers[index].toggle_fav()
+			Sfx.play("cut")
+		elif any & Controls.DASH: OS.shell_open(ProjectSettings.globalize_path(Hemeroteca.album()))
+		elif yes: save_cover()
+		return
+	if screen == "trophies":
+		if any & (Controls.LEFT | Controls.RIGHT):
+			page = 1 - page
+			Sfx.play("ui_move")
+		elif yes or no: open("extras")
+		return
+	if screen == "replays" and (no or tapes.is_empty()):
+		if yes or no:
+			Sfx.play("ui_move")
+			open("extras")
+		return
+	if screen == "replays" and any & Controls.M:
+		tapes[index].toggle_fav()
+		Sfx.play("ui_ok", 1.3)
 		return
 	if screen in ["arcade", "continue", "ending"]:
 		_arcade_input(yes, no)
@@ -217,18 +293,32 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 		return
 	if screen == "settings" and _settings_input(turn, yes, no):
 		return
+	if screen == "access":
+		_access_input(turn, yes, no)
+		return
+	if screen == "warning":
+		if yes:
+			Sfx.play("ui_ok")
+			if index == 0: Acceso.calm()
+			Prefs.write("acceso", "avisado", true)
+			chosen.emit("film", null)
+			open("title")
+		return
 	if screen == "remap" and _remap_input(turn, yes, no):
 		return
 	if screen == "train":
 		_train_input(turn, yes, no)
 		return
-	if no and screen in ["online", "chaos"]:
+	if screen == "lesson_pause" and index == 2 and (turn != 0 or yes):
+		chosen.emit("lesson", training.ensayo.index + (turn if turn != 0 else 1))
+		return
+	if no and screen in ["online", "chaos", "learn", "extras"]:
 		open("title")
 		return
 	if no and screen == "net_pause":
 		chosen.emit("resume", null)
 		return
-	if no and screen in ["pause", "trial_pause", "arcade_pause"]:
+	if no and screen in ["pause", "trial_pause", "arcade_pause", "lesson_pause"]:
 		chosen.emit("resume", null)
 		return
 	if not yes:
@@ -241,11 +331,26 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 				1: chosen.emit("mode", "cpu")
 				2: chosen.emit("mode", "versus")
 				3: open("chaos")
-				4: chosen.emit("mode", "training")
-				5: chosen.emit("mode", "trials")
-				6: open("online")
+				4: open("online")
+				5: open("learn")
+				6: open("extras")
 				8: _open_settings()
 				9: chosen.emit("quit", null)
+		"learn":
+			match index:
+				0: chosen.emit("tutorial", null)
+				1: chosen.emit("mode", "training")
+				2: chosen.emit("mode", "trials")
+				3: open("title")
+		"extras": open(["trophies", "covers", "stories", "replays", "title"][index])
+		"replays":
+			if tapes[index].playable(): chosen.emit("replay", tapes[index])
+		"lesson_pause":
+			match index:
+				0: chosen.emit("resume", null)
+				1: chosen.emit("lesson", training.ensayo.index)
+				3: _open_settings()
+				4: chosen.emit("title", null)
 		"chaos":
 			if index == 2: open("title")
 			else: chosen.emit("chaos", index == 1)
@@ -292,9 +397,15 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 			if online:
 				if index == 0:
 					waiting = true
-				chosen.emit(["net_rematch", "net_select", "net_leave"][index], null)
+				if index == 2: save_cover()
+				else: chosen.emit(["net_rematch", "net_select", "", "net_leave"][index], null)
 			else:
-				chosen.emit(["restart", "select", "title"][index], null)
+				match items()[index]:
+					"REVANCHA": chosen.emit("restart", null)
+					"CAMBIAR PERSONAJE": chosen.emit("select", null)
+					"VER REPETICIÓN": chosen.emit("replay", last_tape)
+					"GUARDAR PORTADA": save_cover()
+					_: chosen.emit("title", null)
 
 
 func _open_settings() -> void:
@@ -308,7 +419,7 @@ func _settings_input(turn: int, yes: bool, no: bool) -> bool:
 		Sfx.set_level(k, Sfx.levels[k] + turn)
 		Sfx.play("hit2" if k == "efectos" else "ui_ok")
 		return true
-	if no or (yes and index == 6):
+	if no or (yes and index == 7):
 		Sfx.play("ui_ok")
 		open(home)
 		return true
@@ -316,9 +427,25 @@ func _settings_input(turn: int, yes: bool, no: bool) -> bool:
 		match index:
 			3: open("remap")
 			4: open("controls")
-			5: chosen.emit("fullscreen", null)
+			5: open("access")
+			6: chosen.emit("fullscreen", null)
 		Sfx.play("ui_ok")
 	return true
+
+
+func _access_input(turn: int, yes: bool, no: bool) -> void:
+	var n := Acceso.OPTIONS.size()
+	if no or (yes and index == n + 1):
+		Sfx.play("ui_ok")
+		open("settings")
+		index = 5
+		return
+	if index < n and (turn != 0 or yes):
+		Acceso.change(index, turn if turn != 0 else 1)
+	elif index == n and yes: Acceso.calm()
+	else: return
+	Sfx.play("ui_move")
+	chosen.emit("film", null)
 
 
 func _train_input(turn: int, yes: bool, no: bool) -> void:
@@ -517,6 +644,9 @@ func _process(_d: float) -> void:
 		clock += 1
 		cool = maxi(0, cool - 1)
 		page_age += 1
+		note_age += 1
+		paper.step(screen in ["result", "press"] or (screen == "covers" and not covers.is_empty()), Vector2(640, 344) if screen == "press" else Vector2(456, 346 if screen == "covers" else 358))
+		if screen == "scene": _scene_step()
 		if screen == "continue" and page_age >= 660:
 			page_age = 0
 			chosen.emit("title", null)
@@ -545,16 +675,27 @@ func _draw() -> void:
 		"trial_pause": _panel_list("RETO", 760)
 		"pause": _panel_list("PAUSA", 820)
 		"result":
-			_panel_list(winner_name, 760)
-			if quote != "":
-				_quote()
+			_result()
 			if online and (waiting or rival_waiting):
-				Ink.text_center(self, Vector2(640, 560), "Esperando a tu rival…" if waiting else "Tu rival quiere la revancha", 24, Ink.GOLD, 8, Ink.body())
+				Ink.text_center(self, Vector2(1086, 560), "Esperando a tu rival…" if waiting else "Tu rival quiere la revancha", 20, Ink.GOLD, 8, Ink.body())
 		"moves": _moves()
 		"controls": _controls()
 		"online": _online()
 		"chaos": _chaos()
+		"press":
+			draw_rect(Rect2(0, 0, 1280, 720), Color(0.06, 0.04, 0.05, 0.82))
+			Ink.text_center(self, Vector2(640, 708), note if note_age < 240 and note != "" else "Golpe ligero para seguir  ·  Golpe medio: guardar la portada como imagen", 19, Ink.PAPER, 0, Ink.body())
+		"learn": _learn()
+		"extras": _extras()
+		"trophies": _trophies()
+		"replays": _replays()
+		"covers": _covers()
+		"stories": _stories()
+		"scene": _scene()
+		"lesson_pause": _panel_list("EL ENSAYO", 760)
 		"settings": _settings()
+		"access": _access()
+		"warning": _warning()
 		"remap": _remap()
 		"train": _train()
 		"hosting": _hosting()
@@ -564,9 +705,18 @@ func _draw() -> void:
 
 
 func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, palette := 0, c: CanvasItem = null) -> void:
+	_figure(chars[k], at, facing, size_, anim, palette, c)
+
+
+## Igual, por su nombre; vale también para las dos formas de El Proyeccionista.
+func actor(key: String, at: Vector2, facing: int, size_: float, anim: String, palette: int, c: CanvasItem, when: float) -> void:
+	var k := ROSTER.find(Arcade.PRIZE if key in ["lumen", "umbra"] else key)
+	_figure(chars[k].second if key == "umbra" else chars[k], at, facing, size_, anim, palette, c, when)
+
+
+func _figure(cd: CharacterData, at: Vector2, facing: int, size_: float, anim: String, palette: int, c: CanvasItem, when := -1.0) -> void:
 	if c == null:
 		c = self
-	var cd := chars[k]
 	var p := Puppet.new(c, cd, palette)
 	var keys: Array = cd.anims[anim].keys
 	var pose: Dictionary = keys[0][1]
@@ -575,9 +725,12 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 		tt = floorf(tt / 3.0) * 3.0
 		pose = FighterView.mix(keys[0][1], keys[1][1], 0.5 - 0.5 * cos(tt / 44.0 * TAU))
 	elif anim != "idle":
-		pose = FighterView.at_time(cd.anims[anim], float(page_age), pose)
+		pose = FighterView.at_time(cd.anims[anim], when if when >= 0.0 else float(page_age), pose)
+	if mood != "":
+		pose = pose.duplicate()
+		pose.face = mood
 	var x := p.body_xform(pose, at, facing, size_)
-	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "lumen"]:
+	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "lumen", "umbra"] and anim != "down":
 		# Capa sencilla para las poses de menú
 		c.draw_set_transform_matrix(x)
 		var sh := p.shoulder(pose)
@@ -607,6 +760,7 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 ## Don Astilla, al lado de su dueña también en los menús.
 func _companion(cd: CharacterData, lady: Puppet, lady_pose: Dictionary, lx: Transform2D, at: Vector2, facing: int, size_: float, palette: int, c: CanvasItem) -> void:
 	var q := Puppet.new(c, cd.doll, palette)
+	q.jaw = 1.0 if doll_talks and clock % 8 < 4 else 0.0
 	var keys: Array = cd.doll.anims.idle.keys
 	var pose := FighterView.mix(keys[0][1], keys[1][1], 0.5 - 0.5 * cos(floorf(clock / 3.0) * 3.0 / 40.0 * TAU))
 	var x := q.body_xform(pose, at, facing, size_)
@@ -655,7 +809,7 @@ func _backdrop() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color("241a1e"))
 	var c := Vector2(640, 420)
 	for i in 28:
-		var a := TAU * i / 28.0 + clock * 0.0016
+		var a := TAU * i / 28.0 + (clock * 0.0016 if not Acceso.still() else 0.0)
 		if i % 2:
 			continue
 		var mid := Vector2.from_angle(a + TAU / 56.0)
@@ -679,7 +833,8 @@ func _title() -> void:
 	Ink.text(self, Vector2(-w2 / 2 - 8, 88), "&", 70, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 	draw_set_transform(Vector2.ZERO)
 	_list(Vector2(640, 330), 33, 23)
-	Ink.text_center(self, Vector2(640, 690), "Direcciones para moverse  ·  Intro o golpe ligero para aceptar  ·  Esc para volver", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
+	var hello := not Ensayo.finished() and Trofeos.number("combates") == 0
+	Ink.text_center(self, Vector2(640, 690), "¿Primera vez? Entra en APRENDER: Don Astilla te espera, y no tiene paciencia" if hello else "Direcciones para moverse  ·  Intro o golpe ligero para aceptar  ·  Esc para volver", 19 if hello else 18, Color("ffd97a") if hello else Ink.PAPER.darkened(0.2), 0, Ink.body())
 
 
 func _list(at: Vector2, step: float, sz: int) -> void:
@@ -982,10 +1137,10 @@ func _settings() -> void:
 	Ink.text_center(self, Vector2(640, 142), "AJUSTES", 50, Ink.PAPER, 0)
 	var it := items()
 	for i in it.size():
-		var y := 206.0 + i * 57.0
+		var y := 202.0 + i * 51.0
 		var on := i == index
 		if on:
-			Ink.shape(self, PackedVector2Array([Vector2(292, y - 34), Vector2(990, y - 37), Vector2(986, y + 15), Vector2(288, y + 12)]), Ink.BLOOD, 5.0)
+			Ink.shape(self, PackedVector2Array([Vector2(292, y - 31), Vector2(990, y - 34), Vector2(986, y + 14), Vector2(288, y + 11)]), Ink.BLOOD, 5.0)
 		var col := Ink.PAPER if on else Ink.PAPER.darkened(0.2)
 		if i >= 3:
 			Ink.text_center(self, Vector2(640, y), it[i], 26, col, 8)
@@ -999,6 +1154,41 @@ func _settings() -> void:
 			draw_rect(Rect2(x + 1, y + 2 - h, 16, h + 2), Ink.GOLD if k < v else Color("4a3b3f"))
 		Ink.text(self, Vector2(922, y), str(v * 10), 22, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
 	Ink.text_center(self, Vector2(640, 690), "Izquierda y derecha cambian el volumen", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
+
+
+func _access() -> void:
+	_backdrop()
+	_panel(Rect2(200, 60, 880, 560))
+	Ink.text_center(self, Vector2(640, 128), "ACCESIBILIDAD", 46, Ink.PAPER, 0)
+	var it := items()
+	var n := Acceso.OPTIONS.size()
+	for i in it.size():
+		var y := 196.0 + i * 62.0 + (14.0 if i >= n else 0.0)
+		var on := i == index
+		if on: Ink.shape(self, PackedVector2Array([Vector2(238, y - 31), Vector2(1044, y - 34), Vector2(1040, y + 16), Vector2(234, y + 13)]), Ink.BLOOD, 5.0)
+		var col := Ink.PAPER if on else Ink.PAPER.darkened(0.2)
+		if i >= n:
+			Ink.text_center(self, Vector2(640, y), it[i], 25, col, 8)
+			continue
+		var o: Array = Acceso.OPTIONS[i]
+		Ink.text(self, Vector2(268, y), it[i], 24, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 8)
+		Ink.text_center(self, Vector2(880, y), "‹  %s  ›" % o[2][Acceso.level(o[0])], 22, Color("ecc05a"), 7)
+	var tip: String = Acceso.OPTIONS[index][3] if index < n else ("Pone todas las opciones en su versión más tranquila" if index == n else "")
+	Ink.text_center(self, Vector2(640, 590), tip, 19, Ink.GOLD, 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 690), "Izquierda y derecha para cambiar  ·  Se guarda solo", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
+
+
+## Solo la primera vez: avisar antes de enseñar nada que parpadee.
+func _warning() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color("120c0f"))
+	draw_rect(Rect2(170, 90, 940, 540), Color("1d1418"))
+	draw_rect(Rect2(170, 90, 940, 540), Ink.GOLD, false, 4.0)
+	Ink.text_center(self, Vector2(640, 170), "ANTES DE EMPEZAR", 44, Ink.PAPER, 0)
+	var f := Ink.body()
+	draw_multiline_string(f, Vector2(250, 240), "Este juego tiene destellos, parpadeos y temblores de pantalla. A un pequeño porcentaje de personas, sobre todo con epilepsia fotosensible, pueden sentarles mal.", HORIZONTAL_ALIGNMENT_CENTER, 780, 25, -1, Ink.PAPER)
+	draw_multiline_string(f, Vector2(250, 380), "Puedes suavizarlos ahora, o más tarde en Ajustes > Accesibilidad. Si notas mareo o molestias al jugar, para y descansa.", HORIZONTAL_ALIGNMENT_CENTER, 780, 22, -1, Color("f0cf9a"))
+	_list(Vector2(640, 510), 56, 27)
+	Ink.text_center(self, Vector2(640, 680), "Arriba y abajo para elegir  ·  Intro o golpe ligero para aceptar", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
 
 
 func _train() -> void:
@@ -1087,28 +1277,6 @@ func _panel(r: Rect2) -> void:
 	draw_rect(r.grow(-14), Ink.GOLD, false, 1.0)
 
 
-## Retrato del ganador con su frase, encima del resultado.
-func _quote() -> void:
-	var r := Rect2(200, 44, 880, 154)
-	draw_rect(r.grow(7), Ink.INK)
-	draw_rect(r, Color("f1e8d0"))
-	draw_rect(r.grow(-7), Ink.GOLD, false, 3.0)
-	var at := Vector2(292, 121)
-	Ink.ellipse(self, at, Vector2(66, 66), Ink.GOLD, 6.0)
-	Ink.ellipse(self, at, Vector2(56, 56), Color("6d5c58"), 4.0)
-	# El Proyeccionista gana con la cara del acto en que esté
-	var k := ROSTER.find(Arcade.PRIZE if winner_key in ["lumen", "umbra"] else winner_key)
-	var cd := chars[k].second if winner_key == "umbra" else chars[k]
-	var z: float = 1.06 * cd.rig.get("face", 0.82)
-	var talk := clock % 16 < 8 and clock % 200 < 90
-	draw_set_transform_matrix(Transform2D(0.0, Vector2(z, z), 0.0, at + Vector2(0, cd.rig.get("face_y", 5.0) * 1.2)))
-	Puppet.new(self, cd, winner_palette).head("shout" if talk else "happy", clock)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	var f := Ink.body()
-	var h := f.get_multiline_string_size(quote, HORIZONTAL_ALIGNMENT_LEFT, 650, 29).y
-	draw_multiline_string(f, Vector2(394, 121 - h / 2.0 + f.get_ascent(29)), quote, HORIZONTAL_ALIGNMENT_LEFT, 650, 29, -1, Ink.INK)
-
-
 func _panel_list(title: String, w: float) -> void:
 	var h := 130.0 + items().size() * 52.0
 	var r := Rect2(640 - w / 2, 372 - h / 2, w, h)
@@ -1159,6 +1327,329 @@ func _controls() -> void:
 		Ink.text(self, Vector2(150, y), s, 18, Ink.PAPER.darkened(0.1), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		y += 31.5
 	Ink.text_center(self, Vector2(640, 652), "Intro o Esc para volver", 17, Ink.GOLD, 0, Ink.body())
+
+
+func _result() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.06, 0.04, 0.05, 0.8))
+	var y := 220.0
+	_fit(Vector2(1086, y), winner_name, 34, 336.0, Ink.GOLD, Ink.display())
+	_list(Vector2(1086, y + 76), 50, 23)
+	if note != "" and note_age < 240: Ink.text_center(self, Vector2(1086, 560), note, 17, Color("ffd97a"), 7, Ink.body())
+
+
+func _learn() -> void:
+	_backdrop()
+	Ink.text_center(self, Vector2(640, 110), "APRENDER", 60, Ink.PAPER, 18)
+	_fighter(0, Vector2(210, 634), 1, 1.35, "idle")
+	_fighter(8, Vector2(1080, 634), -1, 1.35, "idle")
+	_list(Vector2(640, 270), 60, 29)
+	var tips := ["Diez lecciones cortas con Don Astilla y Madame Filomena" + ("  ·  Completado" if Ensayo.finished() else ""), "Practica con el rival a tu gusto, grabaciones y datos", "Seis retos por luchador, con demostración", ""]
+	Ink.text_center(self, Vector2(640, 560), tips[index], 20, Ink.GOLD, 8, Ink.body())
+
+
+func _extras() -> void:
+	_backdrop()
+	Ink.text_center(self, Vector2(640, 110), "EXTRAS", 60, Ink.PAPER, 18)
+	_list(Vector2(640, 250), 60, 30)
+	var tips := ["%d de %d trofeos" % [Trofeos.count(), Trofeos.LIST.size()], "Las portadas de tus últimos combates, para releerlas o mandarlas", "%d de %d capítulos vistos en el Arcade" % [Historias.count(), Historias.TALES.size() * 3], "Tus últimos %d combates y tus favoritos" % Grabacion.KEEP, ""]
+	Ink.text_center(self, Vector2(640, 540), tips[index], 22, Ink.GOLD, 8, Ink.body())
+
+
+# --- Hemeroteca ---------------------------------------------------------------
+
+func _covers() -> void:
+	_backdrop()
+	if covers.is_empty():
+		Ink.text_center(self, Vector2(640, 72), "HEMEROTECA", 48, Ink.PAPER, 16)
+		Ink.text_center(self, Vector2(640, 340), "El archivo está vacío", 34, Ink.PAPER, 10)
+		Ink.text_center(self, Vector2(640, 380), "Cada combate que termines saldrá en portada y se guardará aquí", 22, Ink.GOLD, 7, Ink.body())
+		return
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.06, 0.04, 0.05, 0.5))
+	Ink.text_center(self, Vector2(1086, 58), "HEMEROTECA", 32, Ink.PAPER, 12)
+	var first := clampi(index - 5, 0, maxi(0, covers.size() - 11))
+	for n in mini(11, covers.size()):
+		var i := first + n
+		var h: Hemeroteca = covers[i]
+		var y := 100.0 + n * 46.0
+		var on := i == index
+		Ink.shape(self, PackedVector2Array([Vector2(906, y - 18), Vector2(1266, y - 20), Vector2(1262, y + 20), Vector2(902, y + 19)]), Ink.BLOOD if on else Color("2f2429"), 4.0)
+		if h.fav: Ink.shape(self, Ink.star(Vector2(1246, y), 4.0, 10.0, 5, -PI / 2), Ink.GOLD, 3.5)
+		Ink.text(self, Vector2(916, y - 3), "N.º %d  ·  %s" % [h.number, h.date], 13, Color("f0cf9a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+		var head: String = h.news.headline
+		while Ink.body().get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > 316.0: head = head.left(head.length() - 2).strip_edges() + "…"
+		Ink.text(self, Vector2(916, y + 14), head, 15, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+	if note != "" and note_age < 240: Ink.text_center(self, Vector2(1086, 628), note, 17, Color("ffd97a"), 7, Ink.body())
+	Ink.text_center(self, Vector2(640, 711), "Ligero: guardar como imagen  ·  Medio: recortarla, para que no se borre  ·  Dash: abrir la carpeta  ·  Esc: volver", 17, Ink.PAPER, 0, Ink.body())
+
+
+## Dibuja la portada aparte, al doble de tamaño y sin el filtro de película, y la guarda.
+func save_cover() -> void:
+	if paper.news.is_empty(): return
+	Sfx.play("ui_ok")
+	var vp := SubViewport.new()
+	vp.size = Vector2i(int(Periodico.W * 2.0) + 120, int(Periodico.H * 2.0) + 120)
+	vp.disable_3d = true
+	vp.msaa_2d = Viewport.MSAA_4X
+	vp.oversampling_override = 2.0       # letras nítidas al doble de tamaño
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var back := ColorRect.new()
+	back.color = Color("2b2024")
+	back.size = vp.size
+	vp.add_child(back)
+	var copy := Periodico.new()
+	copy.menu = self
+	copy.news = paper.news
+	copy.quote = paper.quote
+	copy.number = paper.number
+	copy.date = paper.date
+	copy.pivot_offset = Vector2.ZERO
+	copy.scale = Vector2(2, 2)
+	copy.position = Vector2(60, 60)
+	copy.visible = true
+	vp.add_child(copy)
+	add_child(vp)
+	for i in 3: await get_tree().process_frame
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	var path := Hemeroteca.image_path(paper.number)
+	var ok := img != null and img.save_png(path) == OK
+	note = "Guardada en Imágenes > Umbra y Lumen" if ok else "No se ha podido guardar la imagen"
+	note_age = 0
+
+
+# --- Historias cruzadas -------------------------------------------------------
+
+func play_scene(hero_: String, part_: String, tint_ := 0) -> void:
+	hero = hero_
+	part = part_
+	line = -1
+	hero_tint = tint_
+	open("scene")
+	theater.show_place(Historias.place(hero, part))
+	theater.step()
+	Historias.mark(hero, part)
+	Sfx.play("projector", 1.0, -4.0)
+
+
+func _lines() -> Array:
+	return Historias.TALES[hero][part]
+
+
+func _scene_input(yes: bool, no: bool) -> void:
+	if page_age < 12: return
+	if no:
+		chosen.emit("scene_done", null)
+	elif yes:
+		# Primero se termina de escribir; luego se pasa a la línea siguiente
+		if line >= 0 and page_age * 0.8 < (_lines()[line][1] as String).length():
+			page_age = 2000
+			return
+		line += 1
+		page_age = 0
+		if line >= _lines().size():
+			line = _lines().size() - 1
+			page_age = 2000
+			chosen.emit("scene_done", null)
+		else: Sfx.play("ui_move", 0.9, -6.0)
+
+
+func _scene_step() -> void:
+	theater.step()
+	if line < 0:
+		if page_age > 150:
+			line = 0
+			page_age = 0
+		return
+	var text: String = _lines()[line][1]
+	var n := int(page_age * 0.8)
+	if page_age % 4 == 0 and n < text.length() and not text[n] in [" ", ".", ","]:
+		Sfx.play("voz", Voces.PITCH[_voice(n)] * (0.9 + 0.025 * (text.unicode_at(n) % 9)), -5.0)
+
+
+## Quién pone la voz en esa letra: Filomena habla por dos.
+func _voice(n: int) -> String:
+	var who: String = [hero, Historias.other(hero, part)][_lines()[line][0]]
+	if who == "filomena" and n < (_lines()[line][1] as String).find(" — "): return "astilla"
+	return "lumen" if who == Arcade.PRIZE else who
+
+
+func _scene_cast(c: CanvasItem) -> void:
+	if hero == "": return
+	var pair := [hero, Historias.other(hero, part)]
+	for i in 2:
+		var at := Vector2(-205 + i * 410, 0)
+		Ink.disc(c, at + Vector2(0, 6), Vector2(66, 11), Color(0.1, 0.07, 0.08, 0.42))
+		var talking := line >= 0 and int(_lines()[line][0]) == i
+		var n := int(page_age * 0.8)
+		var typing: bool = talking and n < (_lines()[line][1] as String).length()
+		mood = ""
+		if talking:
+			mood = _lines()[line][2]
+			doll_talks = typing and _voice(n) == "astilla"
+			if typing and not doll_talks and clock % 12 < 6 and mood in ["calm", "smug", "happy", "angry"]: mood = "shout"
+		var anim := "tired" if i == 1 and part == "after" else "idle"
+		_figure(chars[ROSTER.find(pair[i])], at, 1 - i * 2, 1.0, anim, hero_tint if i == 0 else 0, c, float(clock % 4000) if anim != "idle" else -1.0)
+		mood = ""
+		doll_talks = false
+
+
+func _scene() -> void:
+	draw_texture_rect(theater.get_texture(), Rect2(0, 0, 1280, 720), false)
+	draw_rect(Rect2(0, 0, 1280, 54), Color("120c0f"))
+	draw_rect(Rect2(0, 666, 1280, 54), Color("120c0f"))
+	if line < 0:
+		# Rótulo de cine mudo
+		var k := minf(1.0, page_age / 10.0) * clampf((150.0 - page_age) / 12.0, 0.0, 1.0)
+		draw_rect(Rect2(0, 0, 1280, 720), Color(0.07, 0.05, 0.06, maxf(k, 0.0)))
+		draw_rect(Rect2(290, 220, 700, 270), Color(Ink.GOLD, k), false, 4.0)
+		draw_rect(Rect2(302, 232, 676, 246), Color(Ink.GOLD, k), false, 1.5)
+		Ink.text_center(self, Vector2(640, 306), Historias.NUMERAL[part], 26, Color(Ink.GOLD, k), 0)
+		var title: String = Historias.TALES[hero].title
+		_fit(Vector2(640, 372), title, 44, 620.0, Color(Ink.PAPER, k), Ink.display())
+		Ink.text_center(self, Vector2(640, 430), Prensa.NAME.get(hero, "El Proyeccionista"), 22, Color(Ink.PAPER, k * 0.8), 0, Ink.body())
+		return
+	var l: Array = _lines()[line]
+	var left: bool = l[0] == 0
+	var who: String = [hero, Historias.other(hero, part)][l[0]]
+	var f := Ink.body()
+	var box := f.get_multiline_string_size(l[1], HORIZONTAL_ALIGNMENT_LEFT, 640, 27)
+	var w := box.x + 60.0
+	var h := box.y + 40.0
+	var x := 90.0 if left else 1190.0 - w
+	var y := 196.0 - h
+	var pop := minf(1.0, page_age / 6.0)
+	var tip := Vector2(410 if left else 870, y + h + 46.0)
+	x = clampf(x, tip.x - w + 46.0, tip.x - 56.0)      # el pico siempre sale del bocadillo
+	draw_set_transform(tip, 0.0, Vector2(pop, pop))
+	var o := Vector2(x, y) - tip
+	Ink.shape(self, PackedVector2Array([Vector2(-26, -52), Vector2(12, -52), Vector2(4, 0)]), Color("f6efda"), 6.0)
+	var r := 22.0
+	var pts: Array = []
+	for q: Array in [[o + Vector2(r, r), PI], [o + Vector2(w - r, r), PI * 1.5], [o + Vector2(w - r, h - r), 0.0], [o + Vector2(r, h - r), PI * 0.5]]:
+		for k in 5: pts.append((q[0] as Vector2) + Vector2.from_angle(q[1] + k * PI / 8.0) * r)
+	Ink.shape(self, PackedVector2Array(pts), Color("f6efda"), 6.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(-22, -54), Vector2(9, -54), Vector2(7, -44), Vector2(-16, -44)]), Color("f6efda"))
+	draw_multiline_string(f, o + Vector2(30, 20 + f.get_ascent(27)), (l[1] as String).left(int(page_age * 0.8) + 1), HORIZONTAL_ALIGNMENT_LEFT, 640, 27, -1, Ink.INK)
+	draw_set_transform(Vector2.ZERO)
+	var tag: String = Prensa.NAME.get(who, "El Proyeccionista")
+	if left: Ink.text(self, Vector2(60, 700), tag, 24, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+	else: Ink.text_right(self, Vector2(1220, 700), tag, 24, Color("ecc05a"), 0)
+	Ink.text_center(self, Vector2(640, 699), "Golpe ligero: seguir  ·  Esc: saltar la escena", 16, Ink.PAPER.darkened(0.25), 0, Ink.body())
+
+
+func _stories_input(any: int, yes: bool, no: bool) -> void:
+	var n := ROSTER.size() * 3
+	var d := 0
+	if any & Controls.RIGHT: d = 1
+	elif any & Controls.LEFT: d = -1
+	elif any & Controls.DOWN: d = 3
+	elif any & Controls.UP: d = -3
+	if d != 0:
+		index = posmod(index + d, n)
+		Sfx.play("ui_move")
+	elif no:
+		Sfx.play("ui_move")
+		open("extras")
+	elif yes:
+		if _told(index): chosen.emit("story", index)
+		else: Sfx.play("ui_move", 0.6)
+
+
+func _told(i: int) -> bool:
+	return Arcade.all_open or Historias.seen(ROSTER[i / 3], Historias.PARTS[i % 3])
+
+
+## Todas las tramas: una fila por protagonista y tres capítulos por fila.
+func _stories() -> void:
+	_backdrop()
+	Ink.text_center(self, Vector2(640, 60), "HISTORIAS", 46, Ink.PAPER, 16)
+	Ink.text_center(self, Vector2(640, 90), "Se descubren jugando el Arcade con cada protagonista", 18, Ink.GOLD, 7, Ink.body())
+	for k in ROSTER.size():
+		var y := 126.0 + k * 46.5
+		draw_rect(Rect2(60, y - 21, 1160, 41), Color("33262b", 0.94) if k % 2 else Color("271c21", 0.94))
+		_face(k, Vector2(96, y), true, 0, 1)
+		var known := _told(k * 3) or _told(k * 3 + 1) or _told(k * 3 + 2)
+		Ink.text(self, Vector2(134, y + 7), "? ? ?" if shut(k) else Prensa.NAME.get(ROSTER[k], "El Proyeccionista"), 20, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+		Ink.text(self, Vector2(400, y + 7), Historias.TALES[ROSTER[k]].title if known else "· · ·", 20, Color("f0cf9a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+		for i in 3:
+			var on := index == k * 3 + i
+			var open_ := _told(k * 3 + i)
+			var r := Rect2(842 + i * 124, y - 16, 114, 31)
+			draw_rect(r.grow(3), Ink.GOLD if on and clock % 30 < 22 else Ink.INK)
+			draw_rect(r, Ink.BLOOD if on else (Color("6b4a2c") if open_ else Color("3a2c30")))
+			Ink.text_center(self, r.get_center() + Vector2(0, 7), ["I", "II", "III"][i] if open_ else "?", 19, Ink.PAPER if open_ else Color("8a7a7e"), 0)
+	Ink.text_center(self, Vector2(640, 690), "Direcciones para elegir capítulo  ·  Golpe ligero para verlo  ·  Esc para volver", 20, Ink.PAPER, 0, Ink.body())
+
+
+## Página 0: las medallas. Página 1: las cifras y los récords de cada luchador.
+func _trophies() -> void:
+	_backdrop()
+	Ink.text_center(self, Vector2(640, 64), "SALA DE TROFEOS" if page == 0 else "CIFRAS Y RÉCORDS", 44, Ink.PAPER, 16)
+	if page == 0:
+		Ink.text_center(self, Vector2(640, 94), "%d de %d" % [Trofeos.count(), Trofeos.LIST.size()], 20, Ink.GOLD, 7, Ink.body())
+		for i in Trofeos.LIST.size():
+			var t: Array = Trofeos.LIST[i]
+			var won := Trofeos.has(t[0])
+			var r := Rect2(26 + (i % 5) * 247, 112 + (i / 5) * 130, 238, 120)
+			draw_rect(r.grow(4), Ink.INK)
+			draw_rect(r, Color("5a2a34") if won else Color("2b2226"))
+			draw_rect(r.grow(-5), Ink.GOLD if won else Color("4a3b3f"), false, 2.0)
+			var o := r.position + Vector2(119, 34)
+			if won:
+				# Copa con su estrella
+				Ink.shape(self, PackedVector2Array([o + Vector2(-19, -20), o + Vector2(19, -20), o + Vector2(14, 5), o + Vector2(4, 11), o + Vector2(4, 17), o + Vector2(13, 22), o + Vector2(-13, 22), o + Vector2(-4, 17), o + Vector2(-4, 11), o + Vector2(-14, 5)]), Color("f0c24a"), 4.5)
+				for s: float in [-1.0, 1.0]: draw_arc(o + Vector2(20 * s, -9), 7.0, 0, TAU, 14, Color("f0c24a"), 3.5)
+				draw_colored_polygon(Ink.star(o + Vector2(0, -7), 3.5, 8.5, 5, -PI / 2), Color("a8641c"))
+			else: Ink.text_center(self, o + Vector2(0, 14), "?", 38, Color("6a585c"), 0)
+			_fit(r.position + Vector2(119, 78), t[1], 19, 220.0, Ink.PAPER if won else Color("a8969a"), Ink.display())
+			var f := Ink.body()
+			draw_multiline_string(f, r.position + Vector2(12, 95), t[2], HORIZONTAL_ALIGNMENT_CENTER, 214, 13, 2, Color("f0cf9a") if won else Color("8a7a7e"))
+	else:
+		var hours := Trofeos.number("segundos") / 60
+		Ink.text_center(self, Vector2(640, 98), "%d combates  ·  %d victorias contra la CPU  ·  %d min peleando  ·  %d premios gordos" % [Trofeos.number("combates"), Trofeos.number("victorias"), hours, Trofeos.number("gordos")], 20, Ink.GOLD, 7, Ink.body())
+		var heads := [["LUCHADOR", 150.0], ["VICTORIAS", 520.0], ["MEJOR ARCADE", 700.0], ["CONTINUACIONES", 890.0], ["RETOS", 1130.0]]
+		for h: Array in heads: Ink.text(self, Vector2(h[1], 136), h[0], 17, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
+		for k in ROSTER.size():
+			var y := 168.0 + k * 41.5
+			draw_rect(Rect2(70, y - 24, 1140, 36), Color("33262b", 0.92) if k % 2 else Color("271c21", 0.92))
+			_face(k, Vector2(110, y - 6), true, 0, 1)
+			var best: Array = Prefs.read("arcade_mejor", ROSTER[k], [])
+			Ink.text(self, Vector2(150, y), "? ? ?" if shut(k) else Prensa.NAME.get(ROSTER[k], "El Proyeccionista"), 21, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+			Ink.text(self, Vector2(520, y), str(Trofeos.number("gana_" + ROSTER[k])), 21, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+			Ink.text(self, Vector2(700, y), "—" if best.is_empty() else Arcade.clock(int(best[1])), 21, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+			Ink.text(self, Vector2(890, y), "—" if best.is_empty() else str(int(best[0])), 21, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+			var done := Trial.count(ROSTER[k])
+			for i in 6: draw_colored_polygon(Ink.star(Vector2(1138 + i * 13, y - 7), 2.6, 6.2, 5, -PI / 2), Ink.GOLD if i < done else Color("56464a"))
+	Ink.text_center(self, Vector2(640, 690), "Izquierda y derecha: " + ("cifras y récords" if page == 0 else "trofeos") + "  ·  Esc para volver", 20, Ink.PAPER, 0, Ink.body())
+
+
+func _replays() -> void:
+	_backdrop()
+	Ink.text_center(self, Vector2(640, 72), "REPETICIONES", 48, Ink.PAPER, 16)
+	if tapes.is_empty():
+		Ink.text_center(self, Vector2(640, 340), "Aún no hay ninguna", 34, Ink.PAPER, 10)
+		Ink.text_center(self, Vector2(640, 380), "Cada combate que termines se guardará aquí solo", 22, Ink.GOLD, 7, Ink.body())
+	var first := clampi(index - 4, 0, maxi(0, tapes.size() - 9))
+	for n in mini(9, tapes.size()):
+		var i := first + n
+		var g: Grabacion = tapes[i]
+		var y := 138.0 + n * 56.0
+		var on := i == index
+		var j := sin(clock * 0.12) * 3.0 if on else 0.0
+		Ink.shape(self, PackedVector2Array([Vector2(60, y - 25), Vector2(1216 + j, y - 27), Vector2(1210 + j, y + 21), Vector2(54, y + 19)]), Ink.BLOOD if on else Color("2f2429"), 5.0)
+		if g.info.get("fav", false): Ink.shape(self, Ink.star(Vector2(88, y - 3), 6.0, 14.0, 5, -PI / 2), Ink.GOLD, 4.0)
+		for p in 2:
+			var key: String = g.info[["a", "b"][p]]
+			var k := ROSTER.find(Arcade.PRIZE if key == Arcade.BOSS else key)
+			var o := Vector2(130 + p * 384, y - 3)
+			if not shut(k): _face(k, o, true, g.info.tints[p], 1)
+			var won: bool = g.info.get("winner", -1) == p
+			Ink.text(self, o + Vector2(28, 7), Prensa.NAME.get(key, "El Proyeccionista"), 19, Color("ffd97a") if won else Ink.PAPER.darkened(0.12), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
+		Ink.text(self, Vector2(428, y + 4), "contra", 17, Ink.PAPER.darkened(0.2), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+		var kind: String = "Caos" if g.info.chaos else ("Dos jugadores" if g.info.people == 2 else "Contra la CPU")
+		Ink.text(self, Vector2(812, y + 4), "%s  ·  %s" % [kind, Arcade.clock(g.ticks)], 17, Color("f0cf9a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+		Ink.text_right(self, Vector2(1194, y + 4), g.info.when if g.playable() else "De otra versión", 17, Ink.PAPER.darkened(0.15), 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 690), "Golpe ligero: verla  ·  Golpe medio: marcar como favorita, para que no se borre  ·  Esc: volver", 20, Ink.PAPER, 0, Ink.body())
 
 
 func _chaos() -> void:

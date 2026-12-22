@@ -28,6 +28,10 @@ var paused := false
 var over := false
 var tints := [0, 0]              # paleta de cada uno
 var ruleta: Ruleta               # solo en el Modo Caos
+var cast := ["", ""]             # personajes elegidos
+var cron: Cronica                # toma nota para el periódico y los trofeos
+var tape: Grabacion              # lo que se está grabando
+var play: ReplayHud              # solo al ver una repetición
 var finale := 0                  # frames del cierre de película; 0 = no hay
 var killer := ""                 # con qué se ha dado el último K.O.
 var trial_wait := 0              # frames hasta recolocar en los retos
@@ -43,6 +47,12 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 	if p2 == Arcade.BOSS:
 		game.boss = true
 		game.need = 1
+	cast = [p1, p2]
+	if mode in ["cpu", "versus", "online"]: cron = Cronica.new()
+	if mode in ["cpu", "versus"]:
+		tape = Grabacion.new()
+		tape.info = {"a": p1, "b": p2, "tints": tints.duplicate(), "place": place, "grand": game.grand, "chaos": game.chaos, "seed": game.chaos_seed, "people": 2 if mode == "versus" else 1,
+			"when": Time.get_datetime_string_from_system(false, true).left(16), "print": Grabacion.rules_print(), "fav": false}
 	game.setup(a, b, mode == "training")
 	entrance = Entrance.new(self)
 	set_place(place)
@@ -80,6 +90,9 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 		ruleta = Ruleta.new()
 		ruleta.setup(self)
 		layer.add_child(ruleta)
+	if play:
+		play.b = self
+		layer.add_child(play)
 	if mode in ["cpu", "demo", "training"]:
 		cpus[1] = CpuPlayer.new(game.fighters[1], level)
 	if mode == "demo":
@@ -109,6 +122,13 @@ func _physics_process(_dt: float) -> void:
 	if paused or (training and training.frozen and not step_once):
 		return
 	step_once = false
+	if play:
+		for i in play.due(): _beat()
+		return
+	_beat()
+
+
+func _beat() -> void:
 	if finale > 0:
 		finale += 1
 		hud.queue_redraw()
@@ -121,7 +141,9 @@ func _physics_process(_dt: float) -> void:
 func _advance_online() -> void:
 	var bits: int = 0 if deaf else (forced[roll.side] if forced[roll.side] >= 0 else Controls.read(0))
 	var moved := roll.tick(bits, Time.get_ticks_msec())
-	for e in roll.take_out():
+	var out := roll.take_out()
+	if moved or not out.is_empty(): cron.feed(game, out)
+	for e in out:
 		_event(e)
 	hud.net_info = "%d ms" % roundi(roll.ping)
 	hud.net_wait = roll.stalled > 20
@@ -149,13 +171,24 @@ func advance() -> void:
 		game.tick(pair[0], pair[1])
 		training.after_tick(game)
 		fx.show_boxes = training.opts.boxes == 1
+	elif play:
+		var keys := play.tape.next()
+		if keys.is_empty():
+			play.ended = true
+			return
+		game.tick(keys[0], keys[1])
 	else:
-		game.tick(_inputs(0), _inputs(1))
+		var now := [_inputs(0), _inputs(1)]
+		if tape: tape.push(now[0], now[1])
+		game.tick(now[0], now[1])
 	var events := game.take_events()
+	if cron: _note(events)
 	for e in events:
 		_event(e)
 	if training and training.trial:
 		_follow_trial(events)
+	elif training and training.ensayo:
+		_follow_lesson(events)
 	_show()
 
 
@@ -189,7 +222,7 @@ func _show() -> void:
 	stage.step(cam.position)
 	hud.step()
 	if ruleta: ruleta.step()
-	drama = move_toward(drama, 1.0 if frozen and game.freeze > 1 and _in_super() else 0.0, 0.12)
+	drama = move_toward(drama, 1.0 if frozen and game.freeze > 1 and _in_super() else 0.0, 0.12 if not Acceso.soft() else 0.05)
 	if film:
 		film.set_shader_parameter("drama", drama)
 
@@ -203,7 +236,8 @@ func _camera(snap: bool) -> void:
 	var a := game.fighters[0]
 	var b := game.fighters[1]
 	var gap := absf(a.pos.x - b.pos.x)
-	var target := clampf(1280.0 / (gap + 520.0), 1.0, 1.32)
+	# En El Ensayo se ve de más lejos: arriba van la pizarra y los gritos de Don Astilla
+	var target := clampf(1280.0 / (gap + 520.0), 1.0, 1.32) if hud.board == null else 1.0
 	zoom = target if snap else lerpf(zoom, target, 0.06)
 	var half := 640.0 / zoom
 	var x := clampf((a.pos.x + b.pos.x) / 2.0, -Match.WALL - 90 + half, Match.WALL + 90 - half)
@@ -213,13 +247,13 @@ func _camera(snap: bool) -> void:
 	cam.position = goal if snap else cam.position.lerp(goal, 0.16)
 	cam.zoom = Vector2.ONE * zoom
 	shake *= 0.86
-	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * Acceso.shake()
 
 
 func _event(e: Dictionary) -> void:
 	if e.type == "hit" and e.ko:
 		killer = e.by
-	if e.type == "round_end" and e.how == "ko" and mode in ["cpu", "versus"] and game.match_winner >= 0 and (killer.begins_with("super") or (game.boss and e.winner == 0)):
+	if e.type == "round_end" and e.how == "ko" and mode in ["cpu", "versus", "replay"] and game.match_winner >= 0 and (killer.begins_with("super") or (game.boss and e.winner == 0)):
 		finale = 1
 	if training:
 		training.on_hit(e)
@@ -422,6 +456,7 @@ func _follow_trial(events: Array) -> void:
 				hud.show_card("ASÍ SE HACE", "Ahora tú", 90)
 			else:
 				Trial.mark(t.key, t.index)
+				Trofeos.trials()
 				hud.show_card("¡CONSEGUIDO!", t.spec.name if Trial.count(t.key) < Trials.LIST[t.key].size() else "Has completado todos sus retos", 100)
 		"fail":
 			trial_wait = 36
@@ -435,6 +470,65 @@ func _follow_trial(events: Array) -> void:
 			else:
 				t.demo_on = false
 				reset_positions()
+
+
+## Tutorial: felicita a su manera y pasa a la lección siguiente.
+func _follow_lesson(events: Array) -> void:
+	var e := training.ensayo
+	if e.feed(game, events):
+		trial_wait = 190
+		Sfx.play("bell")
+		hud.say(1, e.spec().win, 185)
+		if e.index == Ensayo.LESSONS.size() - 1: hud.show_card("¡LISTO PARA EL ESTRENO!", "Ya sabes todo lo que hace falta", 185)
+	if trial_wait > 0:
+		trial_wait -= 1
+		if trial_wait == 0:
+			if e.index + 1 < Ensayo.LESSONS.size(): set_lesson(e.index + 1)
+			else:
+				Prefs.write("ensayo", "hecho", true)
+				Trofeos.award("ensayo")
+				finished.emit(0)
+
+
+func set_lesson(i: int) -> void:
+	training.ensayo.index = posmod(i, Ensayo.LESSONS.size())
+	trial_wait = 0
+	hud.card = {}
+	reset_positions()
+	hud.say(1, training.ensayo.spec().say, 330)
+
+
+## Anota lo ocurrido, reparte trofeos y, al acabar, guarda la repetición.
+func _note(events: Array) -> void:
+	cron.feed(game, events)
+	var people := [cpus[0] == null, cpus[1] == null]
+	for e: Dictionary in events:
+		if tape and e.type == "round_start": tape.marks.append(maxi(0, tape.ticks - 1))
+		if mode in ["cpu", "versus"]: Trofeos.watch(cron, game, e, people)
+		if e.type == "match_end" and tape:
+			Trofeos.finish(cron, e.winner, people, cast)
+			tape.info.winner = e.winner
+			tape.save()
+			tape = null
+
+
+## Repetición: juega a toda prisa, sin dibujar, hasta el frame pedido.
+func seek(target: int) -> void:
+	while game.tick_no < target:
+		var keys := play.tape.next()
+		if keys.is_empty():
+			play.ended = true
+			break
+		game.tick(keys[0], keys[1])
+		for e in game.take_events():
+			if e.type == "spin": ruleta.spin(e.rule)
+			if e.type == "match_end": over = true
+	stage.set("dark", game.fighters.any(func(f: Fighter) -> bool: return f.act == 1))
+	stage.modulate = _air()
+	hud.card = {}
+	hud.speech = {}
+	_camera(true)
+	_show()
 
 
 func set_trial(i: int, demo := false) -> void:

@@ -183,7 +183,7 @@ func step(frozen: bool) -> void:
 			ghosts.append([pose, xform(), 0])
 	tint = maxf(0.0, tint - 0.12)
 	zap = maxi(0, zap - 1)
-	self_modulate = Color.WHITE.lerp(tint_col * 2.4, tint * 0.8)
+	self_modulate = Color.WHITE.lerp(tint_col * (2.4 if not Acceso.soft() else 1.15), tint * (0.8 if not Acceso.soft() else 0.4))
 	last_pos = f.pos
 	last_t = t
 	queue_redraw()
@@ -197,7 +197,7 @@ func xform() -> Transform2D:
 		# Cargando: tiembla cada vez más
 		var amp := minf(5.0, 1.0 + f.hold_time * 0.1)
 		shake = Vector2((amp if clock % 4 < 2 else -amp), 0)
-	return puppet.body_xform(pose, f.pos + shift + shake, f.facing, girth)
+	return puppet.body_xform(pose, f.pos + shift + shake * Acceso.shake(), f.facing, girth)
 
 
 func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) -> void:
@@ -373,10 +373,10 @@ func _draw() -> void:
 	for g: Array in ghosts:
 		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.haze, 0.35 + 0.65 * g[2] / 12.0))
 	# Con el Kime preparado, brilla
-	if f.zanshin > 0 and (f.zanshin > 40 or clock % 8 < 4):
+	if f.zanshin > 0 and (f.zanshin > 40 or Acceso.blink(clock, 8, 4)):
 		_silhouette(pose, xform(), Color("f3a0b8").lerp(Color.WHITE, 0.4 + 0.3 * sin(clock * 0.25)), 15.0)
 	# Halo de invencibilidad / armadura
-	if f.power > 0 and (f.power > 60 or clock % 8 < 4):
+	if f.power > 0 and (f.power > 60 or Acceso.blink(clock, 8, 4)):
 		_silhouette(pose, xform(), Color("c23a4a").lerp(elem, 0.5 + 0.5 * sin(clock * 0.2)), 16.0)
 	if f.state == Fighter.St.ATTACK and (f.move.parries_at(f.frame) or f.move.invuln_at(f.frame, false)
 			or (f.move.armored_at(f.frame) and f.armor_used < f.move.armor_max)):
@@ -507,13 +507,13 @@ func _draw_scarf() -> void:
 
 ## En este frame se le ven los huesos. También lo consulta su retrato.
 func xray() -> bool:
-	return zap > 0 and clock % 6 < 3
+	return zap > 0 and Acceso.blink(clock, 6, 3)      # en suave, los huesos se quedan fijos
 
 
 ## Radiografía de cartoon: el esqueleto del electrocutado, a parpadeos.
 func _draw_skeleton() -> void:
 	var x := xform()
-	var glow := Color("ffe45c") if clock % 4 < 2 else Color("6fb4ff")
+	var glow := Color("ffe45c") if Acceso.blink(clock, 4, 2, false) else Color("6fb4ff")
 	_silhouette(pose, x, glow, 20.0)
 	_silhouette(pose, x, Ink.INK, 6.0)
 	draw_set_transform_matrix(x)
@@ -608,6 +608,8 @@ func _draw_trail() -> void:
 	var dark := f.data.key in ["morvane", "umbra"]
 	var glow: Color = puppet.pal.glow
 	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6"), "filomena": Color("ffe9e4"), "lumen": Color("fffbe6"), "umbra": Color("2a1236"), "fortuna": Color("fff0fa")}.get(f.data.key, Color("fff7dc"))
+	# En suave, el tajo se insinúa: no pinta media pantalla de claro
+	var dim := 0.38 if Acceso.soft() else 1.0
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]
@@ -619,13 +621,13 @@ func _draw_trail() -> void:
 		var pk := 1.0 - float(p[2]) / TRAIL_LIFE
 		if e[1].distance_to(p[1]) > 260.0:
 			continue
-		_quad((p[1] as Vector2).lerp(p[0], pk), p[1], (e[1] as Vector2).lerp(e[0], k), e[1], Color(glow, 0.88 * pk), Color(glow, 0.88 * k))
-		_quad((p[1] as Vector2).lerp(p[0], pk * 0.45), p[1], (e[1] as Vector2).lerp(e[0], k * 0.45), e[1], Color(core, 0.95 * pk), Color(core, 0.95 * k))
+		_quad((p[1] as Vector2).lerp(p[0], pk), p[1], (e[1] as Vector2).lerp(e[0], k), e[1], Color(glow, dim * 0.88 * pk), Color(glow, dim * 0.88 * k))
+		_quad((p[1] as Vector2).lerp(p[0], pk * 0.45), p[1], (e[1] as Vector2).lerp(e[0], k * 0.45), e[1], Color(core, dim * 0.95 * pk), Color(core, dim * 0.95 * k))
 	for i in range(1, tips.size()):
 		if tips[i].distance_to(tips[i - 1]) < 260.0:
 			var k := 1.0 - float(trail[i][2]) / TRAIL_LIFE
-			draw_line(tips[i - 1], tips[i], Color(Ink.INK, minf(1.0, k * 1.6)), 5.5 * k + 1.0)
-			Ink.dot(self, tips[i], (5.5 * k + 1.0) / 2.0, Color(Ink.INK, minf(1.0, k * 1.6)))
+			draw_line(tips[i - 1], tips[i], Color(Ink.INK, dim * minf(1.0, k * 1.6)), 5.5 * k + 1.0)
+			Ink.dot(self, tips[i], (5.5 * k + 1.0) / 2.0, Color(Ink.INK, dim * minf(1.0, k * 1.6)))
 
 
 func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, c0: Color, c1: Color) -> void:
