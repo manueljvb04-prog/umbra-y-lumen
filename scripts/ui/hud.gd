@@ -34,7 +34,7 @@ class Portrait extends Node2D:
 		position = Vector2(66 if i == 0 else 1214, 62)
 
 	func step(t: int) -> void:
-		var now := "calm" if f.data.key == "aurelio" else "smug"
+		var now := "smug" if f.data.key == "morvane" else "calm"
 		if f.in_hitstun(): now = "hurt"
 		elif f.state in [Fighter.St.KO, Fighter.St.DOWN]: now = "ko"
 		elif f.state == Fighter.St.WIN: now = "happy"
@@ -46,7 +46,7 @@ class Portrait extends Node2D:
 
 	func _draw() -> void:
 		Ink.ellipse(self, Vector2.ZERO, Vector2(53, 53), Ink.GOLD, 6.0)
-		Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), Color("3a2c30") if f.data.key == "aurelio" else Color("6b5a52"), 4.0)
+		Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), Color("6b5a52") if f.data.key == "morvane" else Color("3a2c30"), 4.0)
 		draw_set_transform_matrix(Transform2D(0.0, Vector2(0.82 if side == 0 else -0.82, 0.82), 0.0, Vector2(0, 5)))
 		puppet.head(face, clock)
 
@@ -164,6 +164,13 @@ func _side(i: int) -> void:
 	for k in Match.ROUNDS_TO_WIN:
 		var at := Vector2(_mx(i, 548 - k * 34), 90)
 		Ink.shape(self, Ink.star(at, 6.5, 14.0, 5, -PI / 2), Ink.GOLD if b.game.wins[i] > k else Color("3a2c30"), 4.5)
+	if f.power > 0:
+		# Hambre de Sombra: lo que le queda
+		var u := float(f.power) / Fighter.HUNGER_TIME
+		Ink.shape(self, _bar(i, 330, 170, 106, 12, 0, 1, Ink.INK, 5.0), Color("2b2024"), 5.0)
+		draw_colored_polygon(_bar(i, 332, 166, 108, 8, 0, maxf(0.03, u), Ink.INK, 4.0), Color("c23a4a"))
+		var hw := Ink.body().get_string_size("HAMBRE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		Ink.text(self, Vector2(262 if i == 0 else 1018 - hw, 118), "HAMBRE", 16, Color("f0a090"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
 	# Medidor de tinta: dos frascos de 50
 	var y := 668.0
 	for k in 2:

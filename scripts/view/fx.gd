@@ -7,6 +7,7 @@ var clock := 0
 var parts: Array[Dictionary] = []
 var show_boxes := false
 var glows: Array[Color] = [Color.WHITE, Color.WHITE]
+var views: Array[FighterView] = []
 
 
 func add(d: Dictionary) -> void:
@@ -23,7 +24,7 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "streak", "pos": e.pos, "size": big * 1.9, "col": col, "life": 10, "rot": (0.0 if e.dir > 0 else PI)})
 			for i in 4 + e.level * 2:
 				var a := randf_range(-1.1, 1.1) + (0.0 if e.dir > 0 else PI)
-				add({"kind": "shadow" if e.element == "dark" else ("spark4" if e.element == "light" else "drop"), "pos": e.pos,
+				add({"kind": {"dark": "shadow", "light": "spark4"}.get(e.element, "drop"), "pos": e.pos,
 					"vel": Vector2.from_angle(a) * randf_range(6, 15), "size": randf_range(5, 12), "life": randi_range(12, 24), "grav": 0.4, "col": col, "spin": 0.2})
 		"block", "armor":
 			add({"kind": "guard", "pos": e.pos, "size": 46.0, "life": 12, "col": Color("7fa6b8") if e.type == "block" else Ink.VIOLET})
@@ -53,6 +54,31 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "ring", "pos": e.pos, "size": 80.0, "life": 14, "col": Ink.GOLD})
 			if e.type == "throw_tech":
 				add({"kind": "burst", "pos": e.pos, "size": 54.0, "col": Ink.PAPER, "life": 12})
+		"superjump":
+			for i in 10:
+				var s := -1.0 if i % 2 else 1.0
+				_puff(e.pos + Vector2(s * randf_range(6, 40), -6), Vector2(s * randf_range(2, 9), -randf_range(0.2, 3.0)), randf_range(12, 24))
+			for i in 5:
+				add({"kind": "line_v", "pos": e.pos + Vector2(randf_range(-50, 50), -randf_range(20, 90)), "vel": Vector2(0, -randf_range(5, 11)), "size": randf_range(50, 110), "life": 14, "col": Ink.INK})
+		"parry":
+			add({"kind": "rays", "pos": e.pos, "size": 260.0, "life": 22, "col": glows[e.fighter]})
+			add({"kind": "burst", "pos": e.pos, "size": 74.0, "col": Color("fff3c4"), "life": 16})
+			add({"kind": "ring", "pos": e.pos, "size": 190.0, "life": 20, "col": glows[e.fighter]})
+		"hunger":
+			add({"kind": "ink", "pos": e.pos, "size": 170.0, "life": 26, "col": Color("3a0c1c")})
+			add({"kind": "ring", "pos": e.pos, "size": 210.0, "life": 24, "col": Color("c23a4a")})
+		"trap":
+			add({"kind": "ring", "pos": e.pos, "size": 130.0, "life": 16, "col": _elem("water")})
+			_splash(e.pos, 8, 9.0)
+		"splash":
+			_splash(e.pos + Vector2(0, -50), 14, 13.0)
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -50), "size": 110.0, "life": 15, "col": _elem("water")})
+		"chomp":
+			add({"kind": "burst", "pos": e.pos + Vector2(0, -60), "size": 120.0, "col": _elem("water"), "life": 16})
+			_splash(e.pos + Vector2(0, -60), 18, 16.0)
+		"leviathan":
+			add({"kind": "leviathan", "pos": Vector2(e.pos.x, 0), "size": 1.0, "life": 40, "col": _elem("water"), "seed": 1 if e.dir > 0 else 0})
+			_splash(Vector2(e.pos.x, -10), 26, 20.0)
 		"ink_cancel":
 			add({"kind": "ink", "pos": e.pos, "size": 240.0, "life": 30, "col": Ink.INK})
 			add({"kind": "ring", "pos": e.pos, "size": 300.0, "life": 24, "col": glows[e.fighter]})
@@ -62,7 +88,13 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "rays", "pos": e.pos, "size": 520.0, "life": 40, "col": glows[e.fighter]})
 			add({"kind": "ring", "pos": e.pos, "size": 260.0, "life": 30, "col": glows[e.fighter]})
 		"projectile":
-			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else "light")})
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else "light"))})
+
+
+func _splash(at: Vector2, n: int, force: float) -> void:
+	for i in n:
+		add({"kind": "drop", "pos": at, "vel": Vector2.from_angle(randf_range(-PI, 0)) * randf_range(force * 0.4, force), "size": randf_range(5, 13), "life": randi_range(16, 30), "grav": 0.6,
+			"col": [_elem("water"), Color("a8e0dc"), Color("2f7f8a")][i % 3]})
 
 
 func _puff(at: Vector2, v: Vector2, size: float) -> void:
@@ -70,7 +102,7 @@ func _puff(at: Vector2, v: Vector2, size: float) -> void:
 
 
 func _elem(e: String) -> Color:
-	return {"light": Color("f2c14e"), "dark": Color("8a4fc4")}.get(e, Color("d8743a"))
+	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8")}.get(e, Color("d8743a"))
 
 
 func step(frozen: bool) -> void:
@@ -86,7 +118,7 @@ func step(frozen: bool) -> void:
 	# Ascuas que sueltan los proyectiles
 	if not frozen:
 		for p in game.projectiles:
-			if p.dying == 0 and clock % 3 == 0 and p.kind != "maw":
+			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook"]:
 				var at := p.rect().get_center() if p.kind != "beam" else p.pos + Vector2(p.facing * randf_range(40, 800), randf_range(-60, 60))
 				add({"kind": "spark4" if p.kind != "wave" else "shadow", "pos": at + Vector2(randf_range(-20, 20), randf_range(-25, 25)), "vel": Vector2(-p.facing * 1.5, -1.0),
 					"size": randf_range(6, 13), "life": 20, "col": glows[p.owner.index], "spin": 0.12})
@@ -106,6 +138,8 @@ func _draw() -> void:
 			"wave": _wave(p, fade)
 			"beam": _beam(p, fade)
 			"maw": _maw(p, fade)
+			"net": _net(p, fade)
+			"hook": _hook(p, fade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for p in parts:
 		if p.kind not in ["rays", "ink"]:
@@ -163,6 +197,9 @@ func _part(p: Dictionary) -> void:
 			draw_colored_polygon(pts, Color(p.col, 0.5 * (1.0 - u)))
 			Ink.stroke(self, pts, 7.0 * (1.0 - u) + 1.0)
 			Ink.stroke(self, Ink.star(at, s * 0.55, s * 0.7, 6, PI / 6), 4.0 * (1.0 - u) + 0.5, p.col.lightened(0.4))
+		"leviathan": _leviathan(p, u)
+		"line_v":
+			draw_line(at, at + Vector2(0, p.size), Color(p.col, 1.0 - u), 4.0)
 		"line":
 			draw_line(at, at + Vector2(p.size, 0), Color(p.col, 1.0 - u), 4.0)
 		"ink":
@@ -275,6 +312,63 @@ func _maw(p: Projectile, fade: float) -> void:
 		Ink.disc(self, Vector2(-7, -192), Vector2(5, 11), Ink.INK)
 		draw_line(Vector2(-34, -222), Vector2(10, -204), Ink.INK, 9.0)
 	draw_set_transform(p.pos)
+
+
+## Red de Pesca: se abre mientras vuela.
+func _net(p: Projectile, fade: float) -> void:
+	var open := minf(1.0, 0.45 + p.age / 14.0)
+	draw_set_transform(p.pos, 0.0, Vector2(p.facing, 1))
+	if fade < 1.0:
+		Ink.draw_net(self, Vector2.ZERO, Vector2(66, 66 * maxf(0.12, fade)), 0.0, Color("d8d2c0"))
+	else:
+		Ink.draw_net(self, Vector2.ZERO, Vector2(62, 54) * open, p.age * 0.16, Color("d8d2c0"), 0.12)
+
+
+## Anzuelo: sale de la punta de la caña y vuelve al terminar.
+func _hook(p: Projectile, fade: float) -> void:
+	draw_set_transform(Vector2.ZERO)
+	var v := views[p.owner.index]
+	var tip: Vector2 = v.puppet.blade(v.pose, v.xform())[1]
+	var at := p.pos.lerp(tip, 1.0 - fade) if p.dying > 0 else p.pos
+	var sag := Ink.hose_curve(tip, at, tip.distance_to(at) * (1.0 + 0.06 * (1.0 - fade)) + 0.5, -float(p.facing))
+	draw_polyline(sag, Ink.INK, 4.0)
+	draw_set_transform(at, (p.vel.angle() if p.vel != Vector2.ZERO else 0.0) if p.facing > 0 else p.vel.angle())
+	Ink.ellipse(self, Vector2(-2, 0), Vector2(12, 9), Color("b5472f"), 4.5)
+	draw_line(Vector2(-10, -2), Vector2(6, -3), Color("e9e0c8"), 3.0)
+	Ink.arc(self, Vector2(16, 9), 13.0, -PI * 0.5, PI * 0.75, 12, Ink.INK, 10.0)
+	Ink.arc(self, Vector2(16, 9), 13.0, -PI * 0.5, PI * 0.75, 12, Color("c9d2d2"), 4.5)
+
+
+## La Gran Captura: un pez descomunal salta desde el suelo y se cierra sobre el rival.
+func _leviathan(p: Dictionary, u: float) -> void:
+	var up := sin(minf(1.0, u * 1.15) * PI)
+	var y := 330.0 - 700.0 * up
+	var gape := clampf(1.0 - absf(u - 0.30) * 5.0, 0.0, 1.0) * 0.45
+	var s := 1.0 if p.seed == 1 else -1.0
+	draw_set_transform(p.pos + Vector2(0, y), 0.0, Vector2(s, 1))
+	var body := Color("2f7f8a")
+	# Cuerpo vertical
+	Ink.blob(self, [Vector2(-104, 20), Vector2(-118, 150), Vector2(-90, 300), Vector2(-40, 420), Vector2(40, 420), Vector2(90, 300), Vector2(118, 150), Vector2(104, 20)], body, 7.0)
+	Ink.blob(self, [Vector2(10, 40), Vector2(84, 50), Vector2(96, 160), Vector2(70, 300), Vector2(30, 400), Vector2(14, 220)], Color("cfe3d6"), 0.0)
+	Ink.blob(self, [Vector2(-112, 120), Vector2(-196, 170), Vector2(-206, 250), Vector2(-104, 220)], body.darkened(0.2), 6.0)
+	for side: float in [-1.0, 1.0]:
+		draw_set_transform(p.pos + Vector2(side * s * 60, y + 40), side * s * gape, Vector2(side * s, 1))
+		Ink.blob(self, [Vector2(-62, 24), Vector2(-52, -40), Vector2(-14, -120), Vector2(26, -96), Vector2(54, -20), Vector2(50, 30)], body if side < 0 else Color("cfe3d6"), 7.0)
+		for i in 5:
+			var ty := -4.0 - i * 22.0
+			var tx := -56.0 + i * 9.0
+			Ink.shape(self, PackedVector2Array([Vector2(tx, ty + 10), Vector2(tx - 20, ty - 4), Vector2(tx + 5, ty - 12)]), Ink.PAPER, 3.5)
+	draw_set_transform(p.pos + Vector2(0, y), 0.0, Vector2(s, 1))
+	Ink.ellipse(self, Vector2(-72, 60), Vector2(18, 22), Color("f4eedb"), 5.0)
+	Ink.disc(self, Vector2(-68, 56), Vector2(9, 13), Ink.INK)
+	draw_line(Vector2(-98, 34), Vector2(-50, 44), Ink.INK, 8.0)
+	draw_set_transform(p.pos)
+	# Espuma en la base
+	for i in 7:
+		var x := -180.0 + i * 60.0
+		var h := (26.0 + 16.0 * sin(clock * 0.5 + i * 1.7)) * up
+		if h > 2.0:
+			Ink.ellipse(self, Vector2(x, -h * 0.4), Vector2(40, h), Color("a8e0dc"), 5.0)
 
 
 func _boxes() -> void:

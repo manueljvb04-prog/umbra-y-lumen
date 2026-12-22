@@ -18,9 +18,11 @@ var untech_bonus := 0
 var knockdown := false           # derribo sin recuperación aérea
 var ground_bounce := false
 var wall_bounce := false
+var trap := 0                    # frames atrapado en la red (una vez por combo)
+var pull := false                # arrastra al rival hacia el atacante
 var proration := 1.0             # penalización si inicia el combo
 var chip := 0.0
-var element := "steel"           # steel | light | dark
+var element := "steel"           # steel | light | dark | water
 
 
 static func make(d: Dictionary) -> HitData:

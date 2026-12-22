@@ -6,8 +6,9 @@ extends RefCounted
 const HISTORY := 60
 const BUTTON_BUFFER := 6
 const DASH_TAP_WINDOW := 13
+const SUPER_JUMP_WINDOW := 6
 
-const BUTTONS := [Controls.L, Controls.M, Controls.H, Controls.S,
+const BUTTONS := [Controls.L, Controls.M, Controls.H, Controls.U,
 	Controls.DASH, Controls.THROW, Controls.CANCEL]
 
 var hist: Array[int] = []
@@ -15,6 +16,8 @@ var age := {}              # botón -> frames desde la última pulsación sin co
 var press_bits := {}       # botón -> direcciones que había al pulsarlo
 var press_motion := {}     # botón -> [movimiento mirando a izq., a der.]
 var up_age := 99
+var down_age := 99
+var super_up := false        # el último "arriba" vino de tocar abajo: supersalto
 var tap_age := [99, 99]    # último toque a la izquierda / derecha
 var dash_age := [99, 99]   # doble toque detectado a la izquierda / derecha
 
@@ -30,6 +33,8 @@ func reset() -> void:
 		press_bits[b] = 0
 		press_motion[b] = ["", ""]
 	up_age = 99
+	down_age = 99
+	super_up = false
 	tap_age = [99, 99]
 	dash_age = [99, 99]
 
@@ -57,6 +62,8 @@ func push(bits: int, frozen := false) -> void:
 	var up_edge := bool(bits & Controls.UP) and not prev & Controls.UP
 	if up_edge:
 		up_age = 0
+		super_up = down_age <= SUPER_JUMP_WINDOW
+	down_age = 0 if bits & Controls.DOWN else down_age + 1
 	for i in 2:
 		var d: int = Controls.LEFT if i == 0 else Controls.RIGHT
 		if not bits & d:
@@ -150,7 +157,7 @@ func motion(seq: Array, window: int, facing: int) -> bool:
 	return k < 0
 
 
-## Devuelve "super", "623", "236", "214" o "".
+## Devuelve "super", "623", "63214", "236", "214" o "".
 func read_motion(facing: int) -> String:
 	if motion([2, 3, 6, 2, 3, 6], 40, facing):
 		return "super"
@@ -158,6 +165,8 @@ func read_motion(facing: int) -> String:
 	var dp := motion([6, 2, 3], 18, facing)
 	if dp and cur in [2, 3]:
 		return "623"
+	if motion([6, 3, 2, 1, 4], 24, facing):
+		return "63214"
 	if motion([2, 3, 6], 18, facing):
 		return "236"
 	if motion([2, 1, 4], 18, facing):

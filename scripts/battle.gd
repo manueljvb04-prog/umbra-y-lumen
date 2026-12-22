@@ -39,6 +39,7 @@ func start(p1: String, p2: String, mode_: String, level := 1) -> void:
 		views.append(v)
 		fx.glows[i] = v.puppet.pal.glow
 	fx.game = game
+	fx.views = views
 	fx.z_index = 5
 	add_child(fx)
 	cam.anchor_mode = Camera2D.ANCHOR_MODE_DRAG_CENTER
@@ -158,7 +159,7 @@ func _event(e: Dictionary) -> void:
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play("zap_light" if e.element == "light" else "zap_dark", randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
 			if e.ko:
 				shake = 16.0
 				Sfx.play("ko")
@@ -168,10 +169,10 @@ func _event(e: Dictionary) -> void:
 			shake = maxf(shake, 5.0)
 			Sfx.play("block", 1.3)
 		"swing":
-			if e.sound in ["light", "slash", "heavy", "huge"]:
+			if e.sound in ["light", "slash", "heavy", "huge", "whip"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark"]:
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 		"super_flash":
 			Sfx.play("super")
@@ -181,6 +182,21 @@ func _event(e: Dictionary) -> void:
 		"ink_cancel":
 			shake = 6.0
 			Sfx.play("ink")
+		"superjump": Sfx.play("jump", 0.75, -4.0)
+		"parry":
+			shake = 6.0
+			Sfx.play("block", 1.5)
+			Sfx.play("cast_light", 1.2, -4.0)
+		"hunger": Sfx.play("maw", 1.3, -5.0)
+		"trap": Sfx.play("net", 0.8)
+		"splash": Sfx.play("splash", randf_range(0.9, 1.1), -3.0)
+		"chomp":
+			shake = 13.0
+			Sfx.play("hit3", 0.75)
+		"leviathan":
+			shake = 14.0
+			Sfx.play("splash", 0.6, 2.0)
+			Sfx.play("wave", 0.8)
 		"jump", "airjump": Sfx.play("jump", 1.0 if e.type == "jump" else 1.25, -9.0)
 		"dash", "airdash", "tech": Sfx.play("dash", 1.0, -7.0)
 		"land": Sfx.play("land", 1.0, -10.0)

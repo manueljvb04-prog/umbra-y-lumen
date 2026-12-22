@@ -9,6 +9,7 @@ var out := ""
 
 
 func _ready() -> void:
+	Prefs.enabled = false
 	var a := OS.get_cmdline_user_args()
 	out = a[1]
 	await get_tree().process_frame
@@ -86,9 +87,9 @@ func menus() -> void:
 		m.menu.open(s)
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
-	for s: String in ["select", "moves", "controls"]:
+	for s: String in ["select", "moves", "controls", "settings", "remap"]:
 		m.menu.open(s)
-		if s == "moves": m.menu.list_who = 1
+		if s == "moves": m.menu.list_who = 2
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
 
@@ -132,7 +133,7 @@ func fight() -> void:
 	var b := _battle("aurelio", "morvane", "versus", 340)
 	_run(b, 0, 0, 30)
 	await _shot(b, "fight_0_idle")
-	_run(b, Controls.S, 0, 2)
+	b.game.fighters[0].start_move("236M")
 	_run(b, 0, 0, 16)
 	await _shot(b, "fight_1_sun")
 	_run(b, 0, 0, 60)
@@ -147,7 +148,7 @@ func fight() -> void:
 	await _shot(b, "fight_3_m5H")
 	_run(b, 0, 0, 60)
 	b.game.fighters[0].pos.x = b.game.fighters[1].pos.x - 420
-	_run(b, 0, Controls.S, 2)
+	b.game.fighters[1].start_move("236M")
 	_run(b, 0, 0, 24)
 	await _shot(b, "fight_4_wave")
 	_run(b, 0, 0, 70)
@@ -169,14 +170,14 @@ func fight() -> void:
 func supers() -> void:
 	var b := _battle("aurelio", "morvane", "versus", 300)
 	for f in b.game.fighters: f.meter = 100
-	_run(b, Controls.DOWN | Controls.S, 0, 2)
+	b.game.fighters[0].start_move("super")
 	_run(b, 0, 0, 24)
 	await _shot(b, "super_0_flash")
 	_run(b, 0, 0, 40)
 	await _shot(b, "super_1_beam")
 	_run(b, 0, 0, 150)
 	b.game.fighters[0].pos.x = b.game.fighters[1].pos.x - 300
-	_run(b, 0, Controls.DOWN | Controls.S, 2)
+	b.game.fighters[1].start_move("super")
 	_run(b, 0, 0, 72)
 	await _shot(b, "super_2_rush")
 	_run(b, 0, 0, 26)
@@ -187,7 +188,7 @@ func supers() -> void:
 
 func demo() -> void:
 	# Partida CPU contra CPU a cámara rápida: busca errores de dibujo en vivo.
-	var b := _battle("morvane", "aurelio", "demo", 420)
+	var b := _battle("morvane", "salitre", "demo", 420)
 	var n := 0
 	var t0 := Time.get_ticks_usec()
 	for i in 2400:
@@ -204,7 +205,7 @@ func demo() -> void:
 
 func perf() -> void:
 	# Coste real por frame: un tick y un dibujado, sin sincronización vertical.
-	var b := _battle("morvane", "aurelio", "demo", 420)
+	var b := _battle("morvane", "salitre", "demo", 420)
 	var logic := 0
 	var worst := 0
 	var t0 := Time.get_ticks_usec()
@@ -215,3 +216,57 @@ func perf() -> void:
 		await get_tree().process_frame
 		if i > 60: worst = maxi(worst, Time.get_ticks_usec() - f0)
 	print("perf: %.2f ms por frame (lógica %.2f), peor %.2f ms; el límite a 60 fps son 16.67" % [(Time.get_ticks_usec() - t0) / 900000.0, logic / 900000.0, worst / 1000.0])
+
+
+func fisher() -> void:
+	# Salitre y las novedades, en combate.
+	var b := _battle("salitre", "aurelio", "versus", 360)
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	me.start_move("236M")
+	_run(b, 0, 0, 24)
+	await _shot(b, "fish_0_net")
+	_run(b, 0, 0, 34)
+	await _shot(b, "fish_1_trap")
+	_run(b, 0, 0, 120)
+	o.pos.x = me.pos.x + 560
+	me.start_move("214M")
+	_run(b, 0, 0, 30)
+	await _shot(b, "fish_2_hook")
+	_run(b, 0, 0, 90)
+	o.pos.x = me.pos.x + 110
+	me.start_move("63214M")
+	_run(b, 0, 0, 40)
+	await _shot(b, "fish_3_spin")
+	_run(b, 0, 0, 150)
+	o.pos.x = me.pos.x + 130
+	me.meter = 100
+	me.start_move("super")
+	_run(b, 0, 0, 90)
+	await _shot(b, "fish_4_super")
+	_run(b, 0, 0, 11)
+	await _shot(b, "fish_5_super")
+	_run(b, 0, 0, 150)
+	o.pos.x = me.pos.x + 300
+	me.start_move("5M")
+	_run(b, 0, 0, 12)
+	await _shot(b, "fish_6_whip")
+	_run(b, 0, 0, 60)
+	o.pos.x = me.pos.x + 180
+	o.start_move("U")
+	_run(b, 0, 0, 1)
+	me.start_move("5L")
+	_run(b, 0, 0, 9)
+	await _shot(b, "fish_7_parry")
+	b.queue_free()
+	var m := _battle("morvane", "salitre", "versus", 260)
+	m.game.fighters[0].start_move("U")
+	_run(m, 0, 0, 50)
+	m.game.fighters[0].start_move("3H")
+	_run(m, 0, 0, 17)
+	await _shot(m, "fish_8_3H")
+	_run(m, 0, 0, 100)
+	_run(m, Controls.DOWN, 0, 2)
+	_run(m, Controls.UP, 0, 6)
+	_run(m, 0, 0, 14)
+	await _shot(m, "fish_9_sj")

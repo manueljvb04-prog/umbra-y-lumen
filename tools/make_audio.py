@@ -83,7 +83,15 @@ def sfx():
     save("ko", mix((noise(1.0, 1800, 90, 4), 1, 0), (tone(1.2, 130, 28, 3, (1, .5, .3)), 1.5, 0), (bell(196, 1.4, 3), .8, .05)))
     save("bell", mix((bell(784, .9, 5), 1, 0), (bell(784, .9, 5), 1, .16)))
     save("ui_move", tone(.06, 520, 640, 30, (1, .3)))
-    save("ui_ok", mix((bell(660, .25, 14), .7, 0), (bell(990, .3, 12), .7, .07)))
+    ok = mix((bell(660, .25, 14), .7, 0), (bell(990, .3, 12), .7, .07))
+    save("whip", mix((noise(.10, 900, 5200, 6, .3, .06), .7, 0), (noise(.09, 5200, 2200, 42), 1.3, .09)))
+    save("net", mix((noise(.28, 700, 2400, 9, .3, .08), 1, 0), *[(noise(.05, 3000, 1500, 60), .5, .06 + k * .045) for k in range(4)]))
+    drops = [(tone(.13, 420 + 170 * k, 900 + 260 * k, 20, (1, .2)), .45, .03 + .045 * k) for k in range(4)]
+    save("splash", mix((noise(.42, 2600, 380, 8, .4), 1, 0), *drops))
+    save("zap_water", mix((noise(.2, 1500, 400, 16, .3), .8, 0), (tone(.16, 320, 820, 16, (1, .3)), .7, 0)))
+    save("cast_water", mix((noise(.5, 300, 1300, 5, .3, .15), 1, 0), *drops))
+    save("wave", noise(1.3, 240, 1500, 1.8, .3, .45))
+    save("ui_ok", ok)
 
 
 NOTE = {n: i for i, n in enumerate("C C# D D# E F F# G G# A A# B".split())}

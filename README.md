@@ -7,19 +7,19 @@ Todo el arte se dibuja por código y el audio lo genera un script: no hay recurs
 
 ## Controles
 
+Son los de fábrica: se cambian en **Ajustes > Cambiar controles** (dos teclados y dos mandos) y se guardan solos.
+
 | Acción | Jugador 1 | Jugador 2 | Mando |
 |---|---|---|---|
 | Moverse / saltar | W A S D (o espacio) | Flechas | Cruceta / stick |
-| Ligero · Medio · Fuerte | J · K · L | Num 1 · 2 · 3 | X · Y · B |
-| Especial directo | I | Num 5 | A |
-| Dash / dash aéreo | O (o doble toque) | Num 6 | RB |
-| Agarre | U (o J+K) | Num 4 | LB |
-| Corte de Tinta (50) | P (o K+L) | Num 0 | RT |
+| Ligero · Medio · Fuerte | J · K · L | Num 1 · 2 · 3 | Cuadrado · Triángulo · Círculo (X · Y · B) |
+| Único | I | Num 5 | Cruz (A) |
+| Dash / dash aéreo | O (o doble toque) | Num 6 | R1 (RB) |
+| Agarre | U (o L+M) | Num 4 | L1 (LB) |
+| Corte de Tinta (50) | P (o M+H) | Num 0 | R2 (RT) |
 
 F11 pantalla completa · Esc pausa · F1 ver hitboxes. En entrenamiento: F2 cambia el rival, F3 reinicia.
-
-El especial directo depende de la dirección: solo = 236, delante = 623, atrás = 214, abajo = super.
-Los especiales así pegan un 20 % menos que con el movimiento completo.
+En **Ajustes** también está el volumen general, de la música y de los efectos.
 
 ## Online
 
@@ -38,25 +38,30 @@ de `scripts/core` no debe usar azar, relojes ni `sin`/`pow`, que podrían dar re
 
 ## Sistema
 
-Carrera, backdash invencible, doble salto, dash aéreo (también 9-5-6), cadena L > M > H > especial > super,
+Carrera, backdash invencible, doble salto, supersalto (abajo y arriba; sin doble salto), dash aéreo (también 9-5-6), cadena L > M > H > especial > super,
 bloqueo alto/bajo/aéreo, agarres con escape, contragolpes, rebotes de suelo y pared, recuperación aérea,
 escalado de daño y Corte de Tinta (cancela cualquier ataque que haya conectado).
 
 ## Personajes
 
-- **Sir Aurelio** (luz): shoto equilibrado. Proyectil a toda pantalla, antiaéreo invencible, 1000 de vida.
-- **Lord Morvane** (oscuridad): shoto agresivo. Más alcance y daño, carga con armadura y golpes altos que
-  avanzan; es más lento, su proyectil no cruza la pantalla y tiene 950 de vida.
+El botón **Único** es una mecánica propia de cada uno.
+
+- **Sir Aurelio** (luz, 1000 de vida): shoto equilibrado. Proyectil a toda pantalla y antiaéreo invencible.
+  *Único, Égida del Alba:* desvía golpes y proyectiles; los agarres la vencen.
+- **Lord Morvane** (oscuridad, 950): shoto agresivo. Más alcance y daño, carga con armadura y golpes altos que avanzan.
+  *Único, Hambre de Sombra:* paga 50 de vida y durante 7 s pega un 20 % más y roba vida.
+- **Tío Salitre** (agua, 1050): grappler pescador. Red que atrapa para seguir el combo, anzuelo que trae al rival,
+  latigazos de caña y agarres de comando. *Único, Marejada:* avanza aguantando un golpe y se cancela en cualquier cosa.
 
 ## Dónde tocar cada cosa
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |
-| Teclas | `scripts/core/controls.gd` |
+| Controles de fábrica | `scripts/core/controls.gd` |
 | Stage | `scripts/view/stage.gd` |
 | Efectos y proyectiles | `scripts/view/fx.gd` |
 | Filtro de película | `shaders/retro_film.gdshader` |

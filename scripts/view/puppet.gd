@@ -45,6 +45,9 @@ func hand(p: Dictionary) -> Vector2:
 func blade(p: Dictionary, x: Transform2D) -> Array:
 	var dir := Vector2.from_angle(deg_to_rad(p.sw)) * float(p.sl)
 	var h := hand(p)
+	if key == "salitre":
+		var reach: float = (118.0 if p.prop == "anchor" else rig.blade_to + p.ln)
+		return [x * (h + dir * reach * 0.6), x * (h + dir * reach)]
 	return [x * (h + dir * lerpf(rig.blade_from, rig.blade_to, 0.38)), x * (h + dir * (rig.blade_to + 6.0))]
 
 
@@ -56,32 +59,38 @@ func draw(p: Dictionary, x: Transform2D, t: int) -> void:
 	var hf: Vector2 = sh + p.hf
 	var hb: Vector2 = sh + p.hb
 	var sdir := Vector2.from_angle(deg_to_rad(p.sw))
-	hb = hb.lerp(hf - sdir * (14.0 if key == "aurelio" else 24.0), p.grip)
+	hb = hb.lerp(hf - sdir * {"aurelio": 14.0, "morvane": 24.0}.get(key, 30.0), p.grip)
 	var lean := deg_to_rad(p.lean)
-	var wide := 10.0 if key == "aurelio" else 20.0
+	var wide: float = {"aurelio": 10.0, "morvane": 20.0}.get(key, 22.0)
 	var far_sh := sh + Vector2(wide, 9).rotated(lean)
 	var near_sh := sh + Vector2(-wide, 10).rotated(lean)
-	var arm_col: Color = pal.cloth_hi if key == "aurelio" else pal.cloth
+	var arm_col: Color = {"aurelio": pal.cloth_hi, "morvane": pal.cloth}.get(key, pal.plate_lo)
 	var leg_col: Color = pal.cloth
 	# Brazo lejano
 	Ink.hose(c, Ink.hose_curve(far_sh, hb, rig.arm, 1.0), rig.arm_w, arm_col.darkened(0.28))
 	if p.grip < 0.5:
 		_glove(hb, (hb - far_sh).angle(), true)
 	# Piernas
-	_leg(hip + Vector2(9, 2), p.fb, p.fba, leg_col.darkened(0.25), true)
-	_leg(hip + Vector2(-7, 2), p.ff, p.ffa, leg_col, false)
+	# Cada muslo sale del lado de la cadera hacia el que va su pie, sin cruzarse.
+	var side := clampf((p.ff.x - p.fb.x) * 0.12, -8.0, 8.0)
+	_leg(hip + Vector2(-side, 0), p.fb, p.fba, leg_col.darkened(0.25), true)
+	_leg(hip + Vector2(side, 0), p.ff, p.ffa, leg_col, false)
 	# Torso y cabeza
 	var tx := x * Transform2D(lean, hip)
 	c.draw_set_transform_matrix(tx)
-	if key == "aurelio": _torso_light(t)
-	else: _torso_dark(t)
+	match key:
+		"aurelio": _torso_light(t)
+		"morvane": _torso_dark(t)
+		_: _torso_water(t)
 	var hx := x * Transform2D(deg_to_rad(p.lean * 0.4 + p.head), sh + Vector2(0, -rig.neck).rotated(lean * 0.8) + p.hoff)
 	c.draw_set_transform_matrix(hx)
 	head(p.face, t)
-	# Espada
+	# Arma
 	c.draw_set_transform_matrix(x * Transform2D(deg_to_rad(p.sw), hf))
-	if key == "aurelio": _sword_light(p.sl, t)
-	else: _sword_dark(p.sl, t)
+	match key:
+		"aurelio": _sword_light(p.sl, t)
+		"morvane": _sword_dark(p.sl, t)
+		_: _tackle(p, hf, x, t)
 	c.draw_set_transform_matrix(x)
 	if p.grip >= 0.5:
 		_glove(hb, p.sw * PI / 180.0 + PI / 2, true)
@@ -96,19 +105,23 @@ func draw(p: Dictionary, x: Transform2D, t: int) -> void:
 func _leg(from: Vector2, foot: Vector2, ang: float, col: Color, far: bool) -> void:
 	var a := deg_to_rad(ang)
 	var ankle := foot + Vector2(-3, -20).rotated(a)
-	Ink.hose(c, Ink.hose_curve(from, ankle, rig.leg, -1.0), rig.leg_w, col)
+	# La rodilla siempre dobla hacia delante.
+	Ink.hose(c, Ink.hose_curve(from, ankle, rig.leg, 1.0), rig.leg_w, col)
 	var boot: Color = pal.boot.darkened(0.25) if far else pal.boot
 	var pts: Array
 	if key == "aurelio":
 		pts = [Vector2(-13, -30), Vector2(9, -30), Vector2(11, -20), Vector2(28, -17), Vector2(33, -6), Vector2(27, 0), Vector2(-12, 0), Vector2(-16, -10)]
+	elif key == "salitre":
+		pts = [Vector2(-18, -36), Vector2(15, -36), Vector2(16, -24), Vector2(34, -21), Vector2(42, -8), Vector2(36, 0), Vector2(-16, 0), Vector2(-20, -12)]
 	else:
 		pts = [Vector2(-16, -34), Vector2(12, -34), Vector2(14, -22), Vector2(30, -18), Vector2(44, -3), Vector2(30, 0), Vector2(-15, 0), Vector2(-19, -12)]
 	c.draw_set_transform_matrix(_x * Transform2D(a, foot))
 	Ink.blob(c, pts, boot)
 	c.draw_set_transform_matrix(_x)
 	# Vuelta de la bota
-	var l := foot + Vector2(-15, -30).rotated(a)
-	var r := foot + Vector2(12, -30).rotated(a)
+	var cuff := Vector2(-19, 16) if key == "salitre" else Vector2(-15, 12)
+	var l := foot + Vector2(cuff.x, -31).rotated(a)
+	var r := foot + Vector2(cuff.y, -31).rotated(a)
 	c.draw_line(l, r, Ink.INK, 12.0)
 	c.draw_line(l.lerp(r, 0.08), l.lerp(r, 0.92), pal.trim.darkened(0.3 if far else 0.0), 5.0)
 	if not far:
@@ -127,6 +140,14 @@ func _glove(at: Vector2, ang: float, far: bool) -> void:
 		Ink.ellipse(c, at + d * 2.0, Vector2(15, 14), col, 5.0)
 		for k in [-5.0, 0.0, 5.0]:
 			c.draw_line(at + d * 5.0 + n * k, at + d * 11.0 + n * k, Ink.INK, 2.2)
+	elif key == "salitre":
+		# Manaza desnuda con la manga remangada
+		var cuff := at - d * 15.0
+		c.draw_line(cuff - n * 15.0, cuff + n * 15.0, Ink.INK, 15.0)
+		c.draw_line(cuff - n * 13.0, cuff + n * 13.0, pal.plate.darkened(0.2 if far else 0.0), 7.5)
+		Ink.ellipse(c, at + d * 3.0, Vector2(20, 19), col, 5.0)
+		for k in [-7.0, 0.0, 7.0]:
+			c.draw_line(at + d * 9.0 + n * k, at + d * 17.0 + n * k, Ink.INK, 2.6)
 	else:
 		# Guantelete con garras
 		for k in 3:
@@ -142,6 +163,11 @@ func _pauldron(at: Vector2, lean: float) -> void:
 		Ink.blob(c, [Vector2(-17, 9), Vector2(-15, -9), Vector2(1, -16), Vector2(16, -7), Vector2(16, 9), Vector2(0, 14)], pal.plate)
 		Ink.arc(c, Vector2(0, 2), 11.0, PI * 1.1, PI * 1.7, 8, pal.trim, 4.0)
 		Ink.dot(c, Vector2(1, 5), 3.5, pal.trim)
+	elif key == "salitre":
+		# Hombro del jersey a rayas
+		Ink.blob(c, [Vector2(-21, 11), Vector2(-20, -10), Vector2(-2, -20), Vector2(18, -11), Vector2(20, 9), Vector2(0, 17)], pal.plate, 5.0)
+		Ink.arc(c, Vector2(-1, 6), 13.0, PI * 1.05, PI * 1.92, 9, pal.plate_lo, 5.0)
+		c.draw_line(Vector2(-15, 9), Vector2(15, 8), pal.plate_lo, 5.0)
 	else:
 		for s: Array in [[Vector2(-22, -10), Vector2(-34, -40), Vector2(-6, -18)], [Vector2(-8, -16), Vector2(4, -50), Vector2(16, -14)]]:
 			Ink.shape(c, PackedVector2Array(s), Ink.PAPER.darkened(0.18), 4.5)
@@ -240,11 +266,84 @@ func _sword_dark(sl: float, t: int) -> void:
 	c.draw_line(Vector2(a + 2, -6), Vector2(a + 2, 6), Ink.INK, 4.0)
 
 
+# --- Salitre -----------------------------------------------------------------
+
+func _torso_water(t: int) -> void:
+	var breathe := snappedf(sin(t * 0.08) * 1.5, 0.5)
+	# Jersey marinero a rayas sobre un corpachón de barril
+	Ink.blob(c, [Vector2(-24, -4), Vector2(-36 - breathe, -30), Vector2(-35, -60), Vector2(-16, -78), Vector2(16, -78), Vector2(37, -58), Vector2(41 + breathe, -28), Vector2(27, -2), Vector2(0, 6)], pal.plate, 5.5)
+	for y: float in [-66.0, -54.0, -42.0]:
+		var w := 27.0 if y < -60.0 else 32.0
+		c.draw_line(Vector2(-w, y + 1), Vector2(w + 3, y), pal.plate_lo, 5.5)
+	# Peto impermeable
+	Ink.blob(c, [Vector2(-29, 8), Vector2(-34 - breathe, -22), Vector2(-20, -40), Vector2(-14, -52), Vector2(26, -52), Vector2(33, -38), Vector2(39 + breathe, -20), Vector2(31, 9), Vector2(16, 17), Vector2(0, 11), Vector2(-16, 17)], pal.cloth, 5.5)
+	_soft([Vector2(-26, 6), Vector2(-30, -20), Vector2(-18, -36), Vector2(-14, -20), Vector2(-14, 10)], pal.cloth.darkened(0.25))
+	# Tirantes con botones
+	for q: Array in [[Vector2(-11, -50), Vector2(-17, -73)], [Vector2(23, -50), Vector2(21, -72)]]:
+		c.draw_line(q[0], q[1], Ink.INK, 13.0)
+		c.draw_line(q[0], q[1], pal.cloth_hi, 6.5)
+		Ink.ellipse(c, q[0], Vector2(5.5, 5.5), pal.trim, 3.5)
+	# Bolsillo con un pez asomando
+	Ink.blob(c, [Vector2(9, -30), Vector2(8, -44), Vector2(15, -50), Vector2(22, -43), Vector2(21, -30)], pal.steel, 4.0)
+	Ink.dot(c, Vector2(16, -42), 2.4, Ink.INK)
+	Ink.blob(c, [Vector2(0, -32), Vector2(30, -32), Vector2(28, -12), Vector2(15, -7), Vector2(2, -12)], pal.cloth_hi, 4.5)
+
+
+## Caña, ancla o red, según la pose. Se dibuja en el espacio de la mano.
+func _tackle(p: Dictionary, hf: Vector2, x: Transform2D, t: int) -> void:
+	match p.prop:
+		"none":
+			return
+		"anchor":
+			var L: float = 112.0 * p.sl
+			c.draw_line(Vector2(-26, 0), Vector2(L - 6, 0), Ink.INK, 20.0)
+			c.draw_line(Vector2(-24, 0), Vector2(L - 6, 0), pal.steel, 11.0)
+			c.draw_line(Vector2(-20, -3), Vector2(L - 12, -3), pal.steel.lightened(0.3), 3.0)
+			Ink.ellipse(c, Vector2(-34, 0), Vector2(11, 11), pal.steel, 5.0)
+			Ink.dot(c, Vector2(-34, 0), 5.0, Ink.INK)
+			c.draw_line(Vector2(12, -27), Vector2(12, 27), Ink.INK, 16.0)
+			c.draw_line(Vector2(12, -25), Vector2(12, 25), pal.trim, 8.0)
+			Ink.blob(c, [Vector2(L + 14, 0), Vector2(L + 2, 28), Vector2(L - 26, 50), Vector2(L - 42, 46), Vector2(L - 38, 60), Vector2(L - 8, 58), Vector2(L + 22, 32), Vector2(L + 34, 0),
+				Vector2(L + 22, -32), Vector2(L - 8, -58), Vector2(L - 38, -60), Vector2(L - 42, -46), Vector2(L - 26, -50), Vector2(L + 2, -28)], pal.steel, 5.5)
+		"net":
+			_mesh(Vector2(34, 10), 34.0, t)
+		_:
+			var L: float = rig.blade_to * p.sl
+			# Caña de bambú con anillas, corcho y carrete
+			var tip := Vector2(L, -5)
+			c.draw_line(Vector2(-34, 0), Vector2(16, 0), Ink.INK, 17.0)
+			c.draw_line(Vector2(-32, 0), Vector2(14, 0), pal.trim.lightened(0.15), 9.0)
+			c.draw_polyline(PackedVector2Array([Vector2(12, 0), Vector2(L * 0.55, 0), tip]), Ink.INK, 10.0)
+			c.draw_line(Vector2(12, 0), Vector2(L * 0.55, 0), pal.cape.lightened(0.15), 4.5)
+			c.draw_line(Vector2(L * 0.55, 0), tip, pal.cape.lightened(0.3), 3.0)
+			for k: float in [0.3, 0.55, 0.8]:
+				Ink.dot(c, Vector2(L * k, 3), 4.0, Ink.INK)
+			Ink.ellipse(c, Vector2(22, 13), Vector2(12, 12), pal.steel, 4.5)
+			var a := t * 0.35 if p.ln > 5.0 else 0.6
+			c.draw_line(Vector2(22, 13), Vector2(22, 13) + Vector2.from_angle(a) * 13.0, Ink.INK, 4.0)
+			Ink.dot(c, Vector2(22, 13) + Vector2.from_angle(a) * 13.0, 4.0, pal.gem)
+			# Sedal: extendido en los latigazos, colgando en reposo
+			c.draw_set_transform_matrix(x)
+			var dir := Vector2.from_angle(deg_to_rad(p.sw))
+			var top: Vector2 = hf + Transform2D(deg_to_rad(p.sw), Vector2.ZERO) * tip
+			var end: Vector2 = top + (dir * p.ln if p.ln > 5.0 else Vector2(sin(t * 0.07) * 5.0, 30))
+			c.draw_polyline(Ink.hose_curve(top, end, top.distance_to(end) * 1.02, 1.0), Ink.INK, 3.0)
+			Ink.ellipse(c, end, Vector2(6.5, 6.5), pal.gem, 3.5)
+			Ink.arc(c, end + Vector2(0, 13), 6.0, -0.2, PI * 1.1, 7, Ink.INK, 3.0)
+
+
+## Red hecha un ovillo o abierta.
+func _mesh(at: Vector2, r: float, t: int) -> void:
+	Ink.draw_net(c, at, Vector2(r, r), t * 0.03, pal.hair)
+
+
 # --- Cabezas -----------------------------------------------------------------
 
 func head(face: String, t: int) -> void:
-	if key == "aurelio": _head_light(face, t)
-	else: _head_dark(face, t)
+	match key:
+		"aurelio": _head_light(face, t)
+		"morvane": _head_dark(face, t)
+		_: _head_water(face, t)
 
 
 ## Ojo de cartoon años 30: óvalo con la pupila en forma de tarta.
@@ -398,3 +497,70 @@ func _head_dark(face: String, t: int) -> void:
 	Ink.blob(c, [Vector2(-28, -16), Vector2(-48, -26), Vector2(-60, -48), Vector2(-54, -78), Vector2(-42, -54), Vector2(-28, -42), Vector2(-9, -34), Vector2(-12, -18)], bone, 5.5)
 	for k: Array in [[Vector2(-44, -28), Vector2(-34, -40)], [Vector2(-55, -42), Vector2(-44, -52)]]:
 		c.draw_line(k[0], k[1], bone.darkened(0.35), 3.5)
+
+
+func _head_water(face: String, t: int) -> void:
+	var bob := snappedf(sin(t * 0.08) * 1.5, 0.5)
+	# Nuca y oreja
+	Ink.blob(c, [Vector2(-26, -14), Vector2(-4, -30), Vector2(22, -26), Vector2(33, -8), Vector2(32, 14), Vector2(16, 28), Vector2(-6, 28), Vector2(-25, 14)], pal.skin)
+	Ink.ellipse(c, Vector2(-20, 4), Vector2(8, 10), pal.skin, 4.5)
+	# Ojos
+	var e1 := Vector2(7, -5)
+	var e2 := Vector2(24, -5)
+	match face:
+		"hurt":
+			for e: Array in [[e1, 1.0], [e2, -1.0]]:
+				var s: float = e[1]
+				c.draw_polyline(PackedVector2Array([e[0] + Vector2(-6 * s, -6), e[0] + Vector2(5 * s, 0), e[0] + Vector2(-6 * s, 6)]), Ink.INK, 4.5)
+		"ko":
+			_cross(e1, 6.0)
+			_cross(e2, 5.5)
+		"happy":
+			for e: Vector2 in [e1, e2]:
+				Ink.arc(c, e + Vector2(0, 4), 7.0, PI * 1.05, PI * 1.95, 8, Ink.INK, 4.5)
+		_:
+			var blink := t % 190 < 7 and face == "calm"
+			_pie_eye(e1, Vector2(7, 10), Color("f4eedb"), Vector2(1.6, 1.5), blink)
+			_pie_eye(e2, Vector2(6, 9.5), Color("f4eedb"), Vector2(1.4, 1.5), blink)
+	# Barba enorme
+	Ink.blob(c, [Vector2(-25, 4), Vector2(-14, 8), Vector2(2, 10), Vector2(20, 9), Vector2(34, 6), Vector2(41, 18), Vector2(35 + bob, 33), Vector2(27 + bob, 30), Vector2(22 + bob, 47), Vector2(12 + bob, 41), Vector2(2 + bob, 53),
+		Vector2(-7 + bob, 42), Vector2(-19, 42), Vector2(-22, 28), Vector2(-32, 22)], pal.hair)
+	c.draw_line(Vector2(-12, 24), Vector2(-6, 36), pal.hair.darkened(0.28), 3.5)
+	c.draw_line(Vector2(4, 32), Vector2(6, 43), pal.hair.darkened(0.28), 3.5)
+	c.draw_line(Vector2(25, 26), Vector2(23, 36), pal.hair.darkened(0.28), 3.5)
+	# Boca
+	match face:
+		"shout":
+			Ink.blob(c, [Vector2(8, 19), Vector2(28, 18), Vector2(27, 29), Vector2(17, 34), Vector2(8, 28)], Color("4a1420"), 4.0)
+			c.draw_line(Vector2(12, 20.5), Vector2(25, 19.5), Color("f4eedb"), 3.0)
+		"hurt", "ko":
+			c.draw_polyline(PackedVector2Array([Vector2(9, 27), Vector2(14, 22), Vector2(19, 27), Vector2(25, 22)]), Ink.INK, 4.0)
+		_:
+			Ink.arc(c, Vector2(18, 17), 8.0, PI * 0.15, PI * 0.8, 8, Ink.INK, 4.0)
+			# Pipa de maíz con su humo
+			c.draw_line(Vector2(25, 23), Vector2(44, 28), Ink.INK, 7.0)
+			c.draw_line(Vector2(25, 23), Vector2(44, 28), pal.trim, 3.0)
+			Ink.blob(c, [Vector2(41, 17), Vector2(55, 17), Vector2(54, 31), Vector2(43, 32)], pal.cape, 4.0)
+			if face == "calm":
+				for i in 3:
+					var u := fposmod(t * 0.012 + i / 3.0, 1.0)
+					Ink.ellipse(c, Vector2(48 + sin(u * 7.0 + i) * 5.0, 12 - u * 40.0), Vector2(3 + u * 6, 3 + u * 6), Color("e9e0c8"), 2.5 * (1.0 - u) + 0.5)
+	# Bigote y narizota
+	Ink.blob(c, [Vector2(30, 7), Vector2(18, 7), Vector2(4, 13), Vector2(-6, 21), Vector2(6, 21), Vector2(18, 18), Vector2(27, 17), Vector2(37, 19), Vector2(43, 15), Vector2(37, 8)], pal.hair_hi, 4.0)
+	Ink.ellipse(c, Vector2(35, 3), Vector2(11, 10), pal.skin.lerp(pal.gem, 0.35), 4.5)
+	Ink.dot(c, Vector2(32, 0), 2.8, Color(1, 1, 1, 0.55))
+	# Cejas pobladas
+	var brow := 5.0 if face in ["angry", "shout"] else (-3.0 if face == "hurt" else 0.0)
+	Ink.brush(c, PackedVector2Array([Vector2(-3, -17 - brow), Vector2(13, -16 + brow)]), 11.0, Ink.INK)
+	Ink.brush(c, PackedVector2Array([Vector2(-3, -17 - brow), Vector2(13, -16 + brow)]), 5.0, pal.hair)
+	Ink.brush(c, PackedVector2Array([Vector2(21, -16 + brow), Vector2(33, -17 - brow)]), 11.0, Ink.INK)
+	Ink.brush(c, PackedVector2Array([Vector2(21, -16 + brow), Vector2(33, -17 - brow)]), 5.0, pal.hair)
+	# Gorro de pescador: copa blanda y ala caída, con un anzuelo prendido
+	Ink.blob(c, [Vector2(-27, -20), Vector2(-25, -44), Vector2(-12, -58), Vector2(10, -61), Vector2(28, -52), Vector2(33, -24), Vector2(4, -17)], pal.cape, 5.5)
+	_soft([Vector2(-22, -22), Vector2(-20, -42), Vector2(-9, -53), Vector2(-12, -36), Vector2(-10, -22)], pal.cape_in)
+	c.draw_line(Vector2(-27, -26), Vector2(32, -29), Ink.INK, 13.0)
+	c.draw_line(Vector2(-25, -26), Vector2(30, -29), pal.cape_in, 6.5)
+	Ink.blob(c, [Vector2(-28, -25), Vector2(4, -29), Vector2(34, -27), Vector2(50, -13), Vector2(53, -5), Vector2(38, -10), Vector2(6, -17), Vector2(-24, -13), Vector2(-45, -2), Vector2(-47, -11)], pal.cape, 5.5)
+	c.draw_line(Vector2(-34, -13), Vector2(-14, -19), pal.cape.lightened(0.25), 3.5)
+	Ink.ellipse(c, Vector2(17, -40), Vector2(5, 5), pal.gem, 3.5)
+	Ink.arc(c, Vector2(21, -33), 5.0, -0.6, PI * 0.9, 7, pal.hair_hi, 2.8)

@@ -32,4 +32,5 @@ func add(id: String, d: Dictionary) -> Move:
 static func load_by_key(k: String) -> CharacterData:
 	match k:
 		"morvane": return Morvane.build()
+		"salitre": return Salitre.build()
 		_: return Aurelio.build()

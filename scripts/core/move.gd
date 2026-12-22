@@ -4,7 +4,7 @@ extends RefCounted
 
 var id := ""
 var title := ""
-var kind := "normal"             # normal | special | super | throw
+var kind := "normal"             # normal | special | super | throw | unique
 var anim := ""
 var startup := 5
 var active := 3
@@ -20,6 +20,12 @@ var float_until := 0             # sin gravedad hasta ese frame
 var friction := 0.82
 var invuln: Array = []           # [desde, hasta, "all" | "air"]
 var armor: Array = []            # [desde, hasta]
+var armor_max := 99              # golpes que aguanta la armadura
+var parry: Array = []            # [desde, hasta]: desvía golpes y proyectiles
+var free_cancel: Array = []      # [desde, hasta]: cancelable en cualquier cosa sin conectar
+var from_normals := false        # un Único que se puede encadenar tras un normal
+var effect := {}                 # {frame, type}: efecto propio sobre el luchador
+var grab := {}                   # agarre de comando: range, air, time, end, path, hit, fx
 var projectile := {}             # {frame, type, offset, ...}
 var landing := 4
 var cost := 0
@@ -40,6 +46,9 @@ static func make(id_: String, d: Dictionary) -> Move:
 		elif k == "hits":
 			for h: Dictionary in d.hits:
 				m.hits.append(HitData.make(h))
+		elif k == "grab":
+			m.grab = d.grab.duplicate()
+			m.grab.hit = HitData.make(d.grab.hit)
 		else:
 			assert(k in m, "Move sin campo: " + k)
 			m.set(k, d[k])
@@ -62,6 +71,14 @@ func invuln_at(f: int, against_air: bool) -> bool:
 	if invuln.is_empty() or f < invuln[0] or f > invuln[1]:
 		return false
 	return invuln[2] == "all" or against_air
+
+
+func _within(r: Array, f: int) -> bool:
+	return not r.is_empty() and f >= r[0] and f <= r[1]
+
+
+func parries_at(f: int) -> bool: return _within(parry, f)
+func free_at(f: int) -> bool: return _within(free_cancel, f)
 
 
 func armored_at(f: int) -> bool:

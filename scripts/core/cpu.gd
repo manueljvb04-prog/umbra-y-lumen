@@ -15,6 +15,7 @@ var rng := RandomNumberGenerator.new()
 var queue: Array = []                # [bits relativos, frames]
 var guard_serial := -1
 var guard_now := false
+var parry_serial := -1
 var combo_serial := -1
 var wait := 0
 
@@ -95,6 +96,10 @@ func _guard() -> int:
 	if guard_serial != o.state_serial:
 		guard_serial = o.state_serial
 		guard_now = _chance(GUARD[level])
+	if me.data.key == "aurelio" and me.actionable() and not me.airborne() and parry_serial != o.state_serial:
+		parry_serial = o.state_serial
+		if _chance(0.05 + 0.06 * level):
+			return Controls.U      # Égida: desviar en vez de cubrirse
 	if not guard_now and me.state != Fighter.St.BLOCK:
 		return 0
 	return BACK | (Controls.DOWN if how != "high" and not o.airborne() else 0)
@@ -106,34 +111,67 @@ func _press(b: int, frames := 2, gap := 2) -> void:
 		queue.append([b & (FWD | BACK | Controls.DOWN), gap])
 
 
+## Cola un especial con su movimiento completo, igual que haría una persona.
+func _special(motion: String, button: int) -> void:
+	var dirs: Array = {
+		"236": [Controls.DOWN, Controls.DOWN | FWD, FWD],
+		"214": [Controls.DOWN, Controls.DOWN | BACK, BACK],
+		"623": [FWD, Controls.DOWN, Controls.DOWN | FWD],
+		"63214": [FWD, Controls.DOWN | FWD, Controls.DOWN, Controls.DOWN | BACK, BACK],
+		"super": [Controls.DOWN, Controls.DOWN | FWD, FWD, Controls.DOWN, Controls.DOWN | FWD, FWD],
+	}[motion]
+	for d: int in dirs:
+		queue.append([d, 2])
+	queue.append([dirs[-1] | button, 2])
+
+
+func _any() -> int:
+	return [Controls.L, Controls.M, Controls.H][rng.randi() % 3]
+
+
 func _follow_up() -> void:
 	var m := me.move
 	var hit := me.contact == "hit"
+	var who := me.data.key
 	queue.clear()
 	if not _chance(COMBO[level] if hit else 0.55):
 		return
 	if me.airborne():
 		if "jH" in m.gatling:
-			_press(Controls.M if m.id == "jL" else Controls.H)
+			if m.id != "jL" and "j2H" in m.gatling and _chance(0.4):
+				_press(Controls.DOWN | Controls.H)
+			else:
+				_press(Controls.M if m.id == "jL" else Controls.H)
 		elif m.special_cancel and _chance(0.4):
-			_press(Controls.S)
+			_special("236", Controls.M)
 		return
-	if hit and me.meter >= 50.0 and m.special_cancel and _chance(0.5 if me.opp.hp < 350 else 0.2):
-		_press(Controls.DOWN | Controls.S)
+	if hit and who != "salitre" and me.meter >= 50.0 and m.special_cancel and _chance(0.5 if me.opp.hp < 350 else 0.2):
+		_special("super", Controls.H)
 		return
 	match m.id:
 		"5L", "2L":
-			_press(Controls.M | (Controls.DOWN if _chance(0.4) else 0))
+			if who == "salitre" and _chance(0.3):
+				_press(Controls.U)     # avanzar con armadura y agarrar
+				queue.append([0, 8])
+				_special("63214", Controls.L)
+			else:
+				_press(Controls.M | (Controls.DOWN if _chance(0.4) else 0))
+		"4M":
+			_special("236", Controls.M)
 		"5M", "2M":
 			if hit and _chance(0.5): _press(Controls.DOWN | Controls.H)
+			elif who == "morvane" and _chance(0.4): _press(Controls.DOWN | FWD | Controls.H)
 			else: _press(Controls.H)
 		"2H":
 			if hit:  # salto cancelado y combo aéreo
 				queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
 			elif _chance(0.5):
-				_press(Controls.S)
-		"5H":
-			_press(Controls.S | (BACK if hit or _chance(0.4) else 0))
+				_special("236", Controls.L)
+		"5H", "3H":
+			if who == "salitre":
+				_special("236", Controls.M)
+			else:
+				_special("214" if hit or _chance(0.4) else "236", Controls.H if hit else Controls.L)
 
 
 func _air_plan(dist: float) -> void:
@@ -141,44 +179,68 @@ func _air_plan(dist: float) -> void:
 	if me.air_dashes > 0 and dist > 230.0 and me.pos.y < -60.0 and _chance(0.09 + level * 0.03):
 		_press(Controls.DASH | FWD, 2, 6)
 		_press([Controls.H, Controls.M][rng.randi() % 2])
+	elif falling and dist < 90.0 and me.data.moves.has("j2H") and _chance(0.5):
+		_press(Controls.DOWN | Controls.H)
 	elif falling and dist < 230.0 and me.pos.y > -190.0:
-		_press([Controls.H, Controls.M, Controls.L][rng.randi() % 3])
+		_press(_any())
 		wait = 0
 	elif dist > 300.0 and _chance(0.02):
-		_press(Controls.S)
+		_special("236", Controls.M)
 
 
 func _ground_plan(dist: float) -> void:
 	var o := me.opp
-	var aggressive := me.data.key == "morvane"
+	var who := me.data.key
+	# Rival atrapado en la red: acercarse y aprovecharlo.
+	if o.trapped:
+		if dist > 150.0:
+			queue = [[Controls.DASH | FWD, 2], [FWD, 6]]
+		elif who == "salitre" and me.meter >= 50.0 and _chance(0.6):
+			_special("super", Controls.H)
+		elif who == "salitre" and _chance(0.45):
+			_special("63214", Controls.M)
+		else:
+			_press(Controls.M)
+		return
 	# Antiaéreo
 	if o.airborne() and o.vel.y > -3.0 and dist < 210.0 and not o.in_hitstun() and o.state != Fighter.St.TECH:
 		if _chance(0.05 + 0.09 * level):
-			_press(Controls.DOWN | Controls.H if _chance(0.6) else FWD | Controls.S)
+			if _chance(0.55): _press(Controls.DOWN | Controls.H)
+			else: _special("623", _any())
 			return
 	var r := rng.randf()
 	if o.state in [Fighter.St.DOWN, Fighter.St.WAKEUP] and dist < 260.0:
-		if r < 0.25: queue = [[0, 12], [Controls.DOWN | Controls.L, 2], [Controls.DOWN, 3]]
+		if who == "morvane" and me.power == 0 and me.hp > 300 and r < 0.4: _press(Controls.U)
+		elif r < 0.25: queue = [[0, 12], [Controls.DOWN | Controls.L, 2], [Controls.DOWN, 3]]
 		elif r < 0.45: queue = [[BACK, 16]]
 		else: queue = [[FWD, 8]]
 		return
+	if who == "morvane" and dist > 420.0 and me.power == 0 and me.hp > 300 and r < 0.12:
+		_press(Controls.U)
+		return
+	if who == "salitre":
+		_salitre_plan(dist, r)
+		return
 	if dist > 520.0:
-		if r < 0.30: _press(Controls.S, 2, 10)
-		elif r < 0.72: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(12, 26)]]
-		elif r < 0.88: queue = [[Controls.UP | FWD, 5], [FWD, 6]]
+		if r < 0.30: _special("236", _any())
+		elif r < 0.70: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(12, 26)]]
+		elif r < 0.80: queue = [[Controls.UP | FWD, 5], [FWD, 6]]
+		elif r < 0.88: queue = [[Controls.DOWN, 3], [Controls.UP | FWD, 5], [FWD, 6]]
 		else: wait = rng.randi_range(6, 24)
-	elif aggressive and dist > 210.0 and dist < 350.0 and r < 0.62:
+	elif who == "morvane" and dist > 210.0 and dist < 350.0 and r < 0.62:
 		# Morvane vive de su alcance: castiga con el espadón desde donde no le llegan.
-		if r < 0.22: _press(Controls.M)
-		elif r < 0.34: _press(Controls.DOWN | Controls.M)
-		elif r < 0.44: _press(Controls.H)
-		elif r < 0.52: _press(BACK | Controls.S)
-		else: _press(Controls.S)
+		if r < 0.20: _press(Controls.M)
+		elif r < 0.30: _press(Controls.DOWN | Controls.M)
+		elif r < 0.38: _press(Controls.DOWN | FWD | Controls.H)
+		elif r < 0.46: _press(Controls.H)
+		elif r < 0.54: _special("214", _any())
+		else: _special("236", _any())
 	elif dist > 240.0:
-		if r < 0.30: queue = [[Controls.DASH | FWD, 2], [FWD, 9], [Controls.M, 2], [0, 4]]
+		if who == "aurelio" and dist < 350.0 and r < 0.22: _press(BACK | Controls.M)
+		elif r < 0.30: queue = [[Controls.DASH | FWD, 2], [FWD, 9], [Controls.M, 2], [0, 4]]
 		elif r < 0.50: queue = [[Controls.UP | FWD, 5], [FWD, 3], [Controls.DASH | FWD, 2], [0, 6], [Controls.H, 2]]
 		elif r < 0.62: queue = [[Controls.UP | FWD, 5], [FWD, 10]]
-		elif r < 0.76: _press(BACK | Controls.S if aggressive or _chance(0.4) else Controls.S, 2, 8)
+		elif r < 0.76: _special("214" if _chance(0.4) else "236", _any())
 		elif r < 0.88: queue = [[FWD, 14]]
 		else: queue = [[BACK, rng.randi_range(8, 22)]]
 	else:
@@ -190,3 +252,35 @@ func _ground_plan(dist: float) -> void:
 		elif r < 0.81: _press(FWD | Controls.H)
 		elif r < 0.86: queue = [[Controls.DASH | BACK, 2], [0, 14]]
 		else: wait = rng.randi_range(4, 24 - level * 6)
+
+
+## Salitre: incordia con la caña y la red hasta poder agarrar.
+func _salitre_plan(dist: float, r: float) -> void:
+	if dist > 480.0:
+		if r < 0.26: _special("214", Controls.M)
+		elif r < 0.42: _special("236", Controls.H)
+		elif r < 0.78: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(12, 24)]]
+		elif r < 0.88: queue = [[Controls.DOWN, 3], [Controls.UP | FWD, 5], [FWD, 6]]
+		else: wait = rng.randi_range(6, 20)
+	elif dist > 200.0:
+		if r < 0.16: _press(Controls.M)
+		elif r < 0.27: _press(Controls.DOWN | Controls.M)
+		elif r < 0.40: _special("236", Controls.M if dist > 320.0 else Controls.L)
+		elif r < 0.52: _special("214", Controls.L)
+		elif r < 0.66:
+			_press(Controls.U)
+			queue.append([0, 8])
+			if _chance(0.6): _special("63214", Controls.M)
+			else: _press(Controls.L)
+		elif r < 0.84: queue = [[Controls.DASH | FWD, 2], [FWD, 9], [Controls.DOWN | Controls.L, 2], [0, 4]]
+		elif r < 0.93: queue = [[Controls.UP | FWD, 5], [FWD, 10]]
+		else: queue = [[BACK, rng.randi_range(8, 18)]]
+	else:
+		if r < 0.22: _special("63214", Controls.L if dist < 130.0 else Controls.H)
+		elif r < 0.27 and me.meter >= 50.0: _special("super", Controls.H)
+		elif r < 0.34 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.52: _press(Controls.L)
+		elif r < 0.68: _press(Controls.DOWN | Controls.L)
+		elif r < 0.78: _press(Controls.M)
+		elif r < 0.86: _press(FWD | Controls.H)
+		else: wait = rng.randi_range(4, 22 - level * 6)

@@ -18,5 +18,5 @@ SI NO CONECTA
   partida con "RED LOCAL O VPN" y usad la direccion de la VPN.
 
 CONTROLES
-WASD moverse - J K L golpes - I especial - O dash - U agarre - P corte de tinta
-En los dos PCs se usan los controles del Jugador 1, o un mando.
+WASD moverse - J K L golpes - I unico - O dash - U agarre - P corte de tinta
+Se pueden cambiar en AJUSTES. En los dos PCs se usan los controles del Jugador 1, o un mando.

@@ -2,7 +2,7 @@ class_name Projectile
 extends RefCounted
 ## Proyectil o zona de daño persistente (soles, olas de sombra, rayo del super).
 
-var kind := "sun"                # sun | wave | beam | maw
+var kind := "sun"                # sun | wave | beam | maw | net | hook
 var owner: Fighter
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -19,6 +19,8 @@ var hitstop := 0
 var delay := 0                   # frames antes de poder golpear
 var attached := false            # sigue al dueño (rayo)
 var clashes := true
+var grav := 0.0                  # caída por frame (la red vuela en arco)
+var tether := false              # unido a la caña: desaparece si golpean al dueño
 var scale := 1.0
 var dead := false
 var dying := 0                   # frames de animación de disolución
@@ -44,7 +46,10 @@ func tick() -> void:
 		return
 	if cooldown > 0:
 		cooldown -= 1
+	vel.y += grav
 	pos += vel
+	if tether and owner.state != Fighter.St.ATTACK:
+		kill()
 	if attached:
 		pos.x = owner.pos.x
 		if owner.state != Fighter.St.ATTACK:

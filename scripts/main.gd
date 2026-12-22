@@ -90,7 +90,9 @@ func _edge(k: Key) -> bool:
 
 
 func _physics_process(_d: float) -> void:
-	var now := [Controls.read(0), Controls.read(1)]
+	# Las flechas mueven los menús, salvo cuando son del segundo jugador al elegir.
+	var arrows := not (menu.screen == "select" and menu.two_players and not menu.online)
+	var now := [Controls.read_menu(0, arrows), Controls.read_menu(1, false)]
 	var e := [now[0] & ~prev[0], now[1] & ~prev[1]]
 	prev = now
 	var enter := _edge(KEY_ENTER)
@@ -103,8 +105,7 @@ func _physics_process(_d: float) -> void:
 	var f2 := _edge(KEY_F2)
 	var f3 := _edge(KEY_F3)
 	if _edge(KEY_F11):
-		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		_toggle_fullscreen()
 	if iris.busy():
 		return
 	if not queued.is_empty():
@@ -126,6 +127,11 @@ func _physics_process(_d: float) -> void:
 		elif battle.mode == "training":
 			if f2: battle.cycle_dummy()
 			if f3: battle.reset_positions()
+
+
+func _toggle_fullscreen() -> void:
+	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _on_menu(what: String, value: Variant) -> void:
@@ -154,6 +160,7 @@ func _on_menu(what: String, value: Variant) -> void:
 				Sfx.music("title")
 				menu.open("title"))
 		"quit": get_tree().quit()
+		"fullscreen": _toggle_fullscreen()
 		"net_host":
 			menu.net_address = ""
 			menu.net_text = ""

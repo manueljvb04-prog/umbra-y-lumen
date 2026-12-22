@@ -13,7 +13,7 @@ static func build() -> CharacterData:
 	c.epithet = "El Espadachín del Alba"
 	c.rig = {
 		"element": LIGHT, "scale": 1.0, "hurt_w": 66.0, "hurt_h": 212.0, "push_w": 70.0,
-		"torso": 68.0, "neck": 40.0, "arm": 74.0, "leg": 92.0, "arm_w": 15.0, "leg_w": 19.0,
+		"torso": 68.0, "neck": 40.0, "arm": 74.0, "leg": 72.0, "arm_w": 15.0, "leg_w": 19.0,
 		"blade_from": 14.0, "blade_to": 128.0,
 		"palettes": [
 			{"skin": Color("e6c9a0"), "hair": Color("b98528"), "hair_hi": Color("e0b04a"),
@@ -33,7 +33,9 @@ static func build() -> CharacterData:
 	c.command_list = [
 		["Lumen", "236 + L/M/H  (también en el aire)", "Sol proyectil; el botón decide la velocidad"],
 		["Alba Ascendente", "623 + L/M/H", "Antiaéreo invencible, muy castigable"],
-		["Paso Solar", "214 + L/M/H", "Estocada que avanza; H rebota en la pared"],
+		["Paso Solar", "214 + L/M/H", "Estocada que avanza; M derriba y H rebota en la pared"],
+		["Égida del Alba", "U  (también en el aire)", "Único: desvía golpes y proyectiles; los agarres la vencen"],
+		["Aguijón", "4M", "Estocada larguísima con el brazo estirado"],
 		["Juicio del Alba", "236236 + ataque  (50 de tinta)", "Super: rayo de luz a toda pantalla"],
 		["Tajo de Guardia", "6H", "Golpe alto: hay que bloquear de pie"],
 		["Tajo Ascendente", "2H", "Lanza al rival; vence a los saltos"],
@@ -42,13 +44,16 @@ static func build() -> CharacterData:
 
 
 static func _moves(c: CharacterData) -> void:
-	var g_l := ["5L", "2L", "5M", "2M", "5H", "2H", "6H"]
+	var g_l := ["5L", "2L", "5M", "4M", "2M", "5H", "2H", "6H"]
 	c.add("5L", {"startup": 5, "active": 3, "recovery": 8, "gatling": g_l, "special_cancel": true, "sound": "light",
 		"hit": {"boxes": [Rect2(15, -172, 100, 44)], "damage": 28, "level": 0, "push": 7.0, "proration": 0.85}})
 	c.add("2L", {"startup": 6, "active": 3, "recovery": 9, "gatling": g_l, "special_cancel": true, "sound": "light",
 		"hit": {"boxes": [Rect2(15, -40, 100, 38)], "damage": 24, "level": 0, "guard": "low", "push": 7.0, "proration": 0.8}})
 	c.add("5M", {"startup": 7, "active": 4, "recovery": 13, "gatling": ["2M", "5H", "2H", "6H"], "special_cancel": true, "jump_cancel": true,
 		"hit": {"boxes": [Rect2(15, -190, 195, 80)], "damage": 48, "level": 2, "push": 9.0}})
+	# Estocada con el brazo de goma estirado: el golpe normal más largo de Aurelio.
+	c.add("4M", {"startup": 9, "active": 3, "recovery": 18, "gatling": ["2M", "5H"], "special_cancel": true,
+		"hit": {"boxes": [Rect2(20, -172, 300, 44)], "damage": 46, "level": 2, "push": 10.0}})
 	c.add("2M", {"startup": 9, "active": 4, "recovery": 14, "gatling": ["5H", "2H"], "special_cancel": true,
 		"hit": {"boxes": [Rect2(15, -62, 200, 58)], "damage": 44, "level": 2, "guard": "low", "push": 9.0}})
 	c.add("5H", {"startup": 11, "active": 5, "recovery": 18, "special_cancel": true, "sound": "heavy",
@@ -93,11 +98,16 @@ static func _moves(c: CharacterData) -> void:
 	for k: String in st:
 		var v: Array = st[k]
 		var h := {"boxes": [Rect2(10, -165, 235, 80)], "damage": v[2], "level": v[3], "push": 12.0, "chip": 0.12, "element": LIGHT, "air_launch": Vector2(8, -10)}
+		if k == "M":
+			h.merge({"launch": Vector2(9, -8), "knockdown": true})
 		if k == "H":
 			h.merge({"launch": Vector2(17, -9), "wall_bounce": true, "untech_bonus": 16})
 		c.add("214" + k, {"kind": "special", "anim": "214" + k, "startup": v[0], "active": 4, "recovery": 16 if k == "L" else 18, "super_cancel": true, "sound": "cast_light",
 			"motion": {v[0] - 5: Vector2(v[1], 0)}, "friction": 0.86, "stop_on_contact": true, "hit": h})
 
+	# Único: desvía cualquier golpe o proyectil y deja vendido al rival. Los agarres lo vencen.
+	for k: String in ["U", "jU"]:
+		c.add(k, {"kind": "unique", "startup": 3, "active": 16, "recovery": 20, "parry": [3, 18], "air": k == "jU", "float_until": 14, "sound": "cast_light"})
 	c.add("throw", {"kind": "throw", "startup": 4, "active": 2, "recovery": 26, "sound": "light"})
 	c.add("super", {"kind": "super", "cost": 50, "startup": 14, "active": 40, "recovery": 28, "flash": 4, "invuln": [1, 18, "all"], "sound": "beam",
 		"projectile": {"frame": 14, "kind": "beam", "attached": true, "clashes": false, "offset": Vector2(168, -128),
@@ -140,6 +150,14 @@ static func _anims(c: CharacterData) -> void:
 		{"lean": -10.0, "hf": Vector2(-38, -14), "sw": -165.0, "hb": Vector2(40, 10), "face": "angry"},
 		{"lean": 18.0, "hip": Vector2(12, -76), "ff": Vector2(48, 0), "hf": Vector2(62, 6), "sw": 2.0, "hb": Vector2(-50, 20), "face": "angry"},
 		{"hf": Vector2(44, 34), "sw": 44.0})
+	a["4M"] = Anims.attack(mv["4M"], b, {},
+		{"lean": -14.0, "hip": Vector2(-14, -76), "hf": Vector2(-40, 0), "sw": -2.0, "hb": Vector2(48, 4), "ff": Vector2(34, 0), "fb": Vector2(-42, 0), "face": "angry"},
+		{"lean": 22.0, "hip": Vector2(16, -70), "hf": Vector2(150, -6), "sw": 1.0, "hb": Vector2(-56, 10), "ff": Vector2(58, 0), "fb": Vector2(-50, 0), "face": "shout", "sq": Vector2(1.06, 0.96)},
+		{"hf": Vector2(138, -4)})
+	var guard := {"lean": -6.0, "hip": Vector2(-6, -76), "hf": Vector2(44, -14), "sw": -102.0, "hb": Vector2(40, 22), "face": "angry"}
+	a["U"] = Anims.attack(mv["U"], b, {}, {"hf": Vector2(20, 30), "sw": -40.0}, guard, {"hf": Vector2(48, -20)})
+	a["jU"] = Anims.attack(mv["jU"], b, air, {"hf": Vector2(20, 20), "sw": -40.0, "ff": Vector2(28, -36), "fb": Vector2(-14, -30)},
+		Anims.full(Anims.full(b, guard), {"ff": Vector2(28, -36), "fb": Vector2(-14, -30)}), {})
 	a["2M"] = Anims.attack(mv["2M"], b, cr,
 		{"hip": Vector2(-12, -46), "lean": 6.0, "hf": Vector2(-30, 38), "sw": 6.0, "ff": Vector2(34, 0), "fb": Vector2(-42, 0)},
 		{"hip": Vector2(12, -42), "lean": 32.0, "hf": Vector2(66, 42), "sw": 12.0, "ff": Vector2(62, 0), "fb": Vector2(-50, 0), "hb": Vector2(-52, 6), "face": "angry"},

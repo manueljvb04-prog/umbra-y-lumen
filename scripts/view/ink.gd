@@ -206,6 +206,27 @@ static func hose(c: CanvasItem, curve: PackedVector2Array, w: float, col: Color,
 			c.draw_line(curve[i - 1] + off, curve[i] + off, hi, w * 0.22)
 
 
+## Red de pesca: óvalo de malla con plomos en el borde.
+static func draw_net(c: CanvasItem, at: Vector2, r: Vector2, ang: float, rope: Color, back := 0.0) -> void:
+	if back > 0.0:
+		disc(c, at, r, Color(rope, back))
+	for pass_: Array in [[INK, 5.0], [rope, 2.2]]:
+		for i in 5:
+			var u := (i + 1) / 6.0 * 2.0 - 1.0
+			var w := sqrt(1.0 - u * u)
+			var a := Vector2(u, -w).rotated(ang) * r
+			var b := Vector2(u, w).rotated(ang) * r
+			var d := Vector2(-w, u).rotated(ang) * r
+			var e := Vector2(w, u).rotated(ang) * r
+			c.draw_line(at + a, at + b, pass_[0], pass_[1])
+			c.draw_line(at + d, at + e, pass_[0], pass_[1])
+	var rim := ellipse_points(at, r, 14, ang)
+	stroke(c, rim, 7.0, INK, true, false)
+	stroke(c, rim, 3.0, rope, true, false)
+	for i in range(0, 14, 2):
+		ellipse(c, rim[i], Vector2(5, 5), Color("6f7a80"), 3.0)
+
+
 static func star(at: Vector2, r_in: float, r_out: float, n: int, ang := 0.0, jag := 0.0, seed_ := 0) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for i in n * 2:

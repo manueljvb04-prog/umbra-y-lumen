@@ -23,7 +23,7 @@ static func build() -> CharacterData:
 	c.throw_damage = 130
 	c.rig = {
 		"element": DARK, "scale": 1.1, "hurt_w": 82.0, "hurt_h": 222.0, "push_w": 80.0,
-		"torso": 72.0, "neck": 36.0, "arm": 82.0, "leg": 88.0, "arm_w": 20.0, "leg_w": 22.0,
+		"torso": 72.0, "neck": 36.0, "arm": 82.0, "leg": 72.0, "arm_w": 20.0, "leg_w": 22.0,
 		"blade_from": 18.0, "blade_to": 154.0,
 		"palettes": [
 			{"skin": Color("1a1018"), "hair": Color("b9ac8c"), "hair_hi": Color("dccfae"),
@@ -48,21 +48,23 @@ static func build() -> CharacterData:
 		["Decapitación", "214 + M", "Salto con golpe alto, seguro al bloqueo"],
 		["Segador", "214 + H", "Tajo a la carrera que rebota en la pared"],
 		["Eclipse Voraz", "236236 + ataque  (50 de tinta)", "Super: embestida y fauces de sombra"],
-		["Guillotina", "6H", "Golpe alto que rebota en el suelo"],
+		["Hambre de Sombra", "U", "Único: paga vida; 7 s pegando más y robando vida"],
+		["Guillotina / Siega", "6H  /  3H", "Alto que rebota en el suelo / barrido bajo que derriba"],
+		["Cadalso", "2H en el aire", "Espadazo vertical hacia abajo"],
 	]
 	return c
 
 
 static func _moves(c: CharacterData) -> void:
-	var g_l := ["5L", "2L", "5M", "2M", "5H", "2H", "6H"]
+	var g_l := ["5L", "2L", "5M", "2M", "5H", "2H", "3H", "6H"]
 	c.add("5L", {"startup": 6, "active": 3, "recovery": 8, "gatling": g_l, "special_cancel": true, "sound": "light",
 		"hit": {"boxes": [Rect2(15, -190, 115, 60)], "damage": 34, "level": 1, "push": 7.0, "proration": 0.85}})
 	c.add("2L", {"startup": 7, "active": 3, "recovery": 10, "gatling": g_l, "special_cancel": true, "sound": "light",
 		"hit": {"boxes": [Rect2(15, -44, 112, 42)], "damage": 30, "level": 0, "guard": "low", "push": 7.0, "proration": 0.8}})
-	c.add("5M", {"startup": 10, "active": 4, "recovery": 15, "gatling": ["2M", "5H", "2H", "6H"], "special_cancel": true, "sound": "heavy",
+	c.add("5M", {"startup": 10, "active": 4, "recovery": 15, "gatling": ["2M", "5H", "2H", "3H", "6H"], "special_cancel": true, "sound": "heavy",
 		"motion": {7: Vector2(8, 0)},
 		"hit": {"boxes": [Rect2(20, -190, 280, 84)], "damage": 60, "level": 3, "push": 11.0}})
-	c.add("2M", {"startup": 12, "active": 4, "recovery": 18, "gatling": ["5H", "2H"], "special_cancel": true,
+	c.add("2M", {"startup": 12, "active": 4, "recovery": 18, "gatling": ["5H", "2H", "3H"], "special_cancel": true,
 		"hit": {"boxes": [Rect2(15, -70, 270, 66)], "damage": 55, "level": 3, "guard": "low", "push": 10.0}})
 	c.add("5H", {"startup": 15, "active": 5, "recovery": 22, "special_cancel": true, "sound": "huge",
 		"motion": {11: Vector2(9, 0)},
@@ -72,12 +74,20 @@ static func _moves(c: CharacterData) -> void:
 		"hit": {"boxes": [Rect2(-5, -385, 170, 345)], "damage": 78, "level": 4, "launch": Vector2(3, -20), "untech_bonus": 9}})
 	c.add("6H", {"startup": 24, "active": 4, "recovery": 18, "sound": "huge", "motion": {10: Vector2(10, 0)},
 		"hit": {"boxes": [Rect2(10, -300, 265, 295)], "damage": 80, "level": 4, "guard": "high", "launch": Vector2(4, 8), "ground_bounce": true, "untech_bonus": 14}})
-	c.add("jL", {"startup": 6, "active": 5, "recovery": 8, "air": true, "gatling": ["jL", "jM", "jH"], "special_cancel": true, "sound": "light",
+	# Barrido a ras de suelo con todo el espadón: bajo y derriba.
+	c.add("3H", {"startup": 16, "active": 5, "recovery": 24, "special_cancel": true, "sound": "huge", "motion": {11: Vector2(9, 0)},
+		"hit": {"boxes": [Rect2(5, -78, 305, 76)], "damage": 82, "level": 4, "guard": "low", "push": 12.0, "launch": Vector2(5, -8), "knockdown": true}})
+	c.add("jL", {"startup": 6, "active": 5, "recovery": 8, "air": true, "gatling": ["jL", "jM", "jH", "j2H"], "special_cancel": true, "sound": "light",
 		"hit": {"boxes": [Rect2(10, -165, 110, 75)], "damage": 32, "level": 1, "guard": "high", "air_launch": Vector2(4, -9)}})
-	c.add("jM", {"startup": 10, "active": 5, "recovery": 13, "air": true, "gatling": ["jH"], "special_cancel": true, "jump_cancel": true, "sound": "heavy",
+	c.add("jM", {"startup": 10, "active": 5, "recovery": 13, "air": true, "gatling": ["jH", "j2H"], "special_cancel": true, "jump_cancel": true, "sound": "heavy",
 		"hit": {"boxes": [Rect2(10, -165, 260, 115)], "damage": 54, "level": 3, "guard": "high", "air_launch": Vector2(5, -10)}})
 	c.add("jH", {"startup": 13, "active": 6, "recovery": 20, "air": true, "special_cancel": true, "sound": "huge", "landing": 6,
 		"hit": {"boxes": [Rect2(-10, -280, 265, 295)], "damage": 86, "level": 4, "guard": "high", "air_launch": Vector2(6, 9), "ground_bounce": true}})
+
+	# Espadazo vertical hacia abajo: tapa lo que tiene debajo y rebota al rival contra el suelo.
+	c.add("j2H", {"startup": 14, "active": 9, "recovery": 18, "air": true, "special_cancel": true, "sound": "huge", "landing": 9,
+		"motion": {14: Vector2(1.5, 9)},
+		"hit": {"boxes": [Rect2(-45, -120, 125, 215)], "damage": 90, "level": 4, "guard": "high", "air_launch": Vector2(2, 13), "ground_bounce": true, "untech_bonus": 10}})
 
 	var waves := {"L": [9.0, 30], "M": [11.5, 36], "H": [14.0, 42]}
 	for k: String in waves:
@@ -112,6 +122,8 @@ static func _moves(c: CharacterData) -> void:
 		"motion": {13: Vector2(30, 0)}, "friction": 0.88, "stop_on_contact": true,
 		"hit": {"boxes": [Rect2(-10, -220, 320, 155)], "damage": 98, "level": 5, "push": 14.0, "chip": 0.15, "element": DARK, "launch": Vector2(18, -9), "wall_bounce": true, "untech_bonus": 14}})
 
+	# Único: paga 50 de vida y durante 7 s pega un 20 % más y roba vida.
+	c.add("U", {"kind": "unique", "startup": 16, "active": 1, "recovery": 18, "effect": {"frame": 16, "type": "hunger"}, "sound": "cast_dark"})
 	c.add("throw", {"kind": "throw", "startup": 4, "active": 2, "recovery": 26, "sound": "light"})
 	c.add("super", {"kind": "super", "cost": 50, "startup": 14, "active": 5, "recovery": 96, "flash": 4, "invuln": [1, 17, "all"], "sound": "maw",
 		"motion": {7: Vector2(34, 0)}, "friction": 0.9, "stop_on_contact": true,
@@ -172,6 +184,17 @@ static func _anims(c: CharacterData) -> void:
 		{"hip": Vector2(-4, -100), "lean": -18.0, "hf": Vector2(-8, -84), "sw": 236.0, "grip": 1.0, "ff": Vector2(44, -36), "ffa": -20.0, "face": "shout"},
 		{"hip": Vector2(24, -52), "lean": 44.0, "hf": Vector2(56, 24), "sw": 374.0, "grip": 1.0, "ff": Vector2(66, 0), "fb": Vector2(-44, 0), "face": "shout", "sq": Vector2(1.18, 0.84)},
 		{"sw": 378.0})
+	a["3H"] = Anims.attack(mv["3H"], b, cr,
+		{"hip": Vector2(-14, -46), "lean": -4.0, "hf": Vector2(-56, 40), "sw": 178.0, "grip": 0.6, "face": "angry", "sq": Vector2(1.08, 0.92)},
+		{"hip": Vector2(16, -40), "lean": 44.0, "hf": Vector2(54, 40), "sw": 7.0, "ff": Vector2(70, 0), "fb": Vector2(-60, 0), "grip": 1.0, "face": "shout", "sq": Vector2(1.14, 0.9)},
+		{"hf": Vector2(30, 24), "sw": -28.0}, {"hf": Vector2(6, 50), "sw": 92.0, "sl": 0.2})
+	a["j2H"] = Anims.attack(mv["j2H"], b, air,
+		{"ff": Vector2(30, -50), "fb": Vector2(-26, -46), "lean": -14.0, "hf": Vector2(12, -88), "sw": -92.0, "grip": 1.0, "face": "angry", "sq": Vector2(0.92, 1.1)},
+		{"ff": Vector2(-8, -48), "fb": Vector2(-40, -56), "fba": 50.0, "ffa": 30.0, "lean": 34.0, "hf": Vector2(20, 46), "sw": 92.0, "grip": 1.0, "face": "shout"},
+		{"hf": Vector2(16, 54), "sw": 96.0})
+	a["U"] = Anims.attack(mv["U"], b, {},
+		{"lean": 34.0, "hip": Vector2(-4, -50), "hb": Vector2(18, 30), "hf": Vector2(-36, 44), "sw": 160.0, "face": "angry", "sq": Vector2(1.1, 0.9)},
+		{"lean": -18.0, "hip": Vector2(-4, -84), "hb": Vector2(62, -46), "hf": Vector2(-60, 6), "sw": 158.0, "face": "shout", "sq": Vector2(0.92, 1.1)}, {})
 	a["jL"] = Anims.attack(mv["jL"], b, air,
 		{"ff": Vector2(26, -40), "fb": Vector2(-10, -30), "hb": Vector2(-30, -40)},
 		{"ff": Vector2(20, -40), "fb": Vector2(-26, -26), "lean": 28.0, "hb": Vector2(94, 26), "face": "angry"}, {"hb": Vector2(76, 60)})

@@ -14,7 +14,7 @@ signal left(reason: String)
 enum Msg { HELLO = 1, PICK, START, VOTE, SELECT, BYE, INPUT = 16 }
 
 const PORT := 45123
-const PROTOCOL := 1
+const PROTOCOL := 2
 const TIMEOUT_MS := 7000
 
 var peer: ENetMultiplayerPeer
@@ -210,8 +210,9 @@ static func fingerprint() -> int:
 			parts.append_array([id, m.startup, m.active, m.recovery, m.cost, m.friction, str(m.motion), str(m.invuln), str(m.armor), str(m.gatling), str(m.projectile), m.landing])
 			for h: HitData in m.hits:
 				parts.append_array([h.from, h.to, h.damage, h.level, h.guard, h.push, h.launch, h.air_launch, h.untech_bonus, str(h.boxes)])
-	for f: String in ["fighter", "match", "projectile", "input_buffer", "hit_data", "move"]:
-		var path := "res://scripts/core/%s.gd" % f
+	for path: String in ["core/fighter", "core/match", "core/projectile", "core/input_buffer", "core/hit_data", "core/move",
+			"characters/aurelio", "characters/morvane", "characters/salitre"]:
+		path = "res://scripts/%s.gd" % path
 		if FileAccess.file_exists(path):
 			parts.append(FileAccess.get_file_as_string(path).replace("\r", "").hash())
 	return hash(parts) & 0x7FFFFFFF

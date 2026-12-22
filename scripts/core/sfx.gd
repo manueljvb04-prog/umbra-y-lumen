@@ -8,16 +8,35 @@ var bgm := AudioStreamPlayer.new()
 var cache := {}
 var next := 0
 var song := ""
+var levels := {"general": 8, "musica": 8, "efectos": 8}   # de 0 a 10
 
 
 func _ready() -> void:
+	for n: String in ["musica", "efectos"]:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, n)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	for k: String in levels.keys():
+		set_level(k, clampi(int(Prefs.read("volumen", k, levels[k])), 0, 10), false)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
+		p.bus = "efectos"
 		add_child(p)
 		players.append(p)
+	bgm.bus = "musica"
 	add_child(bgm)
 	bgm.volume_db = -13.0
+
+
+## 10 es el volumen original; cada paso baja en proporción a lo que oye el oído.
+func set_level(k: String, v: int, save := true) -> void:
+	levels[k] = clampi(v, 0, 10)
+	var bus := 0 if k == "general" else AudioServer.get_bus_index(k)
+	AudioServer.set_bus_mute(bus, levels[k] == 0)
+	AudioServer.set_bus_volume_db(bus, linear_to_db(pow(maxf(levels[k], 0.5) / 10.0, 1.6)))
+	if save:
+		Prefs.write("volumen", k, levels[k])
 
 
 func _get_stream(n: String) -> AudioStream:

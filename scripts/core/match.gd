@@ -162,6 +162,10 @@ func _strikes() -> void:
 		var dir: int = c[4]
 		var result := f.opp.receive(hit, f, dir, f.damage_scale, c[2])
 		if f.state == Fighter.St.ATTACK:
+			if result == "parry":
+				f.hits_done[c[1]] = true
+				f.hitstop = Fighter.PARRY_FREEZE
+				continue
 			f.on_contact(c[1], result)
 			f.hitstop = hit.hitstop()
 			_corner_pushback(f, hit, dir)
@@ -204,6 +208,9 @@ func _projectile_hits() -> void:
 			at = Vector2(o.pos.x, clampf(o.pos.y - 110.0, p.rect().position.y, p.rect().end.y))
 		var data := p.final_hit if p.final_hit and p.hits_left == 1 else p.hit
 		var result := o.receive(data, p.owner, dir, p.scale, at)
+		if result == "parry":
+			p.kill()
+			continue
 		if p.owner.state == Fighter.St.ATTACK and p.owner.contact != "hit":
 			p.owner.contact = result
 		p.hitstop = 0 if p.attached else (3 if p.kind == "maw" else p.hit.hitstop())
@@ -229,7 +236,7 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 	p.hit = HitData.make(d.hit)
 	if d.has("final"):
 		p.final_hit = HitData.make(d.final)
-	for k in ["kind", "box", "hits_left", "hit_gap", "life", "delay", "attached", "clashes"]:
+	for k in ["kind", "box", "hits_left", "hit_gap", "life", "delay", "attached", "clashes", "grav", "tether"]:
 		if d.has(k):
 			p.set(k, d[k])
 	projectiles.append(p)

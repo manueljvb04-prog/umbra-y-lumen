@@ -4,7 +4,9 @@ extends Control
 
 signal chosen(what: String, value: Variant)
 
-const ROSTER := ["aurelio", "morvane"]
+const ROSTER := ["aurelio", "morvane", "salitre"]
+const VOLUMES := [["VOLUMEN GENERAL", "general"], ["MÚSICA", "musica"], ["EFECTOS", "efectos"]]
+const COLUMNS := ["TECLADO · JUGADOR 1", "TECLADO · JUGADOR 2", "MANDO · JUGADOR 1", "MANDO · JUGADOR 2"]
 const LEVELS := ["FÁCIL", "NORMAL", "DIFÍCIL"]
 
 var screen := "title"
@@ -25,6 +27,10 @@ var net_good := true
 var net_address := ""
 var net_locals: Array[String] = []
 var typed := ""
+var column := 0                  # tabla de controles que se está editando
+var listening := false           # esperando la tecla o el botón nuevo
+var cool := 0                    # frames sin leer nada tras asignar
+var home := "title"              # a dónde vuelven los ajustes
 var waiting := false             # ya he votado revancha
 var rival_waiting := false
 
@@ -49,19 +55,27 @@ func open(s: String) -> void:
 
 func items() -> Array:
 	match screen:
-		"title": return ["1 JUGADOR", "2 JUGADORES", "ENTRENAMIENTO", "JUGAR ONLINE", "DIFICULTAD: " + LEVELS[level], "CONTROLES", "SALIR"]
+		"title": return ["1 JUGADOR", "2 JUGADORES", "ENTRENAMIENTO", "JUGAR ONLINE", "DIFICULTAD: " + LEVELS[level], "AJUSTES", "SALIR"]
+		"settings": return ["VOLUMEN GENERAL", "MÚSICA", "EFECTOS", "CAMBIAR CONTROLES", "CÓMO SE JUEGA",
+			"PANTALLA COMPLETA: " + ("SÍ" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "NO"), "VOLVER"]
+		"remap":
+			var rows: Array = [COLUMNS[column]]
+			for a: int in Controls.ACTIONS: rows.append(Controls.ACTION_NAMES[a])
+			return rows + ["RESTAURAR ESTA TABLA", "VOLVER"]
 		"online": return ["CREAR PARTIDA POR INTERNET", "CREAR PARTIDA EN RED LOCAL O VPN", "UNIRSE A UNA PARTIDA", "VOLVER"]
-		"net_pause": return ["CONTINUAR", "MOVIMIENTOS", "CONTROLES", "ABANDONAR"]
+		"net_pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "ABANDONAR"]
 		"notice": return ["VOLVER"]
-		"pause": return ["CONTINUAR", "MOVIMIENTOS", "CONTROLES", "REINICIAR", "MENÚ PRINCIPAL"]
+		"pause": return ["CONTINUAR", "MOVIMIENTOS", "AJUSTES", "REINICIAR", "MENÚ PRINCIPAL"]
 		"result": return ["REVANCHA", "CAMBIAR PERSONAJE", "MENÚ PRINCIPAL"]
 	return []
 
 
 ## edges: botones recién pulsados de cada jugador.
 func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
+	if listening or cool > 0:
+		return
 	var any := e1 | e2
-	var yes := enter or bool(any & (Controls.L | Controls.S))
+	var yes := enter or bool(any & Controls.L)
 	var no := esc or bool(any & Controls.H)
 	if screen == "select":
 		_select_input(e1, e2, enter, no)
@@ -77,7 +91,7 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 		return
 	if screen in ["moves", "controls"]:
 		if any & (Controls.LEFT | Controls.RIGHT) and screen == "moves":
-			list_who = 1 - list_who
+			list_who = posmod(list_who + (1 if any & Controls.RIGHT else -1), ROSTER.size())
 			Sfx.play("ui_move")
 		if yes or no:
 			Sfx.play("ui_ok")
@@ -95,6 +109,10 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 	if screen == "title" and index == 4 and (turn != 0 or yes):
 		level = posmod(level + (turn if turn != 0 else 1), 3)
 		Sfx.play("ui_move")
+		return
+	if screen == "settings" and _settings_input(turn, yes, no):
+		return
+	if screen == "remap" and _remap_input(turn, yes, no):
 		return
 	if no and screen == "online":
 		open("title")
@@ -115,7 +133,7 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 				1: chosen.emit("mode", "versus")
 				2: chosen.emit("mode", "training")
 				3: open("online")
-				5: open("controls")
+				5: _open_settings()
 				6: chosen.emit("quit", null)
 		"online":
 			match index:
@@ -129,14 +147,14 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 			match index:
 				0: chosen.emit("resume", null)
 				1: open("moves")
-				2: open("controls")
+				2: _open_settings()
 				3: chosen.emit("net_leave", null)
 		"notice": chosen.emit("title", null)
 		"pause":
 			match index:
 				0: chosen.emit("resume", null)
 				1: open("moves")
-				2: open("controls")
+				2: _open_settings()
 				3: chosen.emit("restart", null)
 				4: chosen.emit("title", null)
 		"result":
@@ -148,8 +166,77 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 				chosen.emit(["restart", "select", "title"][index], null)
 
 
+func _open_settings() -> void:
+	home = screen
+	open("settings")
+
+
+func _settings_input(turn: int, yes: bool, no: bool) -> bool:
+	if index < 3 and turn != 0:
+		var k: String = VOLUMES[index][1]
+		Sfx.set_level(k, Sfx.levels[k] + turn)
+		Sfx.play("hit2" if k == "efectos" else "ui_ok")
+		return true
+	if no or (yes and index == 6):
+		Sfx.play("ui_ok")
+		open(home)
+		return true
+	if yes:
+		match index:
+			3: open("remap")
+			4: open("controls")
+			5: chosen.emit("fullscreen", null)
+		Sfx.play("ui_ok")
+	return true
+
+
+func _remap_input(turn: int, yes: bool, no: bool) -> bool:
+	var n := items().size()
+	if index == 0 and (turn != 0 or yes):
+		column = posmod(column + (turn if turn != 0 else 1), COLUMNS.size())
+		Sfx.play("ui_move")
+	elif no or (yes and index == n - 1):
+		Sfx.play("ui_ok")
+		open("settings")
+		index = 3
+	elif yes and index == n - 2:
+		Controls.reset_binds(column)
+		Sfx.play("ink")
+	elif yes:
+		listening = true
+		Sfx.play("ui_ok")
+	return true
+
+
+## Recoge la tecla, el botón o el gatillo que se va a asignar.
+func _capture(e: InputEvent) -> void:
+	var code := -1
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_ESCAPE:
+			listening = false
+			cool = 12
+			return
+		if column >= 2 or e.physical_keycode in Controls.RESERVED:
+			return
+		code = e.physical_keycode
+	elif column >= 2 and e is InputEventJoypadButton and e.pressed and e.button_index != JOY_BUTTON_START:
+		code = e.button_index
+	elif column >= 2 and e is InputEventJoypadMotion and e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and e.axis_value > 0.6:
+		code = Controls.AXIS + e.axis
+	if code < 0:
+		return
+	Controls.rebind(column, Controls.ACTIONS[index - 1], code)
+	listening = false
+	cool = 12
+	Sfx.play("bell", 1.4, -6.0)
+
+
 ## Escritura de la dirección: números, punto, dos puntos y pegar.
 func _input(e: InputEvent) -> void:
+	if visible and listening:
+		_capture(e)
+		get_viewport().set_input_as_handled()
+		return
 	if not (visible and e is InputEventKey and e.pressed):
 		return
 	if screen == "hosting" and e.keycode == KEY_C and net_address != "":
@@ -180,10 +267,10 @@ func _net_select_input(e: int, enter: bool, no: bool) -> void:
 			chosen.emit("net_leave", null)
 	elif not locked[side]:
 		if e & (Controls.LEFT | Controls.RIGHT):
-			picks[side] = 1 - picks[side]
+			picks[side] = posmod(picks[side] + (1 if e & Controls.RIGHT else -1), ROSTER.size())
 			Sfx.play("ui_move")
 			chosen.emit("net_pick", null)
-		if enter or e & (Controls.L | Controls.S):
+		if enter or e & Controls.L:
 			locked[side] = true
 			Sfx.play("ui_ok")
 			chosen.emit("net_pick", null)
@@ -206,9 +293,9 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 		if locked[p]:
 			continue
 		if t[1] & (Controls.LEFT | Controls.RIGHT):
-			picks[p] = 1 - picks[p]
+			picks[p] = posmod(picks[p] + (1 if t[1] & Controls.RIGHT else -1), ROSTER.size())
 			Sfx.play("ui_move")
-		if t[1] & (Controls.L | Controls.S) or (enter and p == (1 if locked[0] else 0)):
+		if t[1] & Controls.L or (enter and p == (1 if locked[0] else 0)):
 			locked[p] = true
 			Sfx.play("ui_ok")
 			break
@@ -219,6 +306,7 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 func _process(_d: float) -> void:
 	if visible:
 		clock += 1
+		cool = maxi(0, cool - 1)
 		queue_redraw()
 
 
@@ -234,6 +322,8 @@ func _draw() -> void:
 		"moves": _moves()
 		"controls": _controls()
 		"online": _online()
+		"settings": _settings()
+		"remap": _remap()
 		"hosting": _hosting()
 		"joining": _joining()
 		"net_pause": _panel_list("PARTIDA ONLINE", 520)
@@ -250,18 +340,19 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 		tt = floorf(tt / 3.0) * 3.0
 		pose = FighterView.mix(keys[0][1], keys[1][1], 0.5 - 0.5 * cos(tt / 44.0 * TAU))
 	var x := p.body_xform(pose, at, facing, size_)
-	# Capa sencilla para las poses de menú
-	draw_set_transform_matrix(x)
-	var sh := p.shoulder(pose)
-	var w := sin(clock * 0.05) * 7.0
-	var dark := cd.key == "morvane"
-	var hem: Array = [Vector2(-62 + w, 104), Vector2(-46 + w, 116), Vector2(-28 + w, 106), Vector2(-10 + w, 116), Vector2(8, 104)]
-	if dark:
-		hem = [Vector2(-84 + w, 96), Vector2(-70 + w, 128), Vector2(-54 + w, 104), Vector2(-38 + w, 136), Vector2(-20 + w, 106), Vector2(-4 + w, 128), Vector2(12, 100)]
-	var pts := PackedVector2Array([sh + Vector2(-20, 0), sh + Vector2(-46 + w * 0.5, 54)])
-	for h: Vector2 in hem: pts.append(sh + h)
-	pts.append(sh + Vector2(18, 0))
-	Ink.shape(self, pts, p.pal.cape, 5.0)
+	if cd.key != "salitre":
+		# Capa sencilla para las poses de menú
+		draw_set_transform_matrix(x)
+		var sh := p.shoulder(pose)
+		var w := sin(clock * 0.05) * 7.0
+		var dark := cd.key == "morvane"
+		var hem: Array = [Vector2(-62 + w, 104), Vector2(-46 + w, 116), Vector2(-28 + w, 106), Vector2(-10 + w, 116), Vector2(8, 104)]
+		if dark:
+			hem = [Vector2(-84 + w, 96), Vector2(-70 + w, 128), Vector2(-54 + w, 104), Vector2(-38 + w, 136), Vector2(-20 + w, 106), Vector2(-4 + w, 128), Vector2(12, 100)]
+		var pts := PackedVector2Array([sh + Vector2(-20, 0), sh + Vector2(-46 + w * 0.5, 54)])
+		for h: Vector2 in hem: pts.append(sh + h)
+		pts.append(sh + Vector2(18, 0))
+		Ink.shape(self, pts, p.pal.cape, 5.0)
 	p.draw(pose, x, clock)
 
 
@@ -294,7 +385,7 @@ func _title() -> void:
 	Ink.text(self, Vector2(-w2 / 2 - 8, 88), "&", 70, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 	draw_set_transform(Vector2.ZERO)
 	_list(Vector2(640, 354), 42, 28)
-	Ink.text_center(self, Vector2(640, 690), "WASD para moverse  ·  J o Intro para aceptar  ·  Esc para volver", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 690), "Direcciones para moverse  ·  Intro o golpe ligero para aceptar  ·  Esc para volver", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
 
 
 func _list(at: Vector2, step: float, sz: int) -> void:
@@ -311,17 +402,18 @@ func _list(at: Vector2, step: float, sz: int) -> void:
 
 func _select() -> void:
 	_backdrop()
-	Ink.text_center(self, Vector2(640, 76), "ELIGE TU ESPADA", 54, Ink.PAPER, 16)
-	for k in 2:
-		var r := Rect2(150 + k * 510, 116, 470, 490)
+	Ink.text_center(self, Vector2(640, 72), "ELIGE TU LUCHADOR", 52, Ink.PAPER, 16)
+	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42")]
+	for k in ROSTER.size():
+		var r := Rect2(48 + k * 402, 112, 380, 496)
 		var picked := [picks[0] == k, picks[1] == k and (two_players or locked[0])]
 		draw_rect(r.grow(9), Ink.INK)
-		draw_rect(r, Color("4a3522") if k == 0 else Color("33203f"))
+		draw_rect(r, fills[k])
 		draw_rect(r.grow(-7), Ink.GOLD, false, 3.0)
-		_fighter(k, Vector2(r.get_center().x + (-14 if k == 0 else 22), 512), 1 if k == 0 else -1, 1.45, "idle")
-		draw_rect(Rect2(r.position.x + 7, 518, r.size.x - 14, 81), Color(Ink.INK, 0.88))
-		Ink.text_center(self, Vector2(r.get_center().x, 556), chars[k].display_name, 34, Ink.PAPER, 0)
-		Ink.text_center(self, Vector2(r.get_center().x, 586), chars[k].epithet, 20, Ink.GOLD, 0, Ink.body())
+		_fighter(k, Vector2(r.get_center().x + [-30, 48, 4][k], 512), -1 if k == 1 else 1, [1.34, 1.24, 1.3][k], "idle")
+		draw_rect(Rect2(r.position.x + 7, 520, r.size.x - 14, 81), Color(Ink.INK, 0.9))
+		Ink.text_center(self, Vector2(r.get_center().x, 556), chars[k].display_name, 29, Ink.PAPER, 0)
+		Ink.text_center(self, Vector2(r.get_center().x, 586), chars[k].epithet, 19, Ink.GOLD, 0, Ink.body())
 		for p in 2:
 			if not picked[p]:
 				continue
@@ -331,15 +423,65 @@ func _select() -> void:
 			draw_rect(r.grow(4 + p * 9), col, false, 7.0)
 			var tag: String = "J1" if p == 0 else ("J2" if two_players else "RIVAL")
 			if online: tag = "TÚ" if p == side else "RIVAL"
-			var at := Vector2(r.position.x + 54 if p == 0 else r.end.x - 60, 150)
-			Ink.shape(self, Ink.star(at, 38, 47, 12, clock * 0.01), col, 5.0)
-			Ink.text_center(self, at + Vector2(0, 8 if tag != "RIVAL" else 6), tag, 26 if tag != "RIVAL" else 17, Ink.PAPER, 7)
+			var at := Vector2(r.position.x + 50 if p == 0 else r.end.x - 50, 150)
+			Ink.shape(self, Ink.star(at, 36, 45, 12, snappedf(clock * 0.01, 0.05)), col, 5.0)
+			Ink.text_center(self, at + Vector2(0, 8 if tag != "RIVAL" else 6), tag, 25 if tag != "RIVAL" else 16, Ink.PAPER, 7)
 			if locked[p]:
-				Ink.text_center(self, at + Vector2(0, 62), "¡LISTO!", 20, Ink.PAPER, 8)
-	var hint := "Cada jugador elige con sus direcciones y su botón ligero" if two_players else ("Elige a tu rival" if locked[0] else "Elige a tu luchador")
+				Ink.text_center(self, at + Vector2(0, 60), "¡LISTO!", 20, Ink.PAPER, 8)
+	var hint := "Cada jugador elige con sus direcciones y su golpe ligero" if two_players else ("Elige a tu rival" if locked[0] else "Elige a tu luchador")
 	if online:
 		hint = "Esperando a que elija tu rival" if locked[side] else "Elige a tu luchador  ·  Esc para salir"
 	Ink.text_center(self, Vector2(640, 690), hint, 22, Ink.PAPER, 0, Ink.body())
+
+
+func _settings() -> void:
+	_backdrop()
+	_panel(Rect2(250, 70, 780, 540))
+	Ink.text_center(self, Vector2(640, 142), "AJUSTES", 50, Ink.PAPER, 0)
+	var it := items()
+	for i in it.size():
+		var y := 206.0 + i * 57.0
+		var on := i == index
+		if on:
+			Ink.shape(self, PackedVector2Array([Vector2(292, y - 34), Vector2(990, y - 37), Vector2(986, y + 15), Vector2(288, y + 12)]), Ink.BLOOD, 5.0)
+		var col := Ink.PAPER if on else Ink.PAPER.darkened(0.2)
+		if i >= 3:
+			Ink.text_center(self, Vector2(640, y), it[i], 26, col, 8)
+			continue
+		Ink.text(self, Vector2(320, y), it[i], 24, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 8)
+		var v: int = Sfx.levels[VOLUMES[i][1]]
+		for k in 10:
+			var x := 640.0 + k * 27.0
+			var h := 12.0 + k * 1.6
+			draw_rect(Rect2(x - 2, y + 3 - h - 4, 22, h + 8), Ink.INK)
+			draw_rect(Rect2(x + 1, y + 2 - h, 16, h + 2), Ink.GOLD if k < v else Color("4a3b3f"))
+		Ink.text(self, Vector2(922, y), str(v * 10), 22, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
+	Ink.text_center(self, Vector2(640, 690), "Izquierda y derecha cambian el volumen", 18, Ink.PAPER.darkened(0.2), 0, Ink.body())
+
+
+func _remap() -> void:
+	_backdrop()
+	_panel(Rect2(200, 24, 880, 606))
+	Ink.text_center(self, Vector2(640, 80), "CAMBIAR CONTROLES", 38, Ink.PAPER, 0)
+	var it := items()
+	for i in it.size():
+		var y := 124.0 + i * 36.0
+		var on := i == index
+		if on:
+			Ink.shape(self, PackedVector2Array([Vector2(238, y - 25), Vector2(1044, y - 27), Vector2(1041, y + 10), Vector2(235, y + 8)]), Ink.BLOOD, 4.0)
+		var col := Ink.PAPER if on else Ink.PAPER.darkened(0.18)
+		if i == 0:
+			Ink.text_center(self, Vector2(640, y), "‹   " + it[i] + "   ›", 23, Color("ecc05a"), 7)
+		elif i >= it.size() - 2:
+			Ink.text_center(self, Vector2(640, y), it[i], 21, col, 7)
+		else:
+			Ink.text(self, Vector2(290, y), it[i], 21, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
+			var what := Controls.label(column, Controls.ACTIONS[i - 1])
+			if on and listening:
+				what = ("Pulsa una tecla…" if column < 2 else "Pulsa un botón…") if clock % 40 < 28 else ""
+			Ink.text(self, Vector2(660, y), what, 21, Color("ecc05a") if on else Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
+	var foot := "Esc cancela" if listening else "Intro cambia el control. Si ya estaba en uso, los dos se intercambian. El stick siempre mueve."
+	Ink.text_center(self, Vector2(640, 690), foot, 18, Ink.PAPER.darkened(0.15), 0, Ink.body())
 
 
 func _panel(r: Rect2) -> void:
@@ -365,25 +507,22 @@ func _moves() -> void:
 	Ink.text_center(self, Vector2(640, 152), cd.epithet, 20, Ink.GOLD, 0, Ink.body())
 	var y := 200.0
 	for m: Array in cd.command_list:
-		Ink.text(self, Vector2(160, y), m[0], 21, Color("ecc05a") if list_who == 0 else Color("b48be0"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 		Ink.text(self, Vector2(480, y), m[1], 19, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		Ink.text(self, Vector2(480, y + 22), m[2], 16, Ink.PAPER.darkened(0.28), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
-		y += 53.0
-	Ink.text_center(self, Vector2(640, 644), "236 = abajo, abajo-delante, delante  ·  Izquierda/derecha cambia de personaje", 17, Ink.PAPER.darkened(0.2), 0, Ink.body())
+		y += minf(53.0, 428.0 / cd.command_list.size())
+	Ink.text_center(self, Vector2(640, 644), "236 = abajo, abajo-delante, delante  ·  63214 = media luna hacia atrás  ·  ‹ › otro personaje", 17, Ink.PAPER.darkened(0.2), 0, Ink.body())
 
 
 func _controls() -> void:
 	_panel(Rect2(110, 46, 1060, 630))
 	Ink.text_center(self, Vector2(640, 108), "CONTROLES", 46, Ink.PAPER, 0)
-	var rows := [
-		["", "JUGADOR 1", "JUGADOR 2", "MANDO"],
-		["Moverse / saltar", "W A S D (o espacio)", "Flechas", "Cruceta / stick"],
-		["Ligero · Medio · Fuerte", "J · K · L", "Num 1 · 2 · 3", "X · Y · B"],
-		["Especial directo", "I", "Num 5", "A"],
-		["Dash / dash aéreo", "O  (o doble toque)", "Num 6", "RB"],
-		["Agarre", "U  (o J+K)", "Num 4", "LB"],
-		["Corte de Tinta (50)", "P  (o K+L)", "Num 0", "RT"],
-	]
+	var rows: Array = [["", "JUGADOR 1", "JUGADOR 2", "MANDO"]]
+	var one := func(col: int, list: Array) -> String:
+		return " · ".join(list.map(func(q: int) -> String: return Controls.label(col, q).get_slice(" o ", 0)))
+	for d: Array in [["Ligero · Medio · Fuerte", [Controls.L, Controls.M, Controls.H]], ["Único", [Controls.U]], ["Dash / dash aéreo", [Controls.DASH]],
+			["Agarre  (o L+M)", [Controls.THROW]], ["Corte de Tinta  (o M+H)", [Controls.CANCEL]]]:
+		rows.append([d[0], one.call(0, d[1]), one.call(1, d[1]).replace(" · Num ", " · "), one.call(2, d[1]).replace("Cuadrado / X · Triángulo / Y · Círculo / B", "Cuad. · Triáng. · Círc.")])
 	var y := 158.0
 	for r: Array in rows:
 		var head: bool = r[0] == ""
@@ -392,14 +531,16 @@ func _controls() -> void:
 		y += 38.0
 	y += 6
 	for s: String in [
-		"Especial directo: solo = proyectil · delante = antiaéreo · atrás = avance · abajo = super (pega un 20 % menos).",
+		"Único: cada personaje tiene su mecánica. Aurelio desvía, Morvane roba vida y Salitre avanza con armadura.",
+		"Supersalto: toca abajo y luego arriba. Mucho más alto, pero sin doble salto.",
 		"Bloquea manteniendo atrás; agachado contra golpes bajos, de pie contra golpes altos y aéreos.",
 		"Encadena Ligero > Medio > Fuerte > Especial > Super. En el aire: un doble salto y un dash.",
-		"El Corte de Tinta cancela cualquier ataque que haya conectado y te deja libre para seguir.",
+		"Los especiales salen con su movimiento más un golpe. Están en Pausa > Movimientos.",
+		"El Corte de Tinta (50) cancela cualquier ataque que haya conectado y te deja libre para seguir.",
 		"Tras ser lanzado, pulsa cualquier botón para recuperarte en el aire."]:
 		Ink.text(self, Vector2(150, y), s, 18, Ink.PAPER.darkened(0.1), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		y += 34.0
-	Ink.text_center(self, Vector2(640, 652), "J, Intro o Esc para volver", 17, Ink.GOLD, 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 652), "Intro o Esc para volver", 17, Ink.GOLD, 0, Ink.body())
 
 
 func _online() -> void:

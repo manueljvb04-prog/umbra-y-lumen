@@ -55,7 +55,9 @@ func _anim_for() -> String:
 		Fighter.St.KO: return "air_hurt" if f.airborne() else "down"
 		Fighter.St.WAKEUP: return "wakeup"
 		Fighter.St.TECH: return "tech" if f.airborne() else "skid"
-		Fighter.St.GRAB: return "grab"
+		Fighter.St.GRAB:
+			var own := "grab_" + str(f.data.moves[f.grab_id].anim) if f.grab_id != "" else ""
+			return own if f.data.anims.has(own) else "grab"
 		Fighter.St.THROWN: return "thrown"
 	return "idle"
 
@@ -158,10 +160,12 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 	for e in trail:
 		e[2] += 1.0
 	trail = trail.filter(func(e: Array) -> bool: return e[2] < TRAIL_LIFE)
-	if f.state != Fighter.St.ATTACK or f.move.id in ["5L", "2L", "jL", "throw", "214L"]:
+	if f.state != Fighter.St.ATTACK or f.move.id in ["5L", "2L", "jL", "throw", "214L", "U", "jU"] or not f.move.grab.is_empty() or (f.data.key == "salitre" and f.move.kind != "normal"):
 		return
 	var m := f.move
 	if m.id == "super" and f.data.key == "aurelio":
+		return
+	if f.data.key == "aurelio" and m.id == "4M" and t > m.startup:
 		return
 	if t < m.startup - 2 or t > m.startup + mini(m.active, 8) + 1:
 		return
@@ -174,6 +178,8 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 
 
 func _step_cape(frozen: bool) -> void:
+	if f.data.key == "salitre":
+		return
 	var x := xform()
 	var back := Vector2(-14, 6) if f.data.key == "aurelio" else Vector2(-24, 4)
 	var top := x * (puppet.shoulder(pose) + back)
@@ -223,11 +229,17 @@ func _draw() -> void:
 	for g: Array in ghosts:
 		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.WALL_C, 0.35 + 0.65 * g[2] / 12.0))
 	# Halo de invencibilidad / armadura
-	if f.state == Fighter.St.ATTACK and (f.move.armored_at(f.frame) or f.move.invuln_at(f.frame, false)):
+	if f.power > 0 and (f.power > 60 or clock % 8 < 4):
+		_silhouette(pose, xform(), Color("c23a4a").lerp(elem, 0.5 + 0.5 * sin(clock * 0.2)), 16.0)
+	if f.state == Fighter.St.ATTACK and (f.move.parries_at(f.frame) or f.move.invuln_at(f.frame, false)
+			or (f.move.armored_at(f.frame) and f.armor_used < f.move.armor_max)):
 		_silhouette(pose, xform(), elem.lightened(0.25), 22.0)
 	_draw_cape()
 	puppet.draw(pose, xform(), clock)
 	_draw_trail()
+	if f.trapped:
+		var squeeze := 1.0 + 0.04 * sin(clock * 0.9)
+		Ink.draw_net(self, f.pos + Vector2(0, -112), Vector2(78 * squeeze, 122 / squeeze), 0.0, Color("d8d2c0"), 0.16)
 
 
 ## Silueta simplificada para estelas de movimiento, halos y destellos.
@@ -235,7 +247,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = 48.0 if f.data.key == "aurelio" else 66.0
+	var w: float = {"aurelio": 48.0, "morvane": 66.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -244,7 +256,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 		draw_polyline(PackedVector2Array([hip, q + Vector2(0, -8)]), col, 24.0 + grow * 0.6)
 	var h: Vector2 = sh + p.hf
 	draw_line(sh, h, col, 20.0 + grow * 0.6)
-	draw_line(h, h + Vector2.from_angle(deg_to_rad(p.sw)) * puppet.rig.blade_to * p.sl, col, (16.0 if f.data.key == "aurelio" else 44.0) + grow * 0.5)
+	draw_line(h, h + Vector2.from_angle(deg_to_rad(p.sw)) * puppet.rig.blade_to * p.sl, col, {"aurelio": 16.0, "morvane": 44.0}.get(f.data.key, 9.0) + grow * 0.5)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -263,6 +275,9 @@ func _draw_cape() -> void:
 		w += sin(clock * 0.12 + i) * 2.0 * u
 		left.append(cape[i] + n * w)
 		right.append(cape[i] - n * w)
+	for i in CAPE_NODES:  # la tela se posa en el suelo, no lo atraviesa
+		left[i].y = minf(left[i].y, 2.0)
+		right[i].y = minf(right[i].y, 2.0)
 	var pal := puppet.pal
 	for i in CAPE_NODES - 1:
 		var q := [left[i], left[i + 1], right[i + 1], right[i]]
@@ -281,7 +296,8 @@ func _draw_cape() -> void:
 		var u := float(i) / (parts * 2)
 		var e := left[-1].lerp(right[-1], u)
 		var out := (22.0 + 9.0 * Ink.noise(i)) if dark else 2.0
-		hem.append(e + dir * (out if i % 2 else 0.0))
+		var tip := e + dir * (out if i % 2 else 0.0)
+		hem.append(Vector2(tip.x, minf(tip.y, 4.0)))
 	for i in range(1, hem.size() - 1, 2):
 		var col: Color = pal.cape if float(i) / hem.size() < 0.6 else pal.cape_in
 		draw_primitive(PackedVector2Array([hem[i - 1], hem[i], hem[i + 1]]), PackedColorArray([col, col, col]), PackedVector2Array())
@@ -300,7 +316,7 @@ func _draw_trail() -> void:
 		return
 	var dark := f.data.key == "morvane"
 	var glow: Color = puppet.pal.glow
-	var core: Color = Color("fff7dc") if not dark else Color("2a1236")
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2")}.get(f.data.key, Color("fff7dc"))
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]
