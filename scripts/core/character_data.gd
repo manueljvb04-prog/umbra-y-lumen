@@ -20,6 +20,7 @@ var meter_gain := 1.0
 var throw_damage := 110
 var plates_max := 0              # placas de roca que puede llevar
 var charge_max := 0              # reserva de velocidad; 0 = no la usa
+var doll: CharacterData          # segundo cuerpo (el muñeco de Filomena)
 var moves := {}
 var anims := {}
 var rig := {}                    # proporciones y paletas para FighterRig
@@ -47,4 +48,5 @@ static func _build(k: String) -> CharacterData:
 		"osario": return Osario.build()
 		"flambe": return Flambe.build()
 		"kaze": return Kaze.build()
+		"filomena": return Filomena.build()
 		_: return Aurelio.build()

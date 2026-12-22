@@ -166,7 +166,7 @@ func step() -> void:
 		speech.age += 1
 		var n := int(speech.age * 1.4)
 		if speech.age % 4 == 0 and n < speech.text.length() and speech.text[n] not in [" ", ".", ","]:
-			Sfx.play("voz", Voces.PITCH[b.game.fighters[speech.side].data.key] * (0.9 + 0.025 * (speech.text.unicode_at(n) % 9)), -5.0)
+			Sfx.play("voz", _pitch(n) * (0.9 + 0.025 * (speech.text.unicode_at(n) % 9)), -5.0)
 		if speech.age >= speech.life:
 			speech = {}
 	for p in portraits:
@@ -174,6 +174,16 @@ func step() -> void:
 	if lab:
 		lab.step(clock)
 	queue_redraw()
+
+
+## Filomena pone dos voces, y al muñeco se le mueve la boca con la suya.
+func _pitch(n: int) -> float:
+	var who: String = b.game.fighters[speech.side].data.key
+	var cut: int = speech.text.find(" — ")
+	if cut > 0 and n < cut and b.dolls[speech.side]:
+		b.dolls[speech.side].talk = 6
+		return Voces.PITCH["astilla"]
+	return Voces.PITCH[who]
 
 
 func _draw() -> void:
@@ -246,6 +256,17 @@ func _side(i: int) -> void:
 		Ink.shape(self, slab, Color("c98a55") if f.plates > k else Color("3a2c30"), 4.0)
 		if f.plates > k:
 			draw_line(o + Vector2(-5, -10), o + Vector2(4, -11), Color("ead9bd"), 3.0)
+	if f.doll:
+		# Lo que aguanta Don Astilla, o lo que le falta para volver
+		var u := float(f.doll.hp) / f.doll.data.hp
+		var fixing := f.doll.broken()
+		if fixing: u = clampf(float(f.doll.frame) / Doll.REPAIR, 0.0, 1.0)
+		Ink.shape(self, _bar(i, 330, 170, 106, 12, 0, 1, Ink.INK, 5.0), Color("2b2024"), 5.0)
+		var wood := Color("8a7a70") if fixing else (Color("d9a066") if u > 0.35 or clock % 16 < 8 else Color("e0683a"))
+		draw_colored_polygon(_bar(i, 332, 166, 108, 8, 0, maxf(0.03, u), Ink.INK, 4.0), wood)
+		var tag := "ROTO" if fixing else "ASTILLA"
+		var dw := Ink.body().get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		Ink.text(self, Vector2(_mx(i, 322) - dw if i == 0 else 958.0, 118), tag, 16, Color("f0cf9a") if not fixing else Color("f0a090"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
 	if f.power > 0:
 		# Hambre de Sombra: lo que le queda
 		var u := float(f.power) / Fighter.HUNGER_TIME

@@ -101,6 +101,11 @@ static func ease_t(kind: String, t: float) -> float:
 
 
 func sample(anim: Dictionary, t: float) -> Dictionary:
+	return at_time(anim, t, from_pose)
+
+
+## Pose de una animación en el frame t, viniendo de la pose "from".
+static func at_time(anim: Dictionary, t: float, from: Dictionary) -> Dictionary:
 	var keys: Array = anim.keys
 	if anim.has("loop"):
 		var lt := fposmod(t, float(anim.loop))
@@ -111,9 +116,9 @@ func sample(anim: Dictionary, t: float) -> Dictionary:
 				out = mix(a[1], keys[i][1], ease_t(keys[i][2], (lt - a[0]) / float(keys[i][0] - a[0])))
 				break
 		# Entrada suave al bucle desde la pose anterior
-		return mix(_unwrapped(from_pose, out), out, ease_t("o", t / 6.0)) if t < 6.0 else out
+		return mix(_unwrapped(from, out), out, ease_t("o", t / 6.0)) if t < 6.0 else out
 	var pt := 0.0
-	var pp: Dictionary = _unwrapped(from_pose, keys[0][1])
+	var pp: Dictionary = _unwrapped(from, keys[0][1])
 	for k: Array in keys:
 		if t < k[0]:
 			return mix(pp, k[1], ease_t(k[2], (t - pt) / (k[0] - pt)))
@@ -122,7 +127,7 @@ func sample(anim: Dictionary, t: float) -> Dictionary:
 	return pp
 
 
-func _unwrapped(p: Dictionary, target: Dictionary) -> Dictionary:
+static func _unwrapped(p: Dictionary, target: Dictionary) -> Dictionary:
 	var out := p.duplicate()
 	out.sw = Anims.near(p.sw, target.sw)
 	out.rot = Anims.near(p.rot, target.rot)
@@ -198,6 +203,8 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 		return
 	if f.data.key == "flambe" and (m.kind == "unique" or m.anim in ["236", "214", "j214"]):
 		return
+	if f.data.key == "filomena" and m.anim in ["236", "214", "j214", "j236", "super"]:
+		return
 	if f.data.key == "aurelio" and m.id == "4M" and t > m.startup:
 		return
 	if t < m.startup - 2 or t > m.startup + mini(m.active, 8) + 1:
@@ -218,7 +225,7 @@ func m_id_is_shoulder() -> bool:
 func _step_cape(frozen: bool) -> void:
 	if f.data.key == "osario":
 		_step_drags(frozen)
-	if f.data.key in ["salitre", "toki", "osario", "flambe"]:
+	if f.data.key in ["salitre", "toki", "osario", "flambe", "filomena"]:
 		return
 	if away:
 		cape.clear()
@@ -367,9 +374,24 @@ func _draw() -> void:
 	if f.plates > 0:
 		_draw_plates()
 	_draw_trail()
-	if f.trapped:
+	if f.trapped and f.opp.doll:
+		_draw_tangle()
+	elif f.trapped:
 		var squeeze := 1.0 + 0.04 * sin(clock * 0.9)
 		Ink.draw_net(self, f.pos + Vector2(0, -112), Vector2(78 * squeeze, 122 / squeeze), 0.0, Color("d8d2c0"), 0.16)
+
+
+## Enredado en los hilos de Filomena.
+func _draw_tangle() -> void:
+	var red: Color = Color("f0647c")
+	var squeeze := 1.0 + 0.05 * sin(clock * 0.9)
+	for i in 6:
+		var y := -34.0 - i * 30.0
+		var tilt := (Ink.noise(i * 7) - 0.5) * 34.0
+		var w := (44.0 + 10.0 * Ink.noise(i)) * squeeze
+		var line := PackedVector2Array([f.pos + Vector2(-w, y - tilt), f.pos + Vector2(-w * 0.3, y + 9), f.pos + Vector2(w * 0.4, y + 7), f.pos + Vector2(w, y + tilt)])
+		draw_polyline(line, Ink.INK, 8.0)
+		draw_polyline(line, red, 4.0)
 
 
 ## Silueta simplificada para estelas de movimiento, halos y destellos.
@@ -377,7 +399,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0, "kaze": 42.0}.get(f.data.key, 72.0)
+	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0, "kaze": 42.0, "filomena": 40.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -531,7 +553,7 @@ func _draw_trail() -> void:
 		return
 	var dark := f.data.key == "morvane"
 	var glow: Color = puppet.pal.glow
-	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6")}.get(f.data.key, Color("fff7dc"))
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6"), "filomena": Color("ffe9e4")}.get(f.data.key, Color("fff7dc"))
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]

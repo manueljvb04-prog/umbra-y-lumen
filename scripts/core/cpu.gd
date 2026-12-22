@@ -94,6 +94,10 @@ func _guard() -> int:
 		if p.owner == o and p.dying == 0 and p.age > REACTION[level] - 8 \
 				and absf(p.pos.x - me.pos.x) < 230.0 + absf(p.vel.x) * 6.0:
 			threat = true
+	var foe := o.doll
+	if foe and foe.state == Doll.St.ATTACK and absf(foe.pos.x - me.pos.x) < 190.0 + absf(foe.vel.x) * 8.0 and foe.frame <= int(foe.move.hits[-1].to) and (foe.frame >= REACTION[level] / 2 or me.state == Fighter.St.BLOCK):
+		threat = true
+		if foe.frame >= REACTION[level]: how = foe.move.hits[0].guard
 	if not threat:
 		return BACK if me.state == Fighter.St.BLOCK else 0
 	if not me.can_guard_state():
@@ -101,8 +105,9 @@ func _guard() -> int:
 	if how == "none":
 		# Imbloqueable: solo queda apartarse
 		return Controls.UP | BACK if me.actionable() and _chance(GUARD[level] * 0.4) else 0
-	if guard_serial != o.state_serial:
-		guard_serial = o.state_serial
+	var serial := o.state_serial + (foe.serial * 1000 if foe else 0)
+	if guard_serial != serial:
+		guard_serial = serial
 		guard_now = _chance(GUARD[level])
 	if me.data.key == "aurelio" and me.actionable() and not me.airborne() and parry_serial != o.state_serial:
 		parry_serial = o.state_serial
@@ -177,6 +182,9 @@ func _follow_up() -> void:
 		return
 	if who == "kaze":
 		_kaze_follow(m, hit)
+		return
+	if who == "filomena":
+		_filomena_follow(m, hit)
 		return
 	match m.id:
 		"5L", "2L":
@@ -272,6 +280,9 @@ func _ground_plan(dist: float) -> void:
 		return
 	if who == "kaze":
 		_kaze_plan(dist, r)
+		return
+	if who == "filomena":
+		_filomena_plan(dist, r)
 		return
 	if dist > 520.0:
 		if r < 0.30: _special("236", _any())
@@ -673,3 +684,89 @@ func _kaze_follow(m: Move, hit: bool) -> void:
 			if hit: _special("236", Controls.M)
 		"2H":
 			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
+
+
+## Filomena: colocar a Don Astilla al otro lado y apretar desde los dos.
+func _order(b: int, dir := 0) -> void:
+	queue.append([Controls.U | b | dir, 2])
+	queue.append([0, 2])
+
+
+func _filomena_plan(dist: float, r: float) -> void:
+	var o := me.opp
+	var d := me.doll
+	var free := d.ready()
+	var reach := absf(o.pos.x - d.pos.x)
+	var between := (o.pos.x - me.pos.x) * (o.pos.x - d.pos.x) < 0.0
+	if d.broken():
+		# Sin él, a ganar tiempo
+		if dist < 170.0 and r < 0.5: _press(Controls.L if r < 0.25 else Controls.DOWN | Controls.M)
+		elif dist < 230.0 and r < 0.6: _press(Controls.H)
+		elif r < 0.75: queue = [[BACK, rng.randi_range(10, 24)]]
+		elif dist < 300.0: queue = [[Controls.DASH | BACK, 2], [0, 14]]
+		else: wait = rng.randi_range(8, 22)
+		return
+	if o.state == Fighter.St.HIT and dist < 330.0 and _chance(0.35 + 0.2 * level):
+		# Astilla lo tiene ocupado: rematar
+		if dist < 170.0: _press(Controls.M)
+		elif dist < 205.0: _press(Controls.H)
+		else: queue = [[Controls.DASH | FWD, 2], [FWD, 4], [Controls.M, 2]]
+		return
+	if between:
+		if r < 0.16 + 0.05 * level:
+			_special("236", _any())
+			return
+		if free and reach < 130.0 and r < 0.62:
+			# Él golpea y ella entra detrás
+			_order([Controls.L, Controls.M, Controls.H][rng.randi() % 3])
+			if dist < 175.0: _press(Controls.DOWN | Controls.M if _chance(0.5) else Controls.M)
+			elif dist < 330.0: queue.append_array([[Controls.DASH | FWD, 2], [FWD, 6], [Controls.M, 2]])
+			return
+	elif reach > 230.0 and d.planted and absf(d.pos.x - me.pos.x) > 200.0 and r < 0.3:
+		queue = [[Controls.U, 3], [0, 6]]
+		return
+	if free and reach < 120.0 and r < 0.30:
+		_order([Controls.L, Controls.M, Controls.H][rng.randi() % 3])
+		return
+	if dist > 520.0:
+		if r < 0.62: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(8, 18)]]
+		elif r < 0.84: queue = [[FWD, rng.randi_range(12, 26)]]
+		else: wait = rng.randi_range(4, 14)
+	elif dist > 190.0:
+		if free and reach < 520.0 and r < 0.42:
+			# Cada lanzamiento tiene su distancia; detrás entra ella
+			_special("214", Controls.M if reach > 350.0 else (Controls.L if _chance(0.6) else Controls.H))
+			queue.append_array([[0, 18], [Controls.DASH | FWD, 2], [FWD, 8]])
+		elif r < 0.48: _press(Controls.H)
+		elif r < 0.64: queue = [[Controls.DASH | FWD, 2], [FWD, 7], [Controls.M, 2]]
+		elif r < 0.76: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 2]]
+		elif r < 0.88: queue = [[FWD, 10]]
+		else: queue = [[BACK, rng.randi_range(6, 14)]]
+	else:
+		if r < 0.46: _press(Controls.L)
+		elif r < 0.62: _press(Controls.DOWN | Controls.L)
+		elif r < 0.72 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.80: _press(FWD | Controls.H)
+		elif r < 0.94: _press(Controls.M)
+		else: queue = [[Controls.DASH | BACK, 2], [0, 14]]
+
+
+func _filomena_follow(m: Move, hit: bool) -> void:
+	var d := me.doll
+	var near := absf(me.opp.pos.x - d.pos.x) < 130.0 and d.ready()
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M":
+			if near and _chance(0.6): _order(Controls.L if hit else Controls.M)
+			if hit and _chance(0.4): _press(Controls.DOWN | Controls.H)
+			else: _press(Controls.H if _chance(0.6) else Controls.DOWN | FWD | Controls.H)
+		"5H":
+			if d.ready() and _chance(0.7): _special("214", Controls.H if hit else _any())
+			else: _special("236", Controls.M)
+		"3H":
+			if d.ready(): _special("214", Controls.M)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
+		"236":
+			if hit: _press(Controls.H if me.opp.trapped else Controls.M)

@@ -25,7 +25,7 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "streak", "pos": e.pos, "size": big * 1.9, "col": col, "life": 10, "rot": (0.0 if e.dir > 0 else PI)})
 			for i in 4 + e.level * 2:
 				var a := randf_range(-1.1, 1.1) + (0.0 if e.dir > 0 else PI)
-				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp", "fire": "tongue", "petal": "petal"}.get(e.element, "drop"), "pos": e.pos,
+				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp", "fire": "tongue", "petal": "petal", "wood": "chunk"}.get(e.element, "drop"), "pos": e.pos,
 					"vel": Vector2.from_angle(a) * randf_range(6, 15), "size": randf_range(5, 12), "life": randi_range(12, 24), "grav": 0.4, "col": col, "spin": 0.2})
 		"block", "armor":
 			add({"kind": "guard", "pos": e.pos, "size": 46.0, "life": 12, "col": Color("7fa6b8") if e.type == "block" else Ink.VIOLET})
@@ -70,7 +70,10 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "ring", "pos": e.pos, "size": 210.0, "life": 24, "col": Color("c23a4a")})
 		"trap":
 			add({"kind": "ring", "pos": e.pos, "size": 130.0, "life": 16, "col": _elem("water")})
-			_splash(e.pos, 8, 9.0)
+			if e.get("by", "") == "filomena":
+				_ribbons(e.pos, 9)
+			else:
+				_splash(e.pos, 8, 9.0)
 		"splash":
 			_splash(e.pos + Vector2(0, -50), 14, 13.0)
 			add({"kind": "ring", "pos": e.pos + Vector2(0, -50), "size": 110.0, "life": 15, "col": _elem("water")})
@@ -109,6 +112,24 @@ func handle(e: Dictionary) -> void:
 		"dodge":
 			add({"kind": "ring", "pos": e.pos, "size": 150.0, "life": 20, "col": _elem("petal")})
 			_blossom(game.fighters[e.fighter].pos + Vector2(0, -110), 12, 8.0)
+		"wire":
+			add({"kind": "ring", "pos": e.pos, "size": 120.0, "life": 14, "col": _elem("thread")})
+			_ribbons(e.pos, 7)
+		"doll":
+			match e.what:
+				"hurt", "break":
+					var n := 5 if e.what == "hurt" else 18
+					add({"kind": "burst", "pos": e.pos, "size": 40.0 if n == 5 else 84.0, "col": _elem("wood"), "life": 13})
+					for i in n:
+						add({"kind": "chunk", "pos": e.pos + Vector2(randf_range(-16, 16), randf_range(-20, 20)), "vel": Vector2(e.dir * randf_range(1, 9), -randf_range(3, 13)), "size": randf_range(5, 12), "life": randi_range(18, 34), "grav": 0.7, "col": _elem("wood").lerp(Color("7a5432"), randf()), "spin": 0.2})
+				"mend":
+					add({"kind": "ring", "pos": e.pos + Vector2(0, -60), "size": 110.0, "life": 18, "col": Ink.GOLD})
+					for i in 6: add({"kind": "spark4", "pos": e.pos + Vector2(randf_range(-40, 40), -randf_range(10, 120)), "vel": Vector2(0, -1.5), "size": 12.0, "life": 22, "col": Ink.GOLD, "spin": 0.1})
+				"stay", "come":
+					add({"kind": "ring", "pos": e.pos + Vector2(0, -4), "size": 74.0, "life": 13, "col": _elem("thread" if e.what == "stay" else "light"), "flat": true})
+				"move":
+					if e.id in ["roll", "leap", "spin"]:
+						for i in 4: _puff(e.pos + Vector2(randf_range(-26, 26), -6), Vector2(randf_range(-4, 4), -randf_range(0.5, 2)), randf_range(9, 16))
 		"clutch":
 			add({"kind": "ring", "pos": e.pos + Vector2(0, -14), "size": 70.0, "life": 12, "col": _elem("soul"), "flat": true})
 			_chunks(e.pos + Vector2(0, -6), 4, 6.0, -PI * 0.5)
@@ -143,7 +164,13 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "rays", "pos": e.pos, "size": 520.0, "life": 40, "col": glows[e.fighter]})
 			add({"kind": "ring", "pos": e.pos, "size": 260.0, "life": 30, "col": glows[e.fighter]})
 		"projectile":
-			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else ("light" if e.kind in ["sun", "beam"] else ("soul" if e.kind in ["soul", "corpse", "parade"] else ("fire" if e.kind in ["flame", "hoop", "firework", "phoenix", "blast"] else "earth"))))))})
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else ("light" if e.kind in ["sun", "beam"] else ("soul" if e.kind in ["soul", "corpse", "parade"] else ("fire" if e.kind in ["flame", "hoop", "firework", "phoenix", "blast"] else ("thread" if e.kind == "strings" else "earth")))))))})
+
+
+## Cabos de hilo que salen volando.
+func _ribbons(at: Vector2, n: int) -> void:
+	for i in n:
+		add({"kind": "ribbon", "pos": at, "vel": Vector2.from_angle(randf() * TAU) * randf_range(3, 10), "size": randf_range(16, 34), "life": randi_range(14, 26), "grav": 0.3, "col": _elem("thread"), "spin": randf_range(-0.2, 0.2)})
 
 
 ## Pétalos de cerezo al viento.
@@ -170,7 +197,7 @@ func _puff(at: Vector2, v: Vector2, size: float) -> void:
 
 
 func _elem(e: String) -> Color:
-	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5"), "earth": Color("b5703a"), "soul": Color("7fd374"), "fire": Color("ee7a2c"), "petal": Color("ee92ab")}.get(e, Color("d8743a"))
+	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5"), "earth": Color("b5703a"), "soul": Color("7fd374"), "fire": Color("ee7a2c"), "petal": Color("ee92ab"), "thread": Color("e8506a"), "wood": Color("c98f52")}.get(e, Color("d8743a"))
 
 
 func step(frozen: bool) -> void:
@@ -191,7 +218,7 @@ func step(frozen: bool) -> void:
 			if g.burn > 0 and clock % 3 == 0:
 				add({"kind": "tongue", "pos": g.pos + Vector2(randf_range(-32, 32), -randf_range(10, 190)), "vel": Vector2(-g.vel.x * 0.1, -randf_range(1.5, 3.5)), "size": randf_range(12, 22) * minf(1.0, 0.4 + g.burn / 120.0), "life": 18, "col": glows[1 - i]})
 		for p in game.projectiles:
-			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm", "pillar", "colossus", "quake", "rock", "boulder", "soul", "corpse", "parade", "flame", "hoop", "firework", "phoenix", "blast"]:
+			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm", "pillar", "colossus", "quake", "rock", "boulder", "soul", "corpse", "parade", "flame", "hoop", "firework", "phoenix", "blast", "strings"]:
 				var at := p.rect().get_center() if p.kind != "beam" else p.pos + Vector2(p.facing * randf_range(40, 800), randf_range(-60, 60))
 				add({"kind": "spark4" if p.kind != "wave" else "shadow", "pos": at + Vector2(randf_range(-20, 20), randf_range(-25, 25)), "vel": Vector2(-p.facing * 1.5, -1.0),
 					"size": randf_range(6, 13), "life": 20, "col": glows[p.owner.index], "spin": 0.12})
@@ -224,6 +251,7 @@ func _draw() -> void:
 			"firework": _firework(p, fade)
 			"phoenix": _phoenix(p, fade)
 			"blast": _blast(p, fade)
+			"strings": _strings(p, fade)
 			"corpse": _corpse(p, fade)
 			"parade": _parade(p, fade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -301,6 +329,13 @@ func _part(p: Dictionary) -> void:
 					else: Ink.fill(self, pts, lay[1])
 				for i in 5:
 					Ink.ellipse(self, at + Vector2((i - 2) * w * 0.42, -h + 8.0 * sin(clock + i * 2.0)), Vector2(w * 0.36, w * 0.32), Color("d6f2ee"), 4.5)
+		"ribbon":
+			var L: float = p.size * (1.0 - u * 0.6)
+			var dir := Vector2.from_angle(p.rot + p.seed)
+			var line := PackedVector2Array()
+			for k in 7: line.append(at + dir * L * (k / 6.0 - 0.5) + dir.orthogonal() * sin(k * 1.4 + p.age * 0.3) * 6.0)
+			draw_polyline(line, Color(Ink.INK, 1.0 - u * u), 6.5)
+			draw_polyline(line, Color(p.col, 1.0 - u * u), 3.0)
 		"petal":
 			var s: float = p.size * (1.0 - u * u)
 			if s > 2.0:
@@ -614,6 +649,48 @@ func _hoop(p: Projectile, fade: float) -> void:
 	for i in 11:
 		var a := TAU * i / 11.0 + 0.2
 		Ink.flame(self, at + Vector2(cos(a), sin(a)) * r + Vector2(0, 6), 10.0 * s, 32.0 * s, clock / 3 + i, cols[0], cols[1], 4.0)
+
+
+## Función de Gala: una cruceta gigante baja del telar y mueve al rival como a un muñeco.
+func _strings(p: Projectile, fade: float) -> void:
+	var o := p.owner.opp
+	var down := FighterView.ease_t("o", minf(1.0, p.age / 10.0)) * fade
+	var last := p.hits_left <= 1
+	var beat := (p.age / 8) % 2
+	var tilt := (0.34 if beat == 0 else -0.34) * minf(1.0, p.age / 12.0)
+	var top := Vector2(p.pos.x, lerpf(-900.0, -455.0 + (46.0 if last else 0.0), down))
+	var held_ := o.in_hitstun() and absf(o.pos.x - p.pos.x) < 150.0
+	var red := _elem("thread")
+	Ink.disc(self, p.pos + Vector2(0, 5), Vector2(92, 13) * down, Color(red, 0.45))
+	var turn := Transform2D(tilt, top)
+	for i in 5:
+		var a: Vector2 = turn * Vector2((i - 2) * 58.0, 8)
+		var b := p.pos + Vector2((i - 2) * 34.0, -30.0 - 26.0 * (i % 2) + 12.0 * sin(clock * 0.2 + i))
+		if held_:
+			b = o.pos + [Vector2(-46, -120), Vector2(-20, -20), Vector2(0, -200), Vector2(24, -20), Vector2(50, -130)][i]
+		var line := PackedVector2Array()
+		for k in 9:
+			var u := k / 8.0
+			line.append(a.lerp(b, u) + Vector2(sin(u * 9.0 + clock * 0.8) * (3.0 if held_ else 10.0) * sin(u * PI), 0))
+		draw_polyline(line, Ink.INK, 8.0)
+		draw_polyline(line, red, 4.0)
+		draw_polyline(line, Color("ffe9e4"), 1.5)
+		if not held_: Ink.arc(self, b + Vector2(0, 8), 8.0, 0, TAU, 12, red, 4.0)
+	# La cruceta, con una mano enguantada en cada extremo
+	draw_set_transform_matrix(turn)
+	for q: Array in [[Vector2(-150, 0), Vector2(150, 0)], [Vector2(0, -46), Vector2(0, 38)]]:
+		draw_line(q[0], q[1], Ink.INK, 36.0)
+		draw_line((q[0] as Vector2) * 0.96, (q[1] as Vector2) * 0.96, Color("b98d5a"), 24.0)
+		draw_line((q[0] as Vector2) * 0.9 + Vector2(-5, -6), (q[1] as Vector2) * 0.9 + Vector2(-5, -6), Color("dcb884"), 5.0)
+	Ink.ellipse(self, Vector2.ZERO, Vector2(17, 17), Color("e2b04a"), 5.0)
+	for s: float in [-1.0, 1.0]:
+		var h := Vector2(118 * s, -4)
+		draw_line(h + Vector2(0, -26), h + Vector2(12 * s, -190), Ink.INK, 58.0)
+		draw_line(h + Vector2(0, -26), h + Vector2(12 * s, -190), Color("463a57"), 46.0)
+		draw_line(h + Vector2(-27, -36), h + Vector2(27, -36), Color("c43a50"), 12.0)
+		Ink.ellipse(self, h, Vector2(33, 29), Color("efe6d4"), 6.0)
+		for k in 3: draw_line(h + Vector2(-14 + k * 13, 4), h + Vector2(-14 + k * 13, 22), Ink.INK, 4.0)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## Fénix: pájaro de fuego con cresta, pico y dos alas que baten.
@@ -944,6 +1021,13 @@ func _boxes() -> void:
 		for r: Rect2 in f.hitboxes():
 			draw_rect(r, Color(0.95, 0.1, 0.1, 0.35))
 			draw_rect(r, Color(0.75, 0.0, 0.0), false, 3.0)
+	for f in game.fighters:
+		if f.doll and not f.doll.broken():
+			draw_rect(f.doll.hurtbox(), Color(0.3, 0.75, 0.95, 0.22))
+			draw_rect(f.doll.hurtbox(), Color(0.3, 0.75, 0.95), false, 2.0)
+			for r: Rect2 in f.doll.hitboxes():
+				draw_rect(r, Color(0.9, 0.2, 0.2, 0.35))
+				draw_rect(r, Color(0.9, 0.2, 0.2), false, 2.0)
 	for p in game.projectiles:
 		draw_rect(p.rect(), Color(0.95, 0.1, 0.1, 0.3 if p.active() else 0.08))
 		draw_rect(p.rect(), Color(0.75, 0, 0), false, 3.0)

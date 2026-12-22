@@ -33,6 +33,7 @@ var tip := {}                    # Kime: {from, hit}: a partir de esa distancia 
 var tip_hits: Array = []         # las mismas ventanas de golpe, ya mejoradas
 var dodge := false               # esquivar algo con su invencibilidad da Kime
 var pierce: Array = []           # [desde, hasta]: los proyectiles no le dan
+var wire := {}                   # tirón de hilos: {from, to, band, hit}, golpea entre Filomena y su muñeco
 var through := {}                # proyectil en que se convierte su llamarada al cruzar el aro
 var swing := {}                  # trapecio: {from, to, reach, low, rise}
 var landing_shot := {}           # proyectil que suelta al caer al suelo
@@ -62,6 +63,9 @@ static func make(id_: String, d: Dictionary) -> Move:
 		elif k == "grab":
 			m.grab = d.grab.duplicate()
 			m.grab.hit = HitData.make(d.grab.hit)
+		elif k == "wire":
+			m.wire = d.wire.duplicate()
+			m.wire.hit = HitData.make(d.wire.hit)
 		else:
 			assert(k in m, "Move sin campo: " + k)
 			m.set(k, d[k])

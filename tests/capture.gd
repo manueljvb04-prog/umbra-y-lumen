@@ -89,14 +89,14 @@ func menus() -> void:
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
 	for k in 3:
-		m.menu.picks = [7, 6]
+		m.menu.picks = [8, 7]
 		m.menu.open("stage")
-		m.menu.index = [8, 0, 9][k]
+		m.menu.index = [9, 0, 10][k]
 		for i in 40: await get_tree().process_frame
 		await snap("menu_stage_%d" % k)
 	for s: String in ["select", "moves", "controls", "settings", "remap"]:
 		m.menu.open(s)
-		if s == "moves": m.menu.list_who = 6
+		if s == "moves": m.menu.list_who = 8
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
 
@@ -531,13 +531,13 @@ func stageperf() -> void:
 ## Presentaciones completas, frase de victoria y gestos.
 func shows() -> void:
 	var who := Menu.ROSTER
-	for i in 4:
-		var pair := [who[i * 2], who[i * 2 + 1]]
+	for i in 5:
+		var pair := [who[i * 2], who[(i * 2 + 1) % 9]]
 		var m: Node = load("res://scenes/main.tscn").instantiate()
 		add_child(m)
 		m.last_pair = pair
 		m.mode = "versus"
-		m.place = Stage.NAMES.keys()[i * 2 + int(i == 3)]
+		m.place = Stage.NAMES.keys()[i * 2]
 		m.fresh = true
 		m.iris.r = 850.0
 		m.start_battle()
@@ -569,8 +569,8 @@ func shows() -> void:
 ## Burla, espera, victoria y poca vida de los seis.
 func gestures() -> void:
 	for id: String in ["taunt", "fidget", "win", "tired"]:
-		for i in 4:
-			var b := _battle(Menu.ROSTER[i * 2], Menu.ROSTER[i * 2 + 1], "versus", 400)
+		for i in 5:
+			var b := _battle(Menu.ROSTER[i * 2], Menu.ROSTER[(i * 2 + 1) % 9], "versus", 400)
 			for f in b.game.fighters:
 				match id:
 					"taunt": f.start_move("taunt")
@@ -706,3 +706,46 @@ func phoenix() -> void:
 	while me.state == Fighter.St.ATTACK: _run(b, 0, 0, 1)
 	_run(b, 0, 0, 7)
 	await _shot(b, "fen_3_blast")
+
+
+func theatre() -> void:
+	place = "teatro"
+	var b := _battle("filomena", "aurelio", "versus", 420)
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	_run(b, 0, 0, 40)
+	await _shot(b, "fil_0_idle")
+	me.start_move("214M")
+	_run(b, 0, 0, 24)
+	await _shot(b, "fil_1_leap")
+	_run(b, 0, 0, 70)
+	me.doll.pos.x = o.pos.x + 190
+	me.start_move("236M")
+	_run(b, 0, 0, 16)
+	await _shot(b, "fil_2_wire")
+	_run(b, 0, 0, 90)
+	me.doll.pos.x = o.pos.x + 90
+	_run(b, 0, 0, 5)
+	me.doll.start("L")
+	me.start_move("5M")
+	_run(b, 0, 0, 12)
+	await _shot(b, "fil_3_both")
+	_run(b, 0, 0, 90)
+	o.pos.x = me.pos.x + 330
+	me.doll.pos.x = o.pos.x + 170
+	me.start_move("236H")
+	_run(b, 0, 0, 44)
+	await _shot(b, "fil_4_tangle")
+	_run(b, 0, 0, 120)
+	me.doll.hp = 10
+	o.pos.x = me.pos.x + 420
+	me.doll.pos.x = o.pos.x - 110
+	o.start_move("5H")
+	_run(b, 0, 0, 60)
+	await _shot(b, "fil_5_broken")
+	_run(b, 0, 0, 40)
+	me.meter = 100
+	o.pos.x = me.pos.x + 380
+	me.start_move("super")
+	_run(b, 0, 0, 84)
+	await _shot(b, "fil_6_super")

@@ -74,6 +74,17 @@ static func add(c: CharacterData) -> void:
 			for k in 5:
 				idle.append([10 + k * 14, {"hf": Vector2(40, -30 if k % 2 else 14), "sw": -62.0 + 360.0 * ceilf(k / 2.0), "hb": Vector2(30, 10 if k % 2 else -26), "head": -12.0 if k % 2 else 0.0, "face": "happy"}])
 			idle.append([82, {"sw": 658.0}])
+		"filomena":
+			# Saluda al público con el abanico mientras él hace lo propio
+			var bow := {"lean": 32.0, "head": 12.0, "hf": Vector2(-40, 30), "sw": 170.0, "fan": 1.0, "hb": Vector2(56, 10), "hip": hip + Vector2(-6, 8), "ff": Vector2(36, 0), "face": "happy"}
+			var wave := {"hf": Vector2(24, -40), "sw": -70.0, "fan": 1.1, "lean": -4.0, "face": "happy"}
+			win = [wave, Anims.full(wave, {"sw": -40.0}), wave, bow, bow]
+			beat = 20
+			# Se tapa la boca: no ha sido ella
+			var hide := {"hf": Vector2(34, -30), "sw": -88.0, "fan": 1.0, "head": 6.0, "face": "smug"}
+			tease = [[10, hide], [30, Anims.full(hide, {"sw": -78.0})], [46, hide]]
+			var air_ := {"hf": Vector2(30, -8), "sw": -60.0, "fan": 1.0}
+			idle = [[12, air_], [22, Anims.full(air_, {"sw": -84.0})], [32, air_], [42, Anims.full(air_, {"sw": -84.0})], [52, air_], [62, Anims.full(air_, {"sw": -84.0, "face": "happy"})], [74, air_]]
 		"kaze":
 			# Junta los pies y saluda
 			var stand := {"hip": hip + Vector2(2, -13), "ff": Vector2(14, 0), "fb": Vector2(-14, 0), "hf": Vector2(4, 58), "hb": Vector2(14, 58), "lean": 0.0, "face": "calm"}

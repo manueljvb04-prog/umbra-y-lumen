@@ -26,6 +26,7 @@ var data: CharacterData
 var game: Match
 var opp: Fighter
 var buf := InputBuffer.new()
+var doll: Doll                   # solo Filomena
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -66,6 +67,7 @@ var landing_lag := 4
 var stun := 0
 var crouching := false
 var guard_flash := 0
+var doll_block := false          # lo último que bloqueé venía del muñeco
 var throw_protect := 0
 var tech_bits := 0
 var bounce_ground := false
@@ -86,6 +88,7 @@ func setup(i: int, d: CharacterData, m: Match) -> void:
 	index = i
 	data = d
 	game = m
+	doll = Doll.new(self) if d.doll else null
 
 
 func reset_round(x: float) -> void:
@@ -108,6 +111,9 @@ func reset_round(x: float) -> void:
 	clear_combo()
 	buf.reset()
 	set_state(St.INTRO)
+	doll_block = false
+	if doll:
+		doll.reset()
 
 
 func set_state(s: int) -> void:
@@ -200,7 +206,10 @@ func can_guard_state() -> bool:
 		or (state == St.AIRDASH and frame > 12)
 
 
-func would_block(hit: HitData, from_dir: int) -> bool:
+func would_block(hit: HitData, from_dir: int, by_doll := false) -> bool:
+	# Dos cuerpos a la vez: quien acaba de cubrirse de uno no pierde la guardia con el otro.
+	if state == St.BLOCK and frame <= 10 and by_doll != doll_block and hit.guard != "none":
+		return true
 	if not can_guard_state():
 		return false
 	if state != St.BLOCK and not holding_back(from_dir):
@@ -356,7 +365,8 @@ func _ground_neutral() -> void:
 	if buf.held(Controls.UP) and not held:
 		_start_jump()
 		return
-	var dd := buf.dash_dir(facing)
+	var reins := doll != null and doll.reined()
+	var dd := 0 if reins else buf.dash_dir(facing)
 	if dd != 0 and (held or soaked()):
 		buf.consume_dash()
 		dd = 0
@@ -374,12 +384,12 @@ func _ground_neutral() -> void:
 	if state == St.SKID and frame < 6:
 		vel.x *= 0.75
 		return
-	var x := buf.rel_x(facing)
+	var x := 0 if reins else buf.rel_x(facing)
 	if buf.held(Controls.DOWN):
 		vel.x *= 0.6
 		_change(St.CROUCH)
 	elif x != 0:
-		vel.x = facing * (data.walk_f if x > 0 else -data.walk_b) * (0.45 if held or soaked() else 1.0)
+		vel.x = facing * (data.walk_f if x > 0 else -data.walk_b) * (0.45 if held or soaked() else 1.0) * (0.8 if doll and doll.broken() else 1.0)
 		_change(St.WALK)
 	else:
 		vel.x *= 0.6
@@ -554,6 +564,11 @@ func _can_afford(id: String) -> bool:
 	return meter >= data.moves[id].cost and charge >= data.moves[id].charge
 
 
+## Pulsado para mí: con el Único mantenido, el golpe era para el muñeco.
+func _mine(b: int) -> bool:
+	return buf.pressed(b) and not (doll and buf.press_bits[b] & Controls.U)
+
+
 ## Traduce el buffer de entrada a un identificador de movimiento (o "").
 func _wanted_move(where: String) -> String:
 	var air := where == "air"
@@ -569,9 +584,9 @@ func _wanted_move(where: String) -> String:
 			and not (power > 0 and not data.moves[pre + "U"].effect.is_empty()):
 		# Con el charco puesto, el mismo botón es zambullirse en él.
 		return "UD" if puddle_time > 0 and data.moves.has("UD") else pre + "U"
-	var l := buf.pressed(Controls.L)
-	var m := buf.pressed(Controls.M)
-	var h := buf.pressed(Controls.H)
+	var l := _mine(Controls.L)
+	var m := _mine(Controls.M)
+	var h := _mine(Controls.H)
 	if not (l or m or h):
 		if not air and buf.pressed(Controls.THROW):
 			return "throw"
@@ -635,6 +650,19 @@ func _effect(type: String) -> void:
 			for p in game.undead_of(self):
 				p.obey(move.effect)
 				game.emit({"type": "obey", "pos": p.pos, "kind": p.kind, "fighter": index})
+			return
+		"send":
+			if doll: doll.send(move.effect.id)
+			return
+		"zip":
+			# Por los hilos hasta el muñeco; sin él, un picado corto
+			var v := Vector2(facing * 13.0, 9.0)
+			if doll and not doll.broken():
+				var way := doll.pos + Vector2(0, -40) - pos
+				if absf(way.x) > 60.0:
+					v = Vector2(clampf(way.x / 15.0, -26.0, 26.0), clampf(way.y / 15.0, 2.0, 16.0))
+					facing = 1 if v.x > 0.0 else -1
+			vel = v
 			return
 		"lift":
 			# Reaparece en el aire con un dash disponible.
@@ -938,8 +966,9 @@ func _grab() -> void:
 # --- Recibir golpes ----------------------------------------------------------
 
 ## Resuelve un golpe. Devuelve "hit", "block" o "armor".
-func receive(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector2) -> String:
-	# dir: hacia dónde empuja el golpe
+func receive(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector2, doll_side := 0) -> String:
+	# dir: hacia dónde empuja el golpe. doll_side: si pega el muñeco, de qué lado está
+	# Filomena; uno se cubre siempre respecto a ella.
 	if state == St.ATTACK and move.parries_at(frame):
 		game.emit({"type": "parry", "pos": at, "fighter": index})
 		gain_meter(15.0)
@@ -953,7 +982,8 @@ func receive(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector
 			vel = Vector2.ZERO
 			set_state(St.IDLE)
 		return "parry"
-	if would_block(hit, -dir):
+	if would_block(hit, doll_side if doll_side != 0 else -dir, doll_side != 0):
+		doll_block = doll_side != 0
 		_apply_block(hit, attacker, dir, scale, at)
 		return "block"
 	# Placa de roca: se rompe en su lugar. Los golpes más fuertes las arrancan todas.
@@ -1004,7 +1034,7 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 	# Escalado: cada golpe del combo hace un 9% menos, con suelo del 25%.
 	var prorate := maxf(0.25, (combo_prorate if combo_hits > 1 else 1.0) * _decay(combo_hits - 1))
 	var dmg := maxi(1, int(round(hit.damage * scale * prorate * (1.1 if counter else 1.0)
-		* (1.2 if attacker.power > 0 else 1.0))))
+		* (1.2 if attacker.power > 0 else 1.0) * (0.85 if attacker.doll and attacker.doll.broken() else 1.0))))
 	if attacker.power > 0:
 		attacker.hp = mini(attacker.data.hp, attacker.hp + int(dmg * 0.3))
 	combo_damage += dmg
@@ -1034,7 +1064,7 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 		vel = Vector2(0, -2.0) if was_air else Vector2.ZERO
 		bounce_ground = false
 		bounce_wall = false
-		game.emit({"type": "trap", "pos": pos + Vector2(0, -110)})
+		game.emit({"type": "trap", "pos": pos + Vector2(0, -110), "by": attacker.data.key})
 	elif was_air or hit.launch != Vector2.ZERO or ko:
 		var v := hit.launch if not was_air or hit.launch != Vector2.ZERO else hit.air_launch
 		if ko and v == Vector2.ZERO:

@@ -175,6 +175,33 @@ func _flambe(v: FighterView, t: float, i: int) -> void:
 		Sfx.play("cast_fire", 1.0)
 
 
+func _filomena(v: FighterView, t: float, i: int) -> void:
+	# Entra arrastrando al muñeco inerte; un tirón y él despierta, saluda y se queja
+	var dv: DollView = battle.dolls[i]
+	var walk := 46.0
+	var limp: Dictionary = dv.d.data.anims.limp.keys[2][1]
+	var stand: Dictionary = dv.d.data.anims.idle.keys[0][1]
+	dv.staged = true
+	if t < walk:
+		v.shift.x = -v.f.facing * 430.0 * (1.0 - t / walk)
+		dv.shift = Vector2(v.shift.x - v.f.facing * 26.0, 0)
+		v.pose = v.sample(v.f.data.anims.walk_f, t + 6.0)
+		dv.pose = Anims.full(limp, {"head": limp.head + sin(t * 0.5) * 10.0})
+		return
+	var u := t - walk
+	var tug := _p(v, {"hb": Vector2(40, -66), "lean": -10.0, "hip": Vector2(0, -86), "face": "smug"})
+	var bow := _p(v, {"lean": 30.0, "head": 10.0, "hf": Vector2(50, 40), "sw": 20.0, "fan": 1.0, "hip": Vector2(-4, -70), "ff": Vector2(34, 0), "face": "happy"})
+	_play(v, [[0, _p(v, {}), "h"], [7, tug, "o"], [16, _p(v, {}), "s"], [28, bow, "o"], [38, bow, "s"], [52, _p(v, {}), "s"]], u)
+	var hop := clampf((u - 5.0) / 13.0, 0.0, 1.0)
+	dv.shift = Vector2(-v.f.facing * 26.0 * (1.0 - hop), -120.0 * 4.0 * hop * (1.0 - hop))
+	dv.pose = FighterView.at_time({"keys": [[5, limp, "h"], [11, Anims.full(stand, {"hf": Vector2(50, -40), "hb": Vector2(-46, -40), "ff": Vector2(36, -16), "fb": Vector2(-36, -16), "face": "shout"}), "o"], [18, Anims.full(stand, {"sq": Vector2(1.15, 0.85), "face": "shout"}), "i"], [28, Anims.full(stand, {"lean": 46.0, "head": 20.0, "hf": Vector2(40, 40), "hb": Vector2(-40, 10)}), "o"],
+		[36, Anims.full(stand, {"lean": -14.0, "head": -12.0, "hf": Vector2(-22, 26), "hb": Vector2(-10, 26), "face": "angry"}), "s"], [52, stand, "s"]]}, u, limp)
+	if _cue(i, t, 52): Sfx.play("order_doll")
+	if _cue(i, t, 64):
+		Sfx.play("zap_wood", 0.9)
+		for k in 4: fx._puff(dv.d.pos + Vector2(k * 12 - 18, -6), Vector2(k * 2 - 3, -1), 13.0)
+
+
 func _kaze(v: FighterView, t: float, i: int) -> void:
 	# Un remolino de pétalos la descubre meditando. Se levanta, saluda y se pone en guardia
 	var at := v.f.pos

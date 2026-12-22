@@ -24,7 +24,7 @@ var proration := 1.0             # penalización si inicia el combo
 var chip := 0.0
 var burn := 0                    # frames que deja ardiendo a quien lo recibe
 var meter := 1.0               # multiplica la tinta que gana quien golpea
-var element := "steel"           # steel | light | dark | water | volt | earth | soul | fire | petal
+var element := "steel"           # steel | light | dark | water | volt | earth | soul | fire | petal | thread | wood
 
 
 static func make(d: Dictionary) -> HitData:

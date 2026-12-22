@@ -8,7 +8,7 @@ var fails := 0
 var checks := 0
 
 
-const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze"]
+const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena"]
 
 
 func _ready() -> void:
@@ -78,6 +78,8 @@ func rules() -> void:
 			[[[Controls.THROW, 0, 1]], "throw"], [[[Controls.L | Controls.M, 0, 1]], "throw"],
 			[[[Controls.L, 0, 1], [Controls.L | Controls.M, 0, 2]], "throw"]]:
 			var m := new_match(who, "morvane", 700)
+			if t[1] == "U" and m.fighters[0].doll:
+				continue              # su Único son las riendas del muñeco
 			play(m, t[0])
 			play(m, [[0, 0, 1]])
 			var mv := m.fighters[0].move
@@ -149,7 +151,7 @@ func rules() -> void:
 		top[0] = 0
 		var see := func() -> void: top[0] = maxi(top[0], mc.fighters[1].combo_hits)
 		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | (F if who in ["voltia", "flambe"] else B), 0, 1], [F if who in ["voltia", "flambe"] else B, 0, 1], [(F if who in ["voltia", "flambe"] else B) | Controls.L, 0, 2], [0, 0, 60]], see)
-		ok(top[0] >= (3 if who == "osario" else 4), "%s: gatling de 4 golpes, salieron %d" % [who, top[0]])
+		ok(top[0] >= (3 if who in ["osario", "filomena"] else 4), "%s: gatling de 4 golpes, salieron %d" % [who, top[0]])
 		# 2H, salto cancelado, jM, jH
 		var mj := new_match(who, "aurelio", 110)
 		top[0] = 0
@@ -688,6 +690,7 @@ func novelties() -> void:
 	personality()
 	circus()
 	karate()
+	puppets()
 	# Controles: cambiar, intercambiar y restaurar
 	Controls.rebind(0, Controls.U, KEY_X)
 	ok(Controls.binds[0][Controls.U] == [KEY_X], "asignar X al Único")
@@ -805,6 +808,149 @@ func training() -> void:
 	ok(k[1].last_move == "5M" and k[1].last_damage == 48 and k[0].advantage == 1, "datos del golpe: %s %d %+d" % [k[1].last_move, k[1].last_damage, k[0].advantage])
 
 
+func puppets() -> void:
+	# Mantener el Único y un golpe es orden para el muñeco; ella no se mueve
+	for t: Array in [[Controls.L, "L"], [Controls.M, "M"], [Controls.H, "H"]]:
+		var m := new_match("filomena", "aurelio", 130)
+		var d := m.fighters[0].doll
+		play(m, [[0, 0, 25]])
+		var hers := false
+		var his := ""
+		for i in 70:
+			m.tick(Controls.U | t[0] if i in [2, 3] else 0, 0)
+			hers = hers or m.fighters[0].state == Fighter.St.ATTACK
+			if d.move: his = d.move.id
+		ok(his == t[1] and not hers, "U + %s mueve al muñeco (%s) y no a ella" % [t[1], his])
+		ok(m.fighters[1].hp < 1000, "%s del muñeco acierta desde su lado" % t[1])
+	# Sin el Único, el golpe es de ella
+	var ma := new_match("filomena", "aurelio", 130)
+	play(ma, [[0, 0, 2], [Controls.L, 0, 2]])
+	ok(ma.fighters[0].state == Fighter.St.ATTACK and ma.fighters[0].doll.move == null, "L a secas es de Filomena")
+	# Toque: se planta y vuelve
+	var mt := new_match("filomena", "aurelio", 700)
+	var dt := mt.fighters[0].doll
+	play(mt, [[Controls.U, 0, 4], [0, 0, 3]])
+	ok(dt.planted, "un toque lo planta")
+	var post := dt.pos.x
+	play(mt, [[B, 0, 50]])
+	ok(absf(dt.pos.x - post) < 2.0 and absf(mt.fighters[0].pos.x - dt.pos.x) > 120.0, "plantado no la sigue")
+	play(mt, [[Controls.U, 0, 4], [0, 0, 60]])
+	ok(not dt.planted and absf(mt.fighters[0].pos.x - dt.pos.x) < Doll.HEEL + 12.0, "otro toque lo trae")
+	# Riendas: con el Único mantenido anda él y ella se queda
+	var x0 := mt.fighters[0].pos.x
+	play(mt, [[Controls.U, 0, 10]])
+	x0 = mt.fighters[0].pos.x
+	post = dt.pos.x
+	play(mt, [[Controls.U | F, 0, 40], [0, 0, 5]])
+	ok(dt.pos.x > post + 150.0 and absf(mt.fighters[0].pos.x - x0) < 3.0 and dt.planted, "las riendas lo mueven a él: %d" % (dt.pos.x - post))
+	# ¡A escena!: rueda y salto acaban al otro lado del rival
+	for id: String in ["214L", "214M", "214H"]:
+		var m := new_match("filomena", "aurelio", 190 if id != "214M" else 260)
+		m.fighters[0].start_move(id)
+		play(m, [[0, 0, 90]])
+		ok(m.fighters[1].hp < 1000, id + " acierta")
+		ok(m.fighters[0].doll.planted and (id == "214H" or m.fighters[0].doll.pos.x > m.fighters[1].pos.x - 20.0), "%s lo deja detrás: %d y rival en %d" % [id, m.fighters[0].doll.pos.x, m.fighters[1].pos.x])
+	# Tirón de Hilos: solo golpea a quien esté en medio
+	for id: String in ["236L", "236M", "236H"]:
+		for mid_ in [true, false]:
+			var m := new_match("filomena", "aurelio", 330)
+			var d := m.fighters[0].doll
+			d.pos.x = m.fighters[1].pos.x + (160.0 if mid_ else -120.0)
+			d.planted = true
+			var wired := false
+			var gap := absf(m.fighters[1].pos.x - m.fighters[0].pos.x)
+			var tied := false
+			m.fighters[0].start_move(id)
+			for i in 45:
+				m.tick(0, 0)
+				tied = tied or m.fighters[1].trapped
+				for e in m.take_events(): wired = wired or e.type == "wire"
+			ok(wired == mid_ and (m.fighters[1].hp < 1000) == mid_, "%s con el rival %s" % [id, "en medio" if mid_ else "fuera"])
+			if mid_ and id == "236M": ok(absf(m.fighters[1].pos.x - m.fighters[0].pos.x) < gap - 120.0, "M lo atrae")
+			if mid_ and id == "236H": ok(tied, "H lo enreda")
+	# Romperlo, sus consecuencias y la reparación
+	var mb := new_match("filomena", "aurelio", 420)
+	var db := mb.fighters[0].doll
+	db.planted = true
+	db.pos.x = mb.fighters[1].pos.x - 110.0
+	var hits := 0
+	for i in 5:
+		if db.broken(): break
+		mb.fighters[1].start_move("5H")
+		play(mb, [[0, 0, 60]])
+		db.pos.x = mb.fighters[1].pos.x - 110.0
+		hits += 1
+	ok(db.broken() and hits >= 2, "se rompe tras %d golpes fuertes" % hits)
+	ok(mb.fighters[0].hp == mb.fighters[0].data.hp, "y a ella no le duele")
+	mb.fighters[0].start_move("214L")
+	play(mb, [[0, 0, 40], [Controls.U | Controls.L, 0, 2], [0, 0, 20]])
+	ok(db.broken() and mb.fighters[0].state == Fighter.St.IDLE, "roto no obedece")
+	play(mb, [[0, 0, Doll.REPAIR]])
+	ok(not db.broken() and db.hp == db.data.hp, "se arregla solo")
+	# Un proyectil se gasta en él
+	var mp := new_match("filomena", "aurelio", 500)
+	mp.fighters[0].doll.planted = true
+	mp.fighters[0].doll.pos.x = mp.fighters[0].pos.x + 200.0
+	mp.fighters[1].start_move("236M")
+	play(mp, [[0, 0, 90]])
+	ok(mp.fighters[0].hp == mp.fighters[0].data.hp and mp.fighters[0].doll.hp < mp.fighters[0].doll.data.hp, "el muñeco para un proyectil")
+	# Si la golpean a ella, él se desploma y su ataque se corta
+	var ml := new_match("filomena", "aurelio", 110)
+	ml.fighters[0].doll.start("H")
+	ml.fighters[1].start_move("5L")
+	play(ml, [[0, 0, 14]])
+	ok(ml.fighters[0].in_hitstun() and ml.fighters[0].doll.state == Doll.St.LIMP, "al golpearla se desploma")
+	play(ml, [[0, 0, 60]])
+	ok(ml.fighters[0].doll.state == Doll.St.IDLE, "y luego se levanta")
+	# Guardia justa: cubrirse respecto a ella aunque él pegue por la espalda
+	var mg := new_match("filomena", "aurelio", 330)
+	var dg := mg.fighters[0].doll
+	dg.planted = true
+	dg.pos.x = mg.fighters[1].pos.x + 90.0
+	play(mg, [[0, B, 3]])
+	dg.pos.x = mg.fighters[1].pos.x + 90.0
+	dg.start("L")
+	play(mg, [[0, B, 40]])
+	ok(mg.fighters[1].hp == 1000, "se bloquea hacia atrás de Filomena")
+	# Bajo de ella y alto de él en el mismo instante: basta con cubrirse de uno
+	var both := HitData.make({"damage": 40, "guard": "high", "level": 3})
+	var low_ := HitData.make({"damage": 40, "guard": "low", "level": 3})
+	var mh := new_match("filomena", "aurelio", 150)
+	play(mh, [[0, B | Controls.DOWN, 4]])
+	var side := 1 if mh.fighters[0].pos.x > mh.fighters[1].pos.x else -1
+	ok(mh.fighters[1].receive(low_, mh.fighters[0], 1, 1.0, Vector2.ZERO) == "block" and mh.fighters[1].receive(both, mh.fighters[0], -1, 1.0, Vector2.ZERO, side) == "block", "alto y bajo a la vez se bloquean")
+	play(mh, [[0, B | Controls.DOWN, 70]])
+	ok(mh.fighters[1].receive(both, mh.fighters[0], -1, 1.0, Vector2.ZERO, side) == "hit", "pero el alto solo sí abre la guardia baja")
+	# Tramoya: vuela hasta él
+	var mz := new_match("filomena", "aurelio", 700)
+	mz.fighters[0].doll.planted = true
+	mz.fighters[0].doll.pos.x = mz.fighters[0].pos.x + 380.0
+	mz.fighters[0].pos.y = -220.0
+	mz.fighters[0].set_state(Fighter.St.AIR)
+	var from_ := mz.fighters[0].pos.x
+	mz.fighters[0].start_move("j236")
+	play(mz, [[0, 0, 45]])
+	ok(mz.fighters[0].pos.x > from_ + 280.0 and mz.fighters[0].state == Fighter.St.IDLE, "Tramoya avanza %d" % (mz.fighters[0].pos.x - from_))
+	# Super
+	var mu := new_match("filomena", "aurelio", 400)
+	mu.fighters[0].meter = 100
+	mu.fighters[0].start_move("super")
+	play(mu, [[0, 0, 220]])
+	ok(mu.fighters[1].hp < 850 and mu.fighters[1].hp > 650, "Función de Gala: %d de daño" % (1000 - mu.fighters[1].hp))
+	# Rebobinar el combate deja al muñeco igual
+	var mr := new_match("filomena", "aurelio", 200)
+	mr.fighters[0].start_move("214H")
+	play(mr, [[0, 0, 20]])
+	var shot := StateIO.save(mr)
+	var sum := StateIO.checksum(shot)
+	play(mr, [[0, 0, 40]])
+	var after := StateIO.checksum(StateIO.save(mr))
+	StateIO.restore(mr, shot)
+	ok(StateIO.checksum(StateIO.save(mr)) == sum, "la foto guarda al muñeco")
+	play(mr, [[0, 0, 40]])
+	ok(StateIO.checksum(StateIO.save(mr)) == after, "y al repetir sale lo mismo")
+
+
 func karate() -> void:
 	var kz := CharacterData.load_by_key("kaze")
 	# Ni un proyectil
@@ -862,8 +1008,8 @@ func karate() -> void:
 		ok((m.fighters[0].hp == kz.hp) == t[1], "%s contra proyectil: vida %d" % [t[0], m.fighters[0].hp])
 	# Cuadrícula de selección
 	var mn := Menu.new()
-	ok(mn._roam(0, Controls.DOWN) == 4 and mn._roam(4, Controls.DOWN) == 0 and mn._roam(1, Controls.UP) == 5, "arriba y abajo cambian de fila")
-	ok(mn._roam(7, Controls.RIGHT) == 0 and mn._roam(0, Controls.LEFT) == 7 and mn._roam(3, Controls.RIGHT) == 4, "los lados recorren todos")
+	ok(mn._roam(0, Controls.DOWN) == 5 and mn._roam(5, Controls.DOWN) == 0 and mn._roam(4, Controls.DOWN) == 8 and mn._roam(1, Controls.UP) == 6, "arriba y abajo cambian de fila")
+	ok(mn._roam(8, Controls.RIGHT) == 0 and mn._roam(0, Controls.LEFT) == 8 and mn._roam(4, Controls.RIGHT) == 5, "los lados recorren todos")
 	# Ajustes guardados por la 0.5.1 con números
 	for t: Array in [[0, 0], [3, 3], [8, Stage.NAMES.size()], ["ciudad", 4], ["", 0], ["sala", Stage.NAMES.size()]]:
 		Prefs.write("combate", "escenario", t[0])
@@ -1313,7 +1459,7 @@ func flow() -> void:
 	await _wait(3)
 
 
-## part: 1 los cinco primeros, 2 los cruces de Osario, 3 los de Flambé, 4 los de Kaze, 0 todos.
+## part: 1 los cinco primeros, 2 los cruces de Osario, 3 los de Flambé, 4 los de Kaze, 5 los de Filomena, 0 todos.
 func soak(seed_: int, part := 0) -> void:
 	# CPU contra CPU: busca bloqueos, valores imposibles y combos infinitos.
 	var max_combo := 0
@@ -1326,7 +1472,7 @@ func soak(seed_: int, part := 0) -> void:
 	var dealt := {}
 	var route := [[], []]
 	var best: Array = []
-	for n in range([0, 0, 20, 30, 42][part], [56, 20, 30, 42, 56][part]):
+	for n in range([0, 0, 20, 30, 42, 56][part], [72, 20, 30, 42, 56, 72][part]):
 		var pair: Array = [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
 			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"],
 			["toki", "aurelio"], ["morvane", "toki"], ["toki", "salitre"], ["voltia", "toki"], ["aurelio", "toki"], ["toki", "morvane"], ["salitre", "toki"], ["toki", "voltia"],
@@ -1335,7 +1481,9 @@ func soak(seed_: int, part := 0) -> void:
 			["flambe", "aurelio"], ["morvane", "flambe"], ["flambe", "salitre"], ["voltia", "flambe"], ["flambe", "toki"], ["osario", "flambe"],
 			["aurelio", "flambe"], ["flambe", "morvane"], ["salitre", "flambe"], ["flambe", "voltia"], ["toki", "flambe"], ["flambe", "osario"],
 			["kaze", "aurelio"], ["morvane", "kaze"], ["kaze", "salitre"], ["voltia", "kaze"], ["kaze", "toki"], ["osario", "kaze"], ["kaze", "flambe"],
-			["aurelio", "kaze"], ["kaze", "morvane"], ["salitre", "kaze"], ["kaze", "voltia"], ["toki", "kaze"], ["kaze", "osario"], ["flambe", "kaze"]][n]
+			["aurelio", "kaze"], ["kaze", "morvane"], ["salitre", "kaze"], ["kaze", "voltia"], ["toki", "kaze"], ["kaze", "osario"], ["flambe", "kaze"],
+			["filomena", "aurelio"], ["morvane", "filomena"], ["filomena", "salitre"], ["voltia", "filomena"], ["filomena", "toki"], ["osario", "filomena"], ["filomena", "flambe"], ["kaze", "filomena"],
+			["aurelio", "filomena"], ["filomena", "morvane"], ["salitre", "filomena"], ["filomena", "voltia"], ["toki", "filomena"], ["filomena", "osario"], ["flambe", "filomena"], ["filomena", "kaze"]][n]
 		var m := Match.new()
 		m.setup(CharacterData.load_by_key(pair[0]), CharacterData.load_by_key(pair[1]))
 		var c1 := CpuPlayer.new(m.fighters[0], 1 + n % 2, seed_ * 100 + n)
@@ -1358,7 +1506,7 @@ func soak(seed_: int, part := 0) -> void:
 			for e in m.take_events():
 				if e.type == "hit":
 					var by := m.fighters[1 - e.fighter]
-					var k: String = by.data.key.left(1) + ":" + (by.move.id if by.move else "otros")
+					var k: String = by.data.key.left(3) + ":" + ("muñeco" if e.element == "wood" else (by.move.id if by.move else "otros"))
 					dealt[k] = dealt.get(k, 0) + e.damage
 					if m.fighters[e.fighter].combo_hits <= 1: route[e.fighter] = []
 					route[e.fighter].append(k)
@@ -1386,7 +1534,7 @@ func net(seed_: int) -> void:
 	rng.seed = seed_
 	for cfg: Array in [[0, 0.0, 0], [45, 0.05, 20], [110, 0.15, 70], [180, 0.25, 120]]:
 		var lag: int = cfg[0]
-		var duo: Array = ["kaze", ALL[(seed_ + lag) % 8]]
+		var duo: Array = ["filomena", ALL[(seed_ + lag) % 9]]
 		var games: Array = []
 		var rolls: Array = []
 		var cpus: Array = []

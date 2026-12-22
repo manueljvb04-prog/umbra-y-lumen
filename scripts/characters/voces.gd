@@ -3,8 +3,9 @@ extends RefCounted
 ## Lo que dicen los personajes. Todo el texto está aquí: se puede retocar sin miedo.
 
 ## Tono del parloteo de cada uno (1 = normal, menos = más grave).
-const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22, "kaze": 1.32}
+const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22, "kaze": 1.32, "filomena": 1.12, "astilla": 1.8}
 
+## Filomena habla por dos: lo que va antes de la raya lo dice Don Astilla.
 ## Antes del combate. "a>b": empieza hablando a y responde b.
 const TALK := {
 	"aurelio>aurelio": ["Buena postura. Demasiado buena.", "Uno de los dos es un reflejo. Espero no ser yo."],
@@ -35,6 +36,15 @@ const TALK := {
 	"kaze>toki": ["Maestro Toki, ¿un consejo?", "No te muevas. Funciona."],
 	"osario>kaze": ["Tiene el pulso bajísimo. ¿Seguro que no es clienta mía?", "Se llama respirar. Pruébelo."],
 	"flambe>kaze": ["¡Una patada alta! ¡El público adora las patadas altas!", "La primera es gratis. La segunda la cobro."],
+	"filomena>filomena": ["¡Ese de ahí me ha copiado la cara! — Y esa señora, el sombrero.", "¡El original soy yo! — Qué situación tan incómoda."],
+	"filomena>aurelio": ["¡Eh, rubio! ¿Eso es pelo o un flan? — Discúlpele, caballero.", "No hay ofensa, señora. Y es pelo. Todo pelo."],
+	"morvane>filomena": ["Una dama y su juguete. ¿Cuál de los dos gritará primero?", "¡Tu sastre, cuando te vea! — Don Astilla, por favor."],
+	"salitre>filomena": ["Ese muñeco tiene que flotar de maravilla.", "¡Y tú también, barril! — Le ruego que no se lo tenga en cuenta."],
+	"voltia>filomena": ["¿Hilos? ¿En serio? ¡Si ya existe la radio!", "¡A esta se le ha cruzado un cable! — Qué bochorno, señorita."],
+	"filomena>toki": ["¡Mira, un pisapapeles! — Perdónele. Ha viajado poco.", "Madera. Se pudre. Espero."],
+	"osario>filomena": ["Buenas tardes. ¿El pequeño es de pino? Trabajo mucho el pino.", "¡Que no me mida! ¡Socorro! — Calma. Es deformación profesional."],
+	"filomena>flambe": ["¡Tú, antorcha, ni te acerques! — Compréndalo. Es de madera.", "¡Madame, le prometo que hoy no estornudo!"],
+	"kaze>filomena": ["Dos cuerpos y una sola intención. Interesante.", "¡Esta rompe tablas! ¡TABLAS! — Respire, Don Astilla. Como ella."],
 	"flambe>flambe": ["¡Imposteur! ¡Ese bigote es mío!", "Mon cher, el mío es natural. El tuyo lleva pegamento."],
 	"flambe>aurelio": ["¡Mesdames et messieurs, con ustedes: un señor en leotardos!", "Es una armadura. Y vos, caballero, estáis ardiendo."],
 	"flambe>morvane": ["¡Qué tenebroso! ¿Has pensado en hacer de villano, a sueldo?", "Ya lo hago gratis. Por vocación."],
@@ -61,11 +71,14 @@ const WIN := {
 		"toki": "¡Vuelve cuando aprendas a volar, mon rocher!", "aurelio": "Bonito tupé. El mío alumbra."},
 	"kaze": {"*": ["Medio paso. Esa era toda la diferencia.", "Tú golpeaste nueve veces. Yo, una.", "Otra vez, desde el principio. Y respira."],
 		"voltia": "Correr no es llegar.", "morvane": "Espada grande, ángulo pequeño.", "flambe": "Mucho vuelo. Poco aterrizaje."},
+	"filomena": {"*": ["¡Y sin despeinarme! — Si no tienes pelo, querido.", "¡Que pase el siguiente! — Gracias por asistir a nuestra función.", "¿He estado bien? — Has estado insoportable. Como siempre."],
+		"osario": "¡De pino, dice! ¡Soy de haya! — Enhorabuena, Don Astilla.", "flambe": "¡Que alguien apague a ese señor! — Con educación, por favor.", "toki": "¡He ganado a una pared! — Y qué orgulloso está."},
 	"osario": {"*": ["Descanse en paz. Pero no aquí, que está recién fregado.", "Su plaza está lista. Tiene vistas a un ciprés.", "Mis muchachos le han cogido cariño."],
 		"flambe": "Le avisé: sin red.", "voltia": "Preciosa radiografía la suya, por cierto.", "toki": "Lo apunto como «lápida, usada»."},
 }
 
 const TAUNT := {
+	"filomena": ["¡Buuu! ¡Fuera! — Don Astilla...", "¡Más torpe y no naces! — Discúlpele."],
 	"aurelio": ["Después de vos.", "Tomaos vuestro tiempo."], "morvane": ["Acércate. Si puedes.", "Qué aburrimiento."],
 	"salitre": ["¡Huele a cena!", "¿Eso es todo, sardina?"], "voltia": ["¡Taaarde!", "¿Te mando un telegrama?"],
 	"kaze": ["Ven. Medio paso más.", "Corrige esa guardia."], "flambe": ["¿Hace frío o soy yo?", "¡Et voilà!"], "toki": ["Zzz...", "Espero."], "osario": ["Siguiente, por favor.", "Vaya eligiendo caja."],

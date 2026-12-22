@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.6.0. No hay nada hecho que esté sin publicar.
+Publicado en GitHub: 0.7.0. No hay nada hecho que esté sin publicar.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -33,6 +33,8 @@ Versiones:
          Compatible online con la 0.5.0.
 - 0.6.0  Sensei Kaze y el Dojo de los Cerezos, selección en cuadrícula de 4 x 2 y el fénix
          de Flambé. No es compatible online con las anteriores.
+- 0.7.0  Madame Filomena y Don Astilla, el Teatro del Hilo Rojo y selección en dos filas.
+         No es compatible online con las anteriores.
 
 
 3. PENDIENTE
@@ -104,6 +106,18 @@ SENSEI KAZE - Pétalos - Fundamentos y footsies - 900
   golpe lleva Kime a cualquier distancia. Esquivar al aire no da nada.
   Contrapeso: tiene poca vida, y fallar una patada larga la deja vendida.
 
+MADAME FILOMENA Y DON ASTILLA - Hilos - Puppet - 1000
+  Ventrílocua seria y elegante con un muñeco de madera deslenguado. Son dos cuerpos: ella
+  sola pega poco, y su juego es pillar al rival entre los dos.
+  Único mantenido: los golpes y las direcciones son para él. Un toque: se queda o vuelve.
+  214 lo lanza (rueda, salta o gira). 236 tira de los hilos y golpea a quien esté en medio
+  (derriba, atrae o enreda). 236 en el aire: ella vuela hasta él.
+  Él aguanta 160 de daño. Si lo rompen tarda 7 segundos en volver, y ella pega un 15 % menos
+  y anda más despacio. A su lado se va reparando.
+  Para que sea justo: uno se cubre siempre respecto a ella, y quien acaba de bloquear a un
+  cuerpo no pierde la guardia con el otro. Si la golpean a ella, él se desploma.
+  En los diálogos, lo que va antes de la raya lo dice él.
+
 ESCENARIOS (uno por personaje, en scripts/view/stages/)
   Almenas del Alba (Aurelio): amanecer sobre un castillo.
   Catedral Rota (Morvane): arcos góticos, rosetón y una luna enorme.
@@ -113,6 +127,7 @@ ESCENARIOS (uno por personaje, en scripts/view/stages/)
   Camposanto Danzante (Osario): los esqueletos del fondo bailan al ritmo de la música.
   Gran Circo Ceniza (Flambé): carpa, trapecios y un público que bota con la música.
   Dojo de los Cerezos (Kaze): madera, papel y un jardín al que le llueven pétalos.
+  Teatro del Hilo Rojo (Filomena): decorado de cartón, con un sol con cara y olas de manivela.
   Se eligen en su propia pantalla, tras los personajes, con vista previa animada. Los
   combates y la práctica recuerdan cada uno el suyo. También se cambian al vuelo desde la
   pausa y desde el menú de entrenamiento. En el online no se
@@ -123,7 +138,8 @@ PERSONALIDAD
   Cada uno tiene su entrada: Aurelio saluda, Morvane brota de su sombra, a Salitre lo
   escupe un géiser, Voltia se pasa de largo, Toki cae del cielo, Osario sale de su tumba y
   Flambé llega en trapecio y
-  a Kaze la descubre meditando un remolino de pétalos.
+  a Kaze la descubre meditando un remolino de pétalos. Filomena arrastra al muñeco inerte
+  y lo despierta de un tirón.
   Antes del primer asalto hablan entre ellos: hay un diálogo para cada cruce, también
   contra uno mismo. Se salta con cualquier golpe y no sale en las revanchas locales.
   Hablan en parloteo de cartoon, cada uno con su tono. No hay voces grabadas.
@@ -195,7 +211,7 @@ Para añadir un personaje hay que tocar:
 - tests/capture.tscn y tests/zoom.tscn sacan capturas para revisar el arte.
 - Último equilibrio medido entre CPU: Osario gana 36 de 70 contra los demás. Entre los
   otros cinco, de 40 (medido antes de llegar Flambé, que gana 29 de 72, y
-  Kaze, que gana 43 de 84): Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
+  Kaze, que gana 43 de 84, y Filomena, 40 de 96): Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
 - Voltia puede rendir bastante más en manos de una persona que en las de la CPU.
 
 

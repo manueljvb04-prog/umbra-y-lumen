@@ -85,6 +85,10 @@ El botón **Único** es una mecánica propia de cada uno.
 - **Sensei Kaze** (pétalos, 900): karateka de fundamentos, sin proyectiles. *Kime:* 5M, 2M, 6M, 5H y 3H pegan más si
   conectan con la punta (`tip` en su ficha). *Único, Tai Sabaki:* esquiva; si esquiva algo de verdad, el siguiente golpe
   lleva Kime a cualquier distancia. 236M y 236H atraviesan proyectiles (`pierce`).
+- **Madame Filomena y Don Astilla** (hilos, 1000): ventrílocua con un segundo cuerpo (`scripts/core/doll.gd`, dibujado por
+  `scripts/view/doll_view.gd`). *Único:* mantenido, le pasa golpes y direcciones al muñeco; un toque lo planta o lo llama.
+  214 lo lanza y 236 tira de los hilos (`wire`) contra quien esté entre los dos. Si lo rompen tarda 7 s en volver y ella
+  pega menos. El rival se cubre siempre respecto a Filomena, y bloquear a un cuerpo protege un instante del otro.
 
 Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++` (ver `_tiers` en `toki.gd`).
 
@@ -92,7 +96,7 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd`, `kaze.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd`, `kaze.gd`, `filomena.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |

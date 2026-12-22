@@ -4,8 +4,8 @@ extends Control
 
 signal chosen(what: String, value: Variant)
 
-const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze"]
-const PER_ROW := 4
+const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena"]
+const PER_ROW := 5
 const DIRS := Controls.LEFT | Controls.RIGHT | Controls.UP | Controls.DOWN
 const VOLUMES := [["VOLUMEN GENERAL", "general"], ["MÚSICA", "musica"], ["EFECTOS", "efectos"]]
 const COLUMNS := ["TECLADO · JUGADOR 1", "TECLADO · JUGADOR 2", "MANDO · JUGADOR 1", "MANDO · JUGADOR 2"]
@@ -460,7 +460,7 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 		tt = floorf(tt / 3.0) * 3.0
 		pose = FighterView.mix(keys[0][1], keys[1][1], 0.5 - 0.5 * cos(tt / 44.0 * TAU))
 	var x := p.body_xform(pose, at, facing, size_)
-	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe", "kaze"]:
+	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena"]:
 		# Capa sencilla para las poses de menú
 		c.draw_set_transform_matrix(x)
 		var sh := p.shoulder(pose)
@@ -483,6 +483,23 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 				c.draw_line(tail[i - 1], tail[i], q[0], 20.0 - i * 3.0 + q[1])
 				Ink.dot(c, tail[i], (20.0 - i * 3.0 + q[1]) * 0.5, q[0])
 	p.draw(pose, x, clock)
+	if cd.doll:
+		_companion(cd, p, pose, x, at - Vector2(facing * 74.0 * size_, 0), facing, size_, palette, c)
+
+
+## Don Astilla, al lado de su dueña también en los menús.
+func _companion(cd: CharacterData, lady: Puppet, lady_pose: Dictionary, lx: Transform2D, at: Vector2, facing: int, size_: float, palette: int, c: CanvasItem) -> void:
+	var q := Puppet.new(c, cd.doll, palette)
+	var keys: Array = cd.doll.anims.idle.keys
+	var pose := FighterView.mix(keys[0][1], keys[1][1], 0.5 - 0.5 * cos(floorf(clock / 3.0) * 3.0 / 40.0 * TAU))
+	var x := q.body_xform(pose, at, facing, size_)
+	var from: Vector2 = lx * (lady.shoulder(lady_pose) + lady_pose.hb)
+	var sh := q.shoulder(pose)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+	for e: Vector2 in [sh + Vector2(0, -78), sh + pose.hf, sh + pose.hb]:
+		var to := x * e
+		c.draw_polyline(PackedVector2Array([from, from.lerp(to, 0.5) + Vector2(0, 16 * size_), to]), q.pal.trim, 1.8)
+	q.draw(pose, x, clock)
 
 
 ## Los dos elegidos, plantados en la miniatura.
@@ -497,7 +514,7 @@ func _stage() -> void:
 	Ink.text_center(self, Vector2(640, 72), "ELIGE EL ESCENARIO", 48, Ink.PAPER, 16)
 	var names: Array = ["Al azar"] + Stage.NAMES.values()
 	for i in names.size():
-		var y := 140.0 + i * 49.0
+		var y := 132.0 + i * 46.0
 		var on := i == index
 		var j := sin(clock * 0.12) * 3.0 if on else 0.0
 		Ink.shape(self, PackedVector2Array([Vector2(44, y - 22), Vector2(426 + j, y - 25), Vector2(420 + j, y + 19), Vector2(38, y + 17)]), Ink.BLOOD if on else Color("2b2024"), 5.0)
@@ -561,7 +578,10 @@ func _list(at: Vector2, step: float, sz: int) -> void:
 
 
 func _tile(k: int) -> Rect2:
-	return Rect2(28 + (k % PER_ROW) * 310, 104 + (k / PER_ROW) * 268, 294, 246)
+	# La última fila, si no se llena, va centrada
+	var row := k / PER_ROW
+	var gap := maxi(0, (row + 1) * PER_ROW - ROSTER.size()) * 125.0
+	return Rect2(24 + (k % PER_ROW) * 249 + gap, 104 + row * 268, 236, 246)
 
 
 ## Mueve el cursor por la cuadrícula; da la vuelta en los bordes.
@@ -577,17 +597,17 @@ func _roam(k: int, e: int) -> int:
 func _select() -> void:
 	_backdrop()
 	Ink.text_center(self, Vector2(640, 66), "ELIGE TU LUCHADOR", 46, Ink.PAPER, 16)
-	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f")]
+	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f"), Color("43263a")]
 	for k in ROSTER.size():
 		var r := _tile(k)
 		var picked := [picks[0] == k, picks[1] == k and (two_players or locked[0])]
 		draw_rect(r.grow(8), Ink.INK)
 		draw_rect(r, fills[k])
 		draw_rect(r.grow(-6), Ink.GOLD, false, 2.5)
-		var zoom_: float = {"toki": 0.6, "morvane": 0.6, "salitre": 0.64, "osario": 0.7, "flambe": 0.64, "kaze": 0.74, "voltia": 0.74}.get(ROSTER[k], 0.68)
-		_fighter(k, Vector2(r.get_center().x + [-20, 26, 2, 4, 0, 0, 0, 0][k], r.end.y - 53), -1 if k in [1, 3] else 1, zoom_, "idle")
+		var zoom_: float = {"toki": 0.6, "morvane": 0.6, "salitre": 0.64, "osario": 0.7, "flambe": 0.64, "kaze": 0.72, "voltia": 0.74, "filomena": 0.62}.get(ROSTER[k], 0.68)
+		_fighter(k, Vector2(r.get_center().x + [-20, 24, 2, 4, 0, 0, 0, 0, 26][k], r.end.y - 53), -1 if k in [1, 3] else 1, zoom_, "idle")
 		draw_rect(Rect2(r.position.x + 6, r.end.y - 50, r.size.x - 12, 44), Color(Ink.INK, 0.9))
-		Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 30), chars[k].display_name, 19, Ink.PAPER, 0)
+		Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 30), chars[k].display_name, 18, Ink.PAPER, 0)
 		Ink.text_center(self, Vector2(r.get_center().x, r.end.y - 12), chars[k].epithet, 13, Ink.GOLD, 0, Ink.body())
 		for p in 2:
 			if not picked[p]:
@@ -651,7 +671,7 @@ func _train() -> void:
 		if tall:
 			Ink.text(self, Vector2(292, mid), it[i], 22, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
 			for k in ROSTER.size():
-				_face(k, Vector2(520 + k * 47, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
+				_face(k, Vector2(514 + k * 42, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
 			var who := chars[picks[i]].display_name.get_slice(" ", 1)
 			Ink.text(self, Vector2(880, mid), who, 20, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
 			y += 70.0
@@ -671,16 +691,16 @@ func _train() -> void:
 
 ## Cara de un personaje dentro de un medallón, para elegir rápido.
 func _face(k: int, at: Vector2, on: bool, palette: int, facing: int) -> void:
-	Ink.ellipse(self, at, Vector2(22, 22), Ink.GOLD if on else Color("3a2c30"), 5.0)
-	Ink.disc(self, at, Vector2(18, 18), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080"), Color("7a4a34"), Color("4a6b4c"), Color("8a4030"), Color("8c5468")][k] if on else (Color("56634f") if chars[k].key == "osario" else Color("241a1e")))
+	Ink.ellipse(self, at, Vector2(19.5, 19.5), Ink.GOLD if on else Color("3a2c30"), 5.0)
+	Ink.disc(self, at, Vector2(16, 16), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080"), Color("7a4a34"), Color("4a6b4c"), Color("8a4030"), Color("8c5468"), Color("7a3f58")][k] if on else (Color("56634f") if chars[k].key == "osario" else Color("241a1e")))
 	var p := Puppet.new(self, chars[k], palette)
 	# Algunas cabezas (la de un moái) necesitan encogerse para caber
-	var z: float = 0.41 * chars[k].rig.get("face", 0.82)
-	draw_set_transform_matrix(Transform2D(0.0, Vector2(z * facing, z), 0.0, at + Vector2(0, 0.43 * chars[k].rig.get("face_y", 6.0))))
+	var z: float = 0.37 * chars[k].rig.get("face", 0.82)
+	draw_set_transform_matrix(Transform2D(0.0, Vector2(z * facing, z), 0.0, at + Vector2(0, 0.39 * chars[k].rig.get("face_y", 6.0))))
 	p.head("smug" if k in [1, 3, 6] else "calm", clock)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not on:
-		Ink.disc(self, at, Vector2(24, 24), Color(0.09, 0.06, 0.08, 0.5))
+		Ink.disc(self, at, Vector2(21.5, 21.5), Color(0.09, 0.06, 0.08, 0.5))
 
 
 func _remap() -> void:
@@ -751,7 +771,7 @@ func _moves() -> void:
 	Ink.text_center(self, Vector2(640, 152), cd.epithet, 20, Ink.GOLD, 0, Ink.body())
 	var y := 200.0
 	for m: Array in cd.command_list:
-		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff"), Color("e0a070"), Color("a4dc92"), Color("ffa860"), Color("f3a8bb")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff"), Color("e0a070"), Color("a4dc92"), Color("ffa860"), Color("f3a8bb"), Color("f58a9c")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 		Ink.text(self, Vector2(480, y), m[1], 19, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		Ink.text(self, Vector2(480, y + 22), m[2], 16, Ink.PAPER.darkened(0.28), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		y += minf(53.0, 428.0 / cd.command_list.size())

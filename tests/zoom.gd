@@ -9,7 +9,7 @@ func _ready() -> void:
 	get_tree().quit()
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color("e6e1d3"))
-	var cd := CharacterData.load_by_key(a[0])
+	var cd := Filomena.astilla() if a[0] == "astilla" else CharacterData.load_by_key(a[0])
 	var p := Puppet.new(self, cd, 0)
 	var n := a.size() - 2
 	var cols := mini(n, 4)

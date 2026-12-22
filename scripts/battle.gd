@@ -7,6 +7,7 @@ signal finished(winner: int)
 
 var game := Match.new()
 var views: Array[FighterView] = []
+var dolls: Array = [null, null]  # DollView de quien lleve muñeco
 var fx := Fx.new()
 var puddles: PuddleView
 var stage: Stage
@@ -45,6 +46,10 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 		add_child(v)
 		views.append(v)
 		fx.glows[i] = v.puppet.pal.glow
+		if game.fighters[i].doll:
+			dolls[i] = DollView.new()
+			dolls[i].setup(game.fighters[i].doll, v, 1 if i == 1 and p1 == p2 else 0)
+			add_child(dolls[i])
 	fx.game = game
 	fx.views = views
 	fx.z_index = 5
@@ -140,8 +145,15 @@ func _show() -> void:
 			entrance.step(i, game.phase_frame - i * Match.SHOW_ENTER)
 	else:
 		for v in views: v.release()
+		for d: DollView in dolls:
+			if d and d.staged:
+				d.staged = false
+				d.shift = Vector2.ZERO
+				d.from_pose = d.pose
+				d.anim_id = ""
 	for i in 2:
 		views[i].step(frozen and i != game.freeze_owner)
+		if dolls[i]: dolls[i].step(frozen)
 		views[i].z_index = 1 if game.fighters[i].state in [Fighter.St.ATTACK, Fighter.St.GRAB] else 0
 	fx.step(frozen)
 	for f in game.fighters:
@@ -190,7 +202,7 @@ func _event(e: Dictionary) -> void:
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire", "petal": "zap_petal"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire", "petal": "zap_petal", "thread": "zap_thread", "wood": "zap_wood"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
 			if e.element == "volt":
 				views[e.fighter].zap = 14 + e.level * 3
 			if e.ko:
@@ -225,6 +237,20 @@ func _event(e: Dictionary) -> void:
 			elif e.kind == "parade":
 				for i in 5:
 					Sfx.play("bones", 0.9 + 0.12 * (i % 3), -3.0, 0.1 + i * 0.42)
+		"wire":
+			shake = maxf(shake, 5.0)
+			Sfx.play("pluck", 1.3)
+		"doll":
+			match e.what:
+				"move": Sfx.play("light" if e.id == "L" else ("whip" if e.id in ["roll", "spin"] else "slash"), 1.2, -7.0)
+				"hurt":
+					dolls[e.fighter].tint = 1.0
+					Sfx.play("zap_wood", 0.9)
+				"break":
+					shake = maxf(shake, 8.0)
+					Sfx.play("doll_break")
+				"mend": Sfx.play("boing", 1.2, -3.0)
+				"stay", "come": Sfx.play("zap_wood", 1.5 if e.what == "come" else 1.15, -7.0)
 		"kime":
 			shake = maxf(shake, 9.0)
 			Sfx.play("kiai", 1.15, -3.0)
@@ -248,7 +274,7 @@ func _event(e: Dictionary) -> void:
 			if e.sound in ["light", "slash", "heavy", "huge", "whip", "chain"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai", "pluck", "order_doll", "gala"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 			if e.sound == "blink":
 				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})

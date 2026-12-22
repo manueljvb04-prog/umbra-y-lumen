@@ -2,7 +2,7 @@ class_name Projectile
 extends RefCounted
 ## Proyectil o zona de daño persistente (soles, olas de sombra, rayo del super).
 
-var kind := "sun"                # sun | wave | beam | maw | net | hook | storm | rock | boulder | quake | pillar | colossus | soul | corpse | parade | flame | hoop | firework | phoenix | blast
+var kind := "sun"                # sun | wave | beam | maw | net | hook | storm | rock | boulder | quake | pillar | colossus | soul | corpse | parade | flame | hoop | firework | phoenix | blast | strings
 var owner: Fighter
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO

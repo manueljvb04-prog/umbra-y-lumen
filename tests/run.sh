@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.." || exit 1
 G=${1:-godot}
 out=$(mktemp -d); pids=""
-for t in "rules" "new" "training" "frames" "flow" "net 1" "net 2" "lobby host" "lobby join" "soak 1 1" "soak 1 2" "soak 2 1" "soak 2 2" "soak 1 3" "soak 1 4" "soak 2 4"; do
+for t in "rules" "new" "training" "frames" "flow" "net 1" "net 2" "lobby host" "lobby join" "soak 1 1" "soak 1 2" "soak 2 1" "soak 2 2" "soak 1 3" "soak 1 4" "soak 1 5" "soak 2 5"; do
   n=$(echo "$t" | tr ' ' '_')
   # La sala mide tiempos reales, así que no puede ir acelerada.
   case $t in lobby*) speed="";; *) speed="--fixed-fps 60";; esac

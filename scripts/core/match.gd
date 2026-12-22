@@ -105,13 +105,18 @@ func tick(p1: int, p2: int) -> void:
 			_begin_fight()
 	for f in fighters:
 		f.tick()
+	for f in fighters:
+		if f.doll:
+			f.doll.tick()
 	_push_apart()
 	_bounds()
 	_hoops()
 	for p in projectiles:
 		p.tick()
 	_strikes()
+	_puppets()
 	_projectile_hits()
+	_shots_on_dolls()
 	projectiles = projectiles.filter(func(p: Projectile) -> bool: return not p.dead)
 	_measure_advantage()
 	_rounds()
@@ -245,6 +250,87 @@ func _strikes() -> void:
 			_corner_pushback(f, hit, dir)
 
 
+## Lo que hacen y lo que reciben los muñecos, y los hilos tensos entre los dos cuerpos.
+func _puppets() -> void:
+	for f in fighters:
+		var o := f.opp
+		if o.doll and o.doll.solid():
+			_strike_doll(f, o.doll)
+		if f.doll == null:
+			continue
+		_wire(f, o)
+		var d := f.doll
+		var at: Variant = _overlap(d.hitboxes(), o.hurtboxes())
+		if at == null:
+			continue
+		var i := d.move.hit_index(d.frame)
+		if o.invulnerable(d.pos.y < -1.0):
+			if o.dodging():
+				o.dodged(at)
+				d.hits_done[i] = true
+			continue
+		var hit: HitData = d.move.hits[i]
+		d.hits_done[i] = true
+		if o.receive(hit, f, d.facing, f.damage_scale, at, 1 if f.pos.x > o.pos.x else -1) == "parry":
+			d.hurt(45, -d.facing, Fighter.PARRY_FREEZE)
+		else:
+			d.hitstop = hit.hitstop()
+
+
+## Un golpe que alcanza al muñeco lo daña a él; cuenta como contacto, así que se puede cancelar.
+func _strike_doll(f: Fighter, d: Doll) -> void:
+	if f.state != Fighter.St.ATTACK or f.move.kind == "throw":
+		return
+	var i := f.move.hit_index(f.frame)
+	if i < 0 or f.hits_done.has(100 + i):
+		return
+	var at: Variant = _overlap(f.hitboxes(), [d.hurtbox()])
+	if at == null:
+		return
+	f.hits_done[100 + i] = true
+	if f.contact == "":
+		f.contact = "block"
+	f.hitstop = maxi(f.hitstop, 7)
+	d.hurt(f.move.hits[i].damage, f.facing, 7)
+
+
+func _wire(f: Fighter, o: Fighter) -> void:
+	if f.state != Fighter.St.ATTACK or f.move.wire.is_empty() or f.hitstop > 0 or not f.hits_done.is_empty():
+		return
+	var w: Dictionary = f.move.wire
+	var d := f.doll
+	if f.frame < int(w.from) or f.frame > int(w.to) or d.broken() or absf(d.pos.x - f.pos.x) < 130.0:
+		return
+	var x0 := minf(f.pos.x, d.pos.x)
+	var band := Rect2(x0, w.band[0], absf(d.pos.x - f.pos.x), w.band[1] - w.band[0])
+	var at: Variant = _overlap([band], o.hurtboxes())
+	if at == null or signf(o.pos.x - f.pos.x) != signf(d.pos.x - f.pos.x):
+		return
+	if o.invulnerable(false):
+		if o.dodging(): o.dodged(at)
+		return
+	var hit: HitData = w.hit
+	at = Vector2(o.pos.x, at.y)
+	f.hits_done[0] = true
+	var result := o.receive(hit, f, f.facing, f.damage_scale, at)
+	if result == "parry":
+		f.hitstop = Fighter.PARRY_FREEZE
+		return
+	f.contact = result
+	f.hitstop = hit.hitstop()
+	emit({"type": "wire", "pos": at, "fighter": f.index})
+
+
+func _shots_on_dolls() -> void:
+	for p in projectiles:
+		var d := p.owner.opp.doll
+		if d == null or not d.solid() or not p.active() or not p.rect().intersects(d.hurtbox()):
+			continue
+		d.hurt(p.hit.damage, p.facing, 6)
+		if p.clashes and not p.attached and not p.tether:
+			p.spend_hit()
+
+
 func _corner_pushback(f: Fighter, hit: HitData, dir: int) -> void:
 	var o := f.opp
 	if absf(o.pos.x) >= WALL - 45.0 and signf(o.pos.x) == dir and not f.airborne():
@@ -288,7 +374,7 @@ func _projectile_hits() -> void:
 		if at == null:
 			continue
 		var dir := p.facing
-		if p.kind in ["beam", "maw", "storm", "parade"]:
+		if p.kind in ["beam", "maw", "storm", "parade", "strings"]:
 			at = Vector2(o.pos.x, clampf(o.pos.y - 110.0, p.rect().position.y, p.rect().end.y))
 		var data := p.final_hit if p.final_hit and p.hits_left == 1 else p.hit
 		var result := o.receive(data, p.owner, dir, p.scale, at)
@@ -297,7 +383,7 @@ func _projectile_hits() -> void:
 			continue
 		if p.owner.state == Fighter.St.ATTACK and p.owner.contact != "hit":
 			p.owner.contact = result
-		p.hitstop = 0 if p.attached else (3 if p.kind in ["maw", "storm", "corpse", "parade"] else p.hit.hitstop())
+		p.hitstop = 0 if p.attached else (3 if p.kind in ["maw", "storm", "corpse", "parade", "strings"] else p.hit.hitstop())
 		p.spend_hit()
 
 
@@ -315,6 +401,8 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 	p.pos = Vector2(f.pos.x + off.x * f.facing, f.pos.y + off.y)
 	if d.get("track", false):
 		p.pos.x = f.opp.pos.x   # nace bajo los pies del rival
+		if d.has("reach"):
+			p.pos.x = clampf(p.pos.x, f.pos.x - float(d.reach), f.pos.x + float(d.reach))
 	if d.get("grounded", false):
 		p.pos.y = 0.0
 	var v: Vector2 = d.get("vel", Vector2.ZERO)

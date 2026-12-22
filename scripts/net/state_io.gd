@@ -3,7 +3,7 @@ extends RefCounted
 ## Fotografía completa del combate, para rebobinar. Recorre las variables de cada
 ## objeto, así que un campo nuevo en Fighter o Match queda cubierto sin tocar esto.
 
-const SKIP := ["data", "game", "opp", "buf", "index", "fighters", "projectiles", "events"]
+const SKIP := ["data", "game", "opp", "buf", "doll", "index", "fighters", "projectiles", "events"]
 
 static var _names := {}
 
@@ -38,8 +38,11 @@ static func save(m: Match) -> Array:
 	var shots: Array = []
 	for p in m.projectiles:
 		shots.append(_grab(p))
+	var dolls: Array = []
+	for f in m.fighters:
+		dolls.append(_grab(f.doll) if f.doll else [])
 	return [_grab(m), _grab(m.fighters[0]), _grab(m.fighters[1]),
-		_grab(m.fighters[0].buf), _grab(m.fighters[1].buf), shots]
+		_grab(m.fighters[0].buf), _grab(m.fighters[1].buf), shots, dolls]
 
 
 static func restore(m: Match, s: Array) -> void:
@@ -47,6 +50,8 @@ static func restore(m: Match, s: Array) -> void:
 	for i in 2:
 		_put(m.fighters[i], s[1 + i])
 		_put(m.fighters[i].buf, s[3 + i])
+		if m.fighters[i].doll:
+			_put(m.fighters[i].doll, s[6][i])
 	m.projectiles.clear()
 	for vals: Array in s[5]:
 		var p := Projectile.new()
@@ -58,7 +63,7 @@ static func restore(m: Match, s: Array) -> void:
 ## Huella de lo que importa. Si difiere entre los dos PCs, la partida se ha desincronizado.
 static func checksum(s: Array) -> int:
 	var flat: Array = []
-	for part: Array in [s[0], s[1], s[2]]:
+	for part: Array in [s[0], s[1], s[2], s[6][0], s[6][1]]:
 		for v: Variant in part:
 			if v is int or v is float or v is Vector2 or v is bool or v is String:
 				flat.append(v)
