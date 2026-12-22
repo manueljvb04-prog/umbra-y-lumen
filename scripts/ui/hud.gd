@@ -25,8 +25,10 @@ class Portrait extends Node2D:
 	var f: Fighter
 	var side := 0
 	var puppet: Puppet
+	var view: FighterView         # para parpadear a la vez que el cuerpo
 	var face := ""
 	var clock := 0
+	var xray := false
 
 	func setup(fighter: Fighter, i: int, palette: int) -> void:
 		f = fighter
@@ -34,21 +36,38 @@ class Portrait extends Node2D:
 		puppet = Puppet.new(self, f.data, palette)
 		position = Vector2(66 if i == 0 else 1214, 62)
 
+	func _place() -> Transform2D:
+		var z: float = f.data.rig.get("face", 0.82)
+		return Transform2D(0.0, Vector2(z if side == 0 else -z, z), 0.0, Vector2(0, f.data.rig.get("face_y", 5.0)))
+
 	func step(t: int) -> void:
 		var now := "smug" if f.data.key in ["morvane", "voltia"] else "calm"
 		if f.in_hitstun(): now = "hurt"
 		elif f.state in [Fighter.St.KO, Fighter.St.DOWN]: now = "ko"
 		elif f.state == Fighter.St.WIN: now = "happy"
 		elif f.hp < f.data.hp * 0.3: now = "angry"
-		if now != face or (t + side * 2) % 4 == 0:
+		var bones := view.xray()
+		if bones or bones != xray or now != face or (t + side * 2) % 4 == 0:
 			face = now
+			xray = bones
 			clock = t
 			queue_redraw()
 
 	func _draw() -> void:
 		Ink.ellipse(self, Vector2.ZERO, Vector2(53, 53), Ink.GOLD, 6.0)
-		Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), Color("6b5a52") if f.data.key == "morvane" else Color("3a2c30"), 4.0)
-		draw_set_transform_matrix(Transform2D(0.0, Vector2(0.82 if side == 0 else -0.82, 0.82), 0.0, Vector2(0, 5)))
+		if xray:
+			# Electrocutado: fondo de chispazo y calavera
+			var hot := clock % 4 < 2
+			Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), Color("ffe45c") if hot else Color("6fb4ff"), 4.0)
+			draw_set_transform_matrix(_place())
+			puppet.skull()
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+			for k in 3:
+				var a := clock * 0.9 + k * TAU / 3.0
+				Ink.bolt(self, Vector2.from_angle(a) * 40.0, Vector2.from_angle(a + 0.35) * 66.0, 7.0, clock / 2 + k * 11, 4.0, Color("6fb4ff") if hot else Color("ffe45c"))
+			return
+		Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), {"morvane": Color("6b5a52"), "osario": Color("71806a")}.get(f.data.key, Color("3a2c30")), 4.0)
+		draw_set_transform_matrix(_place())
 		puppet.head(face, clock)
 
 
@@ -57,6 +76,7 @@ func setup(battle: Battle) -> void:
 	for i in 2:
 		var p := Portrait.new()
 		p.setup(b.game.fighters[i], i, 1 if i == 1 and b.game.fighters[0].data.key == b.game.fighters[1].data.key else 0)
+		p.view = b.views[i]
 		add_child(p)
 		portraits.append(p)
 	if b.training:
@@ -176,6 +196,13 @@ func _side(i: int) -> void:
 		var z := PackedVector2Array([o + Vector2(2, -19), o + Vector2(-13, 3), o + Vector2(-3, 3), o + Vector2(-9, 20), o + Vector2(13, -5), o + Vector2(3, -5), o + Vector2(13, -19)])
 		var lit := u >= 1.0
 		Ink.shape(self, z, Color("ffe45c") if lit and clock % 50 > 4 else Color("2b2024").lerp(Color("5aa2f5"), u * 0.75), 3.5)
+	# Placas de roca
+	for k in f.data.plates_max:
+		var o := Vector2(_mx(i, 462 - k * 32), 94)
+		var slab := PackedVector2Array([o + Vector2(-9, -15), o + Vector2(6, -17), o + Vector2(12, -4), o + Vector2(8, 14), o + Vector2(-6, 17), o + Vector2(-12, 3)])
+		Ink.shape(self, slab, Color("c98a55") if f.plates > k else Color("3a2c30"), 4.0)
+		if f.plates > k:
+			draw_line(o + Vector2(-5, -10), o + Vector2(4, -11), Color("ead9bd"), 3.0)
 	if f.power > 0:
 		# Hambre de Sombra: lo que le queda
 		var u := float(f.power) / Fighter.HUNGER_TIME

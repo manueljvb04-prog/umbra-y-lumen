@@ -8,6 +8,7 @@ signal finished(winner: int)
 var game := Match.new()
 var views: Array[FighterView] = []
 var fx := Fx.new()
+var puddles: PuddleView
 var cam := Camera2D.new()
 var hud := Hud.new()
 var cpus: Array = [null, null]
@@ -31,6 +32,9 @@ func start(p1: String, p2: String, mode_: String, level := 1) -> void:
 	var b := CharacterData.load_by_key(p2)
 	game.setup(a, b, mode == "training")
 	add_child(Stage.new())
+	puddles = PuddleView.new()
+	puddles.game = game
+	add_child(puddles)
 	for i in 2:
 		var v := FighterView.new()
 		v.setup(game.fighters[i], 1 if i == 1 and p1 == p2 else 0)
@@ -119,6 +123,11 @@ func _show() -> void:
 		views[i].step(frozen and i != game.freeze_owner)
 		views[i].z_index = 1 if game.fighters[i].state in [Fighter.St.ATTACK, Fighter.St.GRAB] else 0
 	fx.step(frozen)
+	for f in game.fighters:
+		# Las cadenas de Osario suenan al arrastrarse
+		if f.data.key == "osario" and not frozen and f.state in [Fighter.St.WALK, Fighter.St.RUN] and f.frame % (13 if f.state == Fighter.St.RUN else 26) == 4:
+			Sfx.play("chain", randf_range(0.7, 0.85), -13.0)
+	puddles.step()
 	_camera(false)
 	hud.step()
 	drama = move_toward(drama, 1.0 if frozen and game.freeze > 1 and _in_super() else 0.0, 0.12)
@@ -159,7 +168,7 @@ func _event(e: Dictionary) -> void:
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
 			if e.element == "volt":
 				views[e.fighter].zap = 14 + e.level * 3
 			if e.ko:
@@ -170,11 +179,36 @@ func _event(e: Dictionary) -> void:
 		"clash", "throw_tech":
 			shake = maxf(shake, 5.0)
 			Sfx.play("block", 1.3)
+		"charged": Sfx.play("charge", 1.0 if e.id == "1" else 1.45, -2.0)
+		"stone": Sfx.play("zap_earth", 0.8)
+		"plate":
+			shake = maxf(shake, 5.0)
+			Sfx.play("zap_earth", 1.3)
+		"projectile":
+			if e.kind in ["quake", "pillar"]:
+				shake = maxf(shake, 6.0)
+				Sfx.play("quake", 1.15, -4.0)
+			elif e.kind == "colossus":
+				Sfx.play("quake", 0.6, 2.0, 0.34)
+			elif e.kind == "corpse":
+				Sfx.play("bones", 0.85, -3.0, 0.15)
+			elif e.kind == "parade":
+				for i in 5:
+					Sfx.play("bones", 0.9 + 0.12 * (i % 3), -3.0, 0.1 + i * 0.42)
+		"obey": Sfx.play("bones" if e.kind == "corpse" else "cast_soul", 1.25)
+		"clutch": Sfx.play("bones", 1.3, -6.0)
+		"puddle": Sfx.play("splash", 0.85)
+		"slip": Sfx.play("splash", 1.5, -9.0)
 		"swing":
-			if e.sound in ["light", "slash", "heavy", "huge", "whip"]:
+			if game.fighters[e.fighter].move and game.fighters[e.fighter].move.id == "UD":
+				fx.handle({"type": "geyser", "pos": Vector2(e.pos.x, 0)})
+				shake = 7.0
+				Sfx.play("splash", 0.7, 2.0)
+				Sfx.play("wave", 1.5, -6.0)
+			if e.sound in ["light", "slash", "heavy", "huge", "whip", "chain"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 			if e.sound == "blink":
 				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})

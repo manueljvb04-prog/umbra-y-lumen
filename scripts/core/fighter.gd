@@ -15,6 +15,9 @@ const THROW_TECH := 10
 const THROW_TIME := 24
 const PARRY_FREEZE := 24         # lo que queda vendido quien golpea a un desvío
 const CHARGE := 240              # frames que tarda en llenarse una carga de velocidad
+const PUDDLE_TIME := 540         # 9 segundos de charco
+const PUDDLE_HALF := 105.0
+const CARRY := 14.0              # inercia máxima que la carrera pasa al salto
 const HUNGER_TIME := 420         # duración del Hambre de Morvane
 
 var index := 0
@@ -44,6 +47,11 @@ var armor_used := 0
 var super_jump := false
 var power := 0                   # frames restantes de un refuerzo (Hambre)
 var charge := 0                  # reserva de velocidad (Voltia)
+var plates := 0                  # placas de roca: cada una absorbe un golpe
+var hold_time := 0               # frames que lleva cargando el golpe actual
+var hold_button := 0
+var puddle_x := 0.0              # charco de Salitre
+var puddle_time := 0
 var move_dir := 1                # -1 si el movimiento se ha dirigido hacia atrás
 var grab_id := ""                # movimiento con el que estoy agarrando
 var trapped := false             # envuelto en la red
@@ -84,6 +92,8 @@ func reset_round(x: float) -> void:
 	stun = 0
 	throw_protect = 0
 	power = 0
+	puddle_time = 0
+	plates = 0
 	charge = mini(data.charge_max, CHARGE * 2)
 	super_jump = false
 	trapped = false
@@ -114,6 +124,22 @@ func clear_combo() -> void:
 
 func airborne() -> bool:
 	return pos.y < GROUND - 0.01 or (vel.y < 0.0 and state in [St.AIR, St.AIR_HIT])
+
+
+## Tengo los pies en el charco del rival: ando despacio y no puedo correr.
+func soaked() -> bool:
+	return opp.puddle_time > 0 and pos.y >= GROUND - 0.01 and absf(pos.x - opp.puddle_x) < PUDDLE_HALF
+
+
+## Un cadáver de Osario me sujeta los tobillos: ni saltar ni correr.
+func clutched() -> bool:
+	if pos.y < GROUND - 0.01:
+		return false
+	for p in game.projectiles:
+		if p.kind == "corpse" and p.owner == opp and p.dying == 0 and not p.loosed and p.age >= p.delay \
+				and absf(pos.x - p.pos.x) < 66.0:
+			return true
+	return false
 
 
 func in_hitstun() -> bool:
@@ -149,6 +175,8 @@ func would_block(hit: HitData, from_dir: int) -> bool:
 	if not can_guard_state():
 		return false
 	if state != St.BLOCK and not holding_back(from_dir):
+		return false
+	if hit.guard == "none":
 		return false
 	if airborne():
 		return true
@@ -220,6 +248,8 @@ func tick() -> void:
 		guard_flash -= 1
 	if power > 0:
 		power -= 1
+	if puddle_time > 0:
+		puddle_time -= 1
 	if charge < data.charge_max:
 		# Moverse deprisa recarga el triple.
 		charge = mini(data.charge_max, charge + (3 if state in [St.RUN, St.AIRDASH] else 1))
@@ -286,10 +316,15 @@ func _ground_neutral() -> void:
 		return
 	if _try_attack("ground"):
 		return
-	if buf.held(Controls.UP) :
+	var held := clutched()
+	if buf.held(Controls.UP) and not held:
 		_start_jump()
 		return
 	var dd := buf.dash_dir(facing)
+	if dd != 0 and (held or soaked()):
+		buf.consume_dash()
+		dd = 0
+		game.emit({"type": "clutch" if held else "slip", "pos": pos})
 	if dd != 0 and not buf.held(Controls.DOWN):
 		buf.consume_dash()
 		if dd > 0:
@@ -308,7 +343,7 @@ func _ground_neutral() -> void:
 		vel.x *= 0.6
 		_change(St.CROUCH)
 	elif x != 0:
-		vel.x = facing * (data.walk_f if x > 0 else -data.walk_b)
+		vel.x = facing * (data.walk_f if x > 0 else -data.walk_b) * (0.45 if held or soaked() else 1.0)
 		_change(St.WALK)
 	else:
 		vel.x *= 0.6
@@ -316,7 +351,13 @@ func _ground_neutral() -> void:
 
 
 func _run() -> void:
-	vel.x = facing * minf(data.run_speed, 6.0 + frame * 0.9)
+	vel.x = facing * minf(data.run_speed, 6.0 + frame * data.run_accel)
+	var held := clutched()
+	if held or soaked():
+		vel.x *= 0.3
+		set_state(St.SKID)
+		game.emit({"type": "clutch" if held else "slip", "pos": pos})
+		return
 	if game.locked:
 		set_state(St.SKID)
 		return
@@ -348,7 +389,9 @@ func _prejump() -> void:
 	if frame >= PREJUMP:
 		var vx := jump_dir * data.jump_vx
 		if absf(jump_momentum) > data.jump_vx:
-			vx = jump_momentum * 0.9
+			vx = clampf(jump_momentum * 0.9, -CARRY, CARRY)
+		if soaked():
+			vx *= 0.65
 		air_jumps = data.air_jumps
 		air_dashes = data.air_dashes
 		set_state(St.AIR)
@@ -429,6 +472,8 @@ func _on_ground() -> void:
 				vel.y = 0
 				if move.air or not move.motion.is_empty():
 					if move.air or frame > move.startup + move.active:
+						if not move.landing_shot.is_empty():
+							game.spawn_projectile(self, move.landing_shot)
 						landing_lag = move.landing
 						set_state(St.LAND)
 						game.emit({"type": "land", "pos": pos})
@@ -477,9 +522,13 @@ func _can_afford(id: String) -> bool:
 func _wanted_move(where: String) -> String:
 	var air := where == "air"
 	var pre := "j" if air else ""
+	# Con muertos en el campo, el Único de Osario les da la orden de atacar.
+	if buf.pressed(Controls.U) and data.moves.has(pre + "UO") and not game.undead_of(self).is_empty():
+		return pre + "UO"
 	if buf.pressed(Controls.U) and data.moves.has(pre + "U") \
 			and not (power > 0 and not data.moves[pre + "U"].effect.is_empty()):
-		return pre + "U"
+		# Con el charco puesto, el mismo botón es zambullirse en él.
+		return "UD" if puddle_time > 0 and data.moves.has("UD") else pre + "U"
 	var l := buf.pressed(Controls.L)
 	var m := buf.pressed(Controls.M)
 	var h := buf.pressed(Controls.H)
@@ -526,6 +575,26 @@ func _effect(type: String) -> void:
 			# Morvane paga vida para pegar más y robarla.
 			hp = maxi(1, hp - 50)
 			power = HUNGER_TIME
+		"stone":
+			plates = mini(data.plates_max, plates + int(move.effect.get("n", 1)))
+		"puddle":
+			# Adelante lo lanza lejos; atrás lo derrama a sus pies.
+			var x := buf.rel_x(facing)
+			puddle_x = game.clamp_x(pos.x + facing * (430.0 if x > 0 else (0.0 if x < 0 else 235.0)))
+			puddle_time = PUDDLE_TIME
+			game.emit({"type": "puddle", "pos": Vector2(puddle_x, 0), "fighter": index})
+			return
+		"surface":
+			game.emit({"type": "splash", "pos": pos, "fighter": index})
+			pos.x = puddle_x
+			puddle_time = 0
+			face_opponent()
+			return
+		"command":
+			for p in game.undead_of(self):
+				p.obey(move.effect)
+				game.emit({"type": "obey", "pos": p.pos, "kind": p.kind, "fighter": index})
+			return
 		"lift":
 			# Reaparece en el aire con un dash disponible.
 			air_dashes = 1
@@ -536,6 +605,8 @@ func _effect(type: String) -> void:
 func start_move(id: String) -> void:
 	var keep_vel := vel
 	armor_used = 0
+	hold_time = 0
+	hold_button = _button_of(id)
 	var was_ground := not airborne()
 	if was_ground:
 		face_opponent()
@@ -553,7 +624,40 @@ func start_move(id: String) -> void:
 	game.emit({"type": "move", "id": id, "pos": pos, "fighter": index, "sound": move.sound})
 
 
+static func _button_of(id: String) -> int:
+	if "U" in id:
+		return Controls.U
+	return {"L": Controls.L, "M": Controls.M}.get(id.right(1), Controls.H)
+
+
+## Mientras se mantenga el botón, el golpe espera en su preparación acumulando carga.
+## Devuelve true si sigue cargando.
+func _charge_up(m: Move) -> bool:
+	if m.hold.is_empty() or frame != int(m.hold.at):
+		return false
+	var levels: Array = m.hold.levels
+	if buf.held(hold_button) and hold_time < int(levels[-1]) and not game.locked:
+		hold_time += 1
+		if hold_time in levels:
+			game.emit({"type": "charged", "pos": pos + Vector2(0, -120), "fighter": index, "id": str(levels.find(hold_time) + 1)})
+		frame -= 1
+		if airborne():
+			_fall(data.gravity * 0.6)
+		else:
+			vel.x *= m.friction
+		return true
+	var level := 0
+	for t: int in levels:
+		level += int(hold_time >= t)
+	hold_time = 0
+	if level > 0:
+		move = data.moves[m.id + "+".repeat(level)]
+	return false
+
+
 func _attack() -> void:
+	if _charge_up(move):
+		return
 	var m := move
 	if m.motion.has(frame):
 		var v: Vector2 = m.motion[frame]
@@ -640,13 +744,13 @@ func _try_cancels(in_hitstop: bool) -> bool:
 		var ok := false
 		match target.kind:
 			"normal": ok = want in move.gatling
-			"special": ok = move.special_cancel
+			"special": ok = move.special_cancel or want in move.gatling
 			"super": ok = move.special_cancel or move.super_cancel
 			"unique": ok = target.from_normals and move.special_cancel
 		if ok:
 			start_move(want)
 			return true
-	if move.jump_cancel and buf.up_age <= 8:
+	if move.jump_cancel and buf.up_age <= 8 and not clutched():
 		if airborne():
 			return _try_air_options()
 		_start_jump()
@@ -775,6 +879,13 @@ func receive(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector
 	if would_block(hit, -dir):
 		_apply_block(hit, attacker, dir, scale, at)
 		return "block"
+	# Placa de roca: se rompe en su lugar. Los golpes más fuertes las arrancan todas.
+	if plates > 0 and combo_hits == 0 and hit.trap == 0 and not in_hitstun() and state != St.BLOCK:
+		plates = 0 if hit.level >= 5 else plates - 1
+		hp = maxi(1, hp - int(hit.damage * scale * 0.4))
+		hitstop = hit.hitstop()
+		game.emit({"type": "plate", "pos": at, "fighter": index})
+		return "armor"
 	if state == St.ATTACK and move.armored_at(frame) and armor_used < move.armor_max and hit.level < 5 \
 			and hit.trap == 0:
 		armor_used += 1
@@ -801,7 +912,7 @@ func _apply_block(hit: HitData, attacker: Fighter, dir: int, scale: float, at: V
 	var chip := int(hit.damage * hit.chip * scale)
 	hp = maxi(1, hp - chip)
 	gain_meter(hit.damage * 0.05)
-	attacker.gain_meter(hit.damage * 0.06)
+	attacker.gain_meter(hit.damage * 0.06 * hit.meter)
 	game.emit({"type": "block", "pos": at, "element": hit.element, "level": hit.level})
 
 
@@ -826,7 +937,7 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 	hp = maxi(hp, 0)
 	if not ((attacker.state == St.ATTACK and attacker.move.kind == "super")
 			or (attacker.state == St.GRAB and attacker.grab_id == "super")):
-		attacker.gain_meter(hit.damage * 0.11 * attacker.data.meter_gain)
+		attacker.gain_meter(hit.damage * 0.11 * attacker.data.meter_gain * hit.meter)
 	attacker.charge = mini(attacker.data.charge_max, attacker.charge + 24)
 	gain_meter(hit.damage * 0.05)
 	facing = -dir

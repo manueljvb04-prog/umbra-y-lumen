@@ -19,33 +19,19 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.3.0.
-
-Hecho pero TODAVÍA SIN PUBLICAR (irá en la 0.4.0):
-- Gran Toki, quinto personaje.
-- Nuevo Único de Tío Salitre: el Charco.
-- Calavera en el retrato cuando Miss Voltia electrocuta a alguien.
+Publicado en GitHub: 0.4.0. No hay nada hecho que esté sin publicar.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
 - 0.2.0  Tío Salitre, botón Único, supersalto, ajustes, piernas corregidas.
 - 0.3.0  Miss Voltia y modo entrenamiento rehecho.
+- 0.4.0  Gran Toki y Fray Osario, el Charco de Salitre, calavera en el retrato al
+         electrocutar, y Miss Voltia corre más rápido (de 15.5 a 19.5).
 
 
 3. PENDIENTE
 ------------
-Pedido y sin empezar (en espera de que se dé el visto bueno):
-
-a) Personaje nuevo, sexto
-   - Con capucha y cadenas, y que arrastre las cadenas.
-   - Relacionado con los muertos.
-   - Categoría setplay: invoca muertos.
-   - Un especial basado en invocar a un muerto que, una vez derribado el rival, lo deje
-     en una situación comprometida al levantarse.
-
-b) Miss Voltia: que corra más rápido por el suelo (ahora run_speed = 15.5).
-
-c) Publicar la 0.4.0 con todo lo acumulado.
+No hay nada pedido sin hacer.
 
 Sin comprobar todavía:
 - Una partida online real entre dos casas, y la apertura automática del puerto.
@@ -85,6 +71,14 @@ GRAN TOKI - Tierra - Coloso con cargas y armadura - 1100
   Mantener el botón carga el golpe: tres versiones con propiedades distintas.
   Único: Piel de Roca, de 1 a 3 placas que absorben un golpe cada una. Los agarres y la
   red las ignoran; los golpes de nivel 5 las arrancan todas.
+
+FRAY OSARIO - Muertos - Setplay - 1000
+  Encapuchado que arrastra cadenas y una bola de hierro. Invoca muertos.
+  Abrazo de la Fosa (214): tras un derribo, un cadáver sujeta al rival al levantarse. No
+  puede saltar ni correr, y debe cubrirse mientras Osario elige entre alto y bajo.
+  Contrapesos: sin derribo solo muerde dos veces; al levantarse hay dos frames para un
+  golpe invencible; si golpean a Osario, sus muertos desaparecen.
+  Único: ¡Obedeced! lanza a los muertos que estén fuera. Sin muertos, arrastra al rival.
 
 
 5. DECISIONES DE DISEÑO
@@ -144,8 +138,8 @@ Para añadir un personaje hay que tocar:
 - "sh tests/run.sh <ruta a godot>" lanza todas las pruebas a la vez (un minuto): reglas,
   novedades, entrenamiento, frame data, menús, online con lag y partidas CPU contra CPU.
 - tests/capture.tscn y tests/zoom.tscn sacan capturas para revisar el arte.
-- Último equilibrio medido, de 32 partidas entre CPU cada uno:
-    Toki 18, Voltia 18, Aurelio 16, Morvane 14, Salitre 14.
+- Último equilibrio medido entre CPU: Osario gana 36 de 70 contra los demás. Entre los
+  otros cinco, de 40: Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
 - Voltia puede rendir bastante más en manos de una persona que en las de la CPU.
 
 

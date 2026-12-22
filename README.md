@@ -65,16 +65,27 @@ El botón **Único** es una mecánica propia de cada uno.
 - **Lord Morvane** (oscuridad, 950): shoto agresivo. Más alcance y daño, carga con armadura y golpes altos que avanzan.
   *Único, Hambre de Sombra:* paga 50 de vida y durante 7 s pega un 20 % más y roba vida.
 - **Tío Salitre** (agua, 1050): grappler pescador. Red que atrapa para seguir el combo, anzuelo que trae al rival,
-  latigazos de caña y agarres de comando. *Único, Marejada:* avanza aguantando un golpe y se cancela en cualquier cosa.
+  latigazos de caña y agarres de comando. *Único, Charco:* encharca el suelo; quien lo pisa anda despacio y no
+  puede correr. Pulsado otra vez, se zambulle y sale en géiser por el charco.
 - **Miss Voltia** (electricidad, 880): rushdown retrofuturista. La más rápida en todo, con dos dashes aéreos, y la más frágil.
   Atraviesa al rival, cae en picado y rebota. *Único, Destello:* gasta una carga de velocidad para cortar cualquier golpe
   conectado o fallado; tiene tres, y correr las recarga antes.
+- **Gran Toki** (tierra, 1100): coloso de piedra inspirado en los moái de Rapa Nui. El más lento y duro. Mantener M, H,
+  Único o el botón de un especial **carga** el golpe: hay tres versiones de cada uno, con propiedades distintas.
+  *Único, Piel de Roca:* se cubre con 1, 2 o 3 placas según la carga; cada una absorbe un golpe. Los agarres las ignoran
+  y los golpes más fuertes las arrancan todas.
+- **Fray Osario** (muertos, 1000): encapuchado que arrastra cadenas. Setplay: derriba, siembra muertos y ataca con ellos.
+  *Abrazo de la Fosa (214):* un cadáver sujeta los tobillos del rival al levantarse; no puede saltar ni correr y debe
+  cubrirse mientras Osario elige entre alto y bajo. Sin derribo previo solo muerde dos veces.
+  *Único, ¡Obedeced!:* lanza a los muertos que haya fuera. Sin muertos, la cadena arrastra al rival.
+
+Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++` (ver `_tiers` en `toki.gd`).
 
 ## Dónde tocar cada cosa
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |

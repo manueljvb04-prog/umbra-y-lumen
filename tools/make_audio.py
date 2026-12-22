@@ -96,6 +96,19 @@ def sfx():
     save("zap_volt", mix((buzz(.26, 118, 9), 1, 0), (noise(.24, 6000, 2500, 14, .3), .9, 0)))
     save("blink", mix((tone(.16, 1500, 300, 15, (1, .5, .3)), .8, 0), (noise(.18, 5000, 1200, 16, .3), 1, 0)))
     save("storm", mix((noise(1.5, 160, 90, 2.2, .3, .1), 2.2, 0), *[(buzz(.16, 110 + 12 * (k % 3), 14), .8, .15 + k * .13) for k in range(8)]))
+    thud = lambda d, f, dec: tone(d, f, f * .4, dec, (1, .6, .35, .2))
+    rubble = [(noise(.06, 1500 - 120 * k, 500, 45, .4), .7, .05 + k * .055) for k in range(6)]
+    save("cast_earth", mix((thud(.4, 110, 8), 1.2, 0), (noise(.4, 260, 900, 7, .3, .08), 1, 0), *rubble))
+    save("zap_earth", mix((thud(.28, 150, 13), 1.2, 0), (noise(.12, 2200, 500, 26), .9, 0), *rubble))
+    save("quake", mix((thud(.7, 80, 4.5), 1.6, 0), (noise(.7, 420, 120, 5, .35), 1.6, 0), *rubble))
+    save("charge", mix((tone(.3, 170, 340, 7, (1, .5, .3)), 1, 0), (bell(420, .35, 11), .35, .05)))
+    clink = lambda f, g, at: (mix((bell(f, .12, 34), .8, 0), (noise(.03, 6000, 3500, 70, .4), .6, 0)), g, at)
+    save("chain", mix(*[clink(1500 + 310 * (k * 5 % 7), .8 - .06 * k, .012 + k * .034) for k in range(8)]))
+    clack = lambda f, g, at: (tone(.07, f, f * .92, 42, (1, 0, .5, .25)), g, at)
+    save("bones", mix(*[clack(f, .9, k * .062) for k, f in enumerate([620, 780, 700, 930, 830, 1110])]))
+    save("cast_soul", mix((tone(.6, 210, 330, 3.2, (1, .3, .12), .12, .02), 1, 0), (tone(.6, 316, 492, 3.6, (1, .2), .14, .025), .6, .05), (noise(.5, 700, 1500, 5, .15, .12), .35, 0)))
+    save("zap_soul", mix((tone(.3, 520, 210, 9, (1, .4, .2), .004, .03), 1, 0), (noise(.2, 1400, 700, 14, .2), .5, 0)))
+    save("order", mix(clink(1900, 1, 0), clink(2400, .9, .05), (tone(.22, 160, 90, 12, (1, .5, .3)), .8, .02)))
     save("ui_ok", ok)
 
 

@@ -201,11 +201,13 @@ func _projectile_hits() -> void:
 		var o := p.owner.opp
 		if o.invulnerable(false):
 			continue
+		if p.kind == "corpse" and not p.loosed and o.throw_protect > 3 and o.state != Fighter.St.BLOCK:
+			continue               # recién levantado hay dos frames para un golpe invencible
 		var at: Variant = _overlap([p.rect()], o.hurtboxes())
 		if at == null:
 			continue
 		var dir := p.facing
-		if p.kind in ["beam", "maw", "storm"]:
+		if p.kind in ["beam", "maw", "storm", "parade"]:
 			at = Vector2(o.pos.x, clampf(o.pos.y - 110.0, p.rect().position.y, p.rect().end.y))
 		var data := p.final_hit if p.final_hit and p.hits_left == 1 else p.hit
 		var result := o.receive(data, p.owner, dir, p.scale, at)
@@ -214,7 +216,7 @@ func _projectile_hits() -> void:
 			continue
 		if p.owner.state == Fighter.St.ATTACK and p.owner.contact != "hit":
 			p.owner.contact = result
-		p.hitstop = 0 if p.attached else (3 if p.kind in ["maw", "storm"] else p.hit.hitstop())
+		p.hitstop = 0 if p.attached else (3 if p.kind in ["maw", "storm", "corpse", "parade"] else p.hit.hitstop())
 		p.spend_hit()
 
 
@@ -230,6 +232,8 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 	p.scale = f.damage_scale
 	var off: Vector2 = d.get("offset", Vector2(90, -120))
 	p.pos = Vector2(f.pos.x + off.x * f.facing, f.pos.y + off.y)
+	if d.get("track", false):
+		p.pos.x = f.opp.pos.x   # nace bajo los pies del rival
 	if d.get("grounded", false):
 		p.pos.y = 0.0
 	var v: Vector2 = d.get("vel", Vector2.ZERO)
@@ -237,11 +241,22 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 	p.hit = HitData.make(d.hit)
 	if d.has("final"):
 		p.final_hit = HitData.make(d.final)
-	for k in ["kind", "box", "hits_left", "hit_gap", "life", "delay", "attached", "clashes", "grav", "tether"]:
+	for k in ["kind", "box", "hits_left", "hit_gap", "life", "delay", "attached", "clashes", "grav", "tether", "undead", "chase"]:
 		if d.has(k):
 			p.set(k, d[k])
+	if p.kind == "corpse" and not f.opp.state in [Fighter.St.DOWN, Fighter.St.WAKEUP, Fighter.St.AIR_HIT, Fighter.St.THROWN]:
+		p.hits_left = mini(p.hits_left, 2)   # solo se ceba con quien ha caído
 	projectiles.append(p)
 	emit({"type": "projectile", "kind": p.kind, "pos": p.pos})
+
+
+## Muertos de f que aún pueden recibir una orden.
+func undead_of(f: Fighter) -> Array[Projectile]:
+	var out: Array[Projectile] = []
+	for p in projectiles:
+		if p.owner == f and p.undead and not p.loosed and p.dying == 0:
+			out.append(p)
+	return out
 
 
 func super_flash(f: Fighter) -> void:

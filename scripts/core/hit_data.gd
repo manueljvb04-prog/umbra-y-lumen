@@ -10,7 +10,7 @@ var to := 1
 var boxes: Array = []            # Rect2 en espacio local, mirando a la derecha
 var damage := 30
 var level := 0
-var guard := "mid"               # mid | low | high
+var guard := "mid"               # mid | low | high | none (no se puede bloquear)
 var push := 9.0                  # retroceso horizontal en suelo
 var launch := Vector2.ZERO       # si no es cero, levanta al rival
 var air_launch := Vector2(4, -10)  # velocidad al golpear a un rival en el aire
@@ -22,7 +22,8 @@ var trap := 0                    # frames atrapado en la red (una vez por combo)
 var pull := false                # arrastra al rival hacia el atacante
 var proration := 1.0             # penalización si inicia el combo
 var chip := 0.0
-var element := "steel"           # steel | light | dark | water
+var meter := 1.0               # multiplica la tinta que gana quien golpea
+var element := "steel"           # steel | light | dark | water | volt | earth | soul
 
 
 static func make(d: Dictionary) -> HitData:

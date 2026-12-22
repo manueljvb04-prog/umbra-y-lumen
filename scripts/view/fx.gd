@@ -8,6 +8,7 @@ var parts: Array[Dictionary] = []
 var show_boxes := false
 var glows: Array[Color] = [Color.WHITE, Color.WHITE]
 var views: Array[FighterView] = []
+var colossus: Puppet
 
 
 func add(d: Dictionary) -> void:
@@ -24,7 +25,7 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "streak", "pos": e.pos, "size": big * 1.9, "col": col, "life": 10, "rot": (0.0 if e.dir > 0 else PI)})
 			for i in 4 + e.level * 2:
 				var a := randf_range(-1.1, 1.1) + (0.0 if e.dir > 0 else PI)
-				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig"}.get(e.element, "drop"), "pos": e.pos,
+				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp"}.get(e.element, "drop"), "pos": e.pos,
 					"vel": Vector2.from_angle(a) * randf_range(6, 15), "size": randf_range(5, 12), "life": randi_range(12, 24), "grav": 0.4, "col": col, "spin": 0.2})
 		"block", "armor":
 			add({"kind": "guard", "pos": e.pos, "size": 46.0, "life": 12, "col": Color("7fa6b8") if e.type == "block" else Ink.VIOLET})
@@ -79,6 +80,41 @@ func handle(e: Dictionary) -> void:
 				add({"kind": "zig", "pos": e.pos + Vector2(randf_range(-20, 20), randf_range(-70, 60)), "vel": Vector2(-e.dir * randf_range(2, 9), randf_range(-3, 3)), "size": randf_range(18, 38), "life": randi_range(8, 16), "col": _elem("volt")})
 		"lift":
 			add({"kind": "ring", "pos": e.pos, "size": 90.0, "life": 14, "col": _elem("volt")})
+		"charged":
+			var full_: bool = e.id == "2"
+			add({"kind": "ring", "pos": e.pos, "size": 190.0 if full_ else 120.0, "life": 18, "col": Color("ffcf6a") if full_ else _elem("earth")})
+			if full_:
+				add({"kind": "rays", "pos": e.pos, "size": 230.0, "life": 18, "col": Color("ffcf6a")})
+			_chunks(e.pos + Vector2(0, 110), 9 if full_ else 5, 9.0, -PI * 0.5)
+		"stone":
+			add({"kind": "ring", "pos": e.pos, "size": 140.0, "life": 18, "col": _elem("earth")})
+			_chunks(e.pos + Vector2(0, 100), 10, 10.0, -PI * 0.5)
+		"plate":
+			add({"kind": "burst", "pos": e.pos, "size": 52.0, "col": Color("ead9bd"), "life": 12})
+			_chunks(e.pos, 12, 11.0, -PI * 0.5)
+		"obey":
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -20 if e.kind == "corpse" else 0), "size": 130.0, "life": 16, "col": _elem("soul")})
+			for i in 9:
+				add({"kind": "wisp", "pos": e.pos + Vector2(randf_range(-40, 40), -randf_range(0, 50)), "vel": Vector2(randf_range(-3, 3), -randf_range(3, 9)), "size": randf_range(7, 14), "life": randi_range(14, 24), "col": _elem("soul")})
+		"clutch":
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -14), "size": 70.0, "life": 12, "col": _elem("soul"), "flat": true})
+			_chunks(e.pos + Vector2(0, -6), 4, 6.0, -PI * 0.5)
+		"puddle":
+			_splash(e.pos + Vector2(0, -14), 20, 14.0)
+			# El chorro que sale del cubo
+			var who := game.fighters[e.fighter]
+			var mouth := who.pos + Vector2(who.facing * 128, -118)
+			for i in 16:
+				var fly := randi_range(9, 15)
+				var to: Vector2 = e.pos + Vector2(randf_range(-70, 70), -6)
+				add({"kind": "drop", "pos": mouth + Vector2(randf_range(-10, 10), randf_range(-14, 14)), "vel": Vector2((to.x - mouth.x) / fly, (to.y - mouth.y) / fly - 0.35 * fly), "grav": 0.7, "drag": 1.0,
+					"size": randf_range(9, 19), "life": fly + 3, "col": [_elem("water"), Color("a8e0dc")][i % 2]})
+			add({"kind": "ring", "pos": e.pos, "size": 130.0, "life": 18, "col": _elem("water"), "flat": true})
+		"slip":
+			_splash(e.pos + Vector2(0, -8), 7, 8.0)
+		"geyser":
+			add({"kind": "geyser", "pos": e.pos, "size": 1.0, "life": 26, "col": _elem("water")})
+			_splash(e.pos + Vector2(0, -20), 24, 21.0)
 		"chomp":
 			add({"kind": "burst", "pos": e.pos + Vector2(0, -60), "size": 120.0, "col": _elem("water"), "life": 16})
 			_splash(e.pos + Vector2(0, -60), 18, 16.0)
@@ -94,7 +130,14 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "rays", "pos": e.pos, "size": 520.0, "life": 40, "col": glows[e.fighter]})
 			add({"kind": "ring", "pos": e.pos, "size": 260.0, "life": 30, "col": glows[e.fighter]})
 		"projectile":
-			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else "light")))})
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else ("light" if e.kind in ["sun", "beam"] else ("soul" if e.kind in ["soul", "corpse", "parade"] else "earth")))))})
+
+
+## Cascotes angulosos.
+func _chunks(at: Vector2, n: int, force: float, dir: float) -> void:
+	for i in n:
+		add({"kind": "chunk", "pos": at + Vector2(randf_range(-26, 26), randf_range(-10, 10)), "vel": Vector2.from_angle(dir + randf_range(-1.2, 1.2)) * randf_range(force * 0.35, force),
+			"size": randf_range(7, 16), "life": randi_range(18, 32), "grav": 0.65, "col": _elem("earth").lerp(Color("8b8375"), randf()), "spin": randf_range(-0.2, 0.2)})
 
 
 func _splash(at: Vector2, n: int, force: float) -> void:
@@ -108,7 +151,7 @@ func _puff(at: Vector2, v: Vector2, size: float) -> void:
 
 
 func _elem(e: String) -> Color:
-	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5")}.get(e, Color("d8743a"))
+	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5"), "earth": Color("b5703a"), "soul": Color("7fd374")}.get(e, Color("d8743a"))
 
 
 func step(frozen: bool) -> void:
@@ -124,7 +167,7 @@ func step(frozen: bool) -> void:
 	# Ascuas que sueltan los proyectiles
 	if not frozen:
 		for p in game.projectiles:
-			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm"]:
+			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm", "pillar", "colossus", "quake", "rock", "boulder", "soul", "corpse", "parade"]:
 				var at := p.rect().get_center() if p.kind != "beam" else p.pos + Vector2(p.facing * randf_range(40, 800), randf_range(-60, 60))
 				add({"kind": "spark4" if p.kind != "wave" else "shadow", "pos": at + Vector2(randf_range(-20, 20), randf_range(-25, 25)), "vel": Vector2(-p.facing * 1.5, -1.0),
 					"size": randf_range(6, 13), "life": 20, "col": glows[p.owner.index], "spin": 0.12})
@@ -147,6 +190,13 @@ func _draw() -> void:
 			"net": _net(p, fade)
 			"hook": _hook(p, fade)
 			"storm": _storm(p, fade)
+			"rock", "boulder": _rock(p, fade)
+			"quake": _quake(p, fade)
+			"pillar": _pillar(p, fade)
+			"colossus": _colossus(p, fade)
+			"soul": _soul(p, fade)
+			"corpse": _corpse(p, fade)
+			"parade": _parade(p, fade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for p in parts:
 		if p.kind not in ["rays", "ink"]:
@@ -205,6 +255,33 @@ func _part(p: Dictionary) -> void:
 			Ink.stroke(self, pts, 7.0 * (1.0 - u) + 1.0)
 			Ink.stroke(self, Ink.star(at, s * 0.55, s * 0.7, 6, PI / 6), 4.0 * (1.0 - u) + 0.5, p.col.lightened(0.4))
 		"leviathan": _leviathan(p, u)
+		"geyser":
+			# Columna de agua que sube y se deshace
+			var h: float = 330.0 * minf(1.0, u * 4.0) * (1.0 - maxf(0.0, u - 0.55) * 2.2)
+			var w: float = 62.0 * (1.0 - u * 0.75)
+			if h > 8.0:
+				for lay: Array in [[1.0, _elem("water")], [0.62, Color("a8e0dc")], [0.28, Color("f2fbf8")]]:
+					var pts := PackedVector2Array()
+					for i in 9:
+						var k := i / 8.0
+						pts.append(at + Vector2(-(w * (1.0 - k * 0.35) + sin(clock * 0.9 + i * 1.3) * 6.0) * lay[0], -h * k))
+					for i in 9:
+						var k := 1.0 - i / 8.0
+						pts.append(at + Vector2((w * (1.0 - k * 0.35) + sin(clock * 0.9 + i * 1.7) * 6.0) * lay[0], -h * k))
+					if lay[0] == 1.0: Ink.shape(self, pts, lay[1], 6.0)
+					else: Ink.fill(self, pts, lay[1])
+				for i in 5:
+					Ink.ellipse(self, at + Vector2((i - 2) * w * 0.42, -h + 8.0 * sin(clock + i * 2.0)), Vector2(w * 0.36, w * 0.32), Color("d6f2ee"), 4.5)
+		"wisp":
+			# Lengüeta de fuego fatuo
+			var s: float = p.size * (1.0 - u) * 1.5
+			if s > 2.0:
+				Ink.ellipse(self, at, Vector2(s * 0.7, s), p.col, 3.0)
+				Ink.disc(self, at + Vector2(0, s * 0.25), Vector2(s * 0.35, s * 0.5), Color("eaffdc"))
+		"chunk":
+			var s: float = p.size * (1.0 - maxf(0.0, u - 0.6) * 2.2)
+			if s > 2.0:
+				Ink.shape(self, Ink.star(at, s * 0.8, s, 3, p.rot, 0.35, p.seed), p.col, 3.5)
 		"zig":
 			var L: float = p.size * 1.3
 			var dir := Vector2.from_angle(p.seed)
@@ -348,6 +425,279 @@ func _hook(p: Projectile, fade: float) -> void:
 	draw_line(Vector2(-10, -2), Vector2(6, -3), Color("e9e0c8"), 3.0)
 	Ink.arc(self, Vector2(16, 9), 13.0, -PI * 0.5, PI * 0.75, 12, Ink.INK, 10.0)
 	Ink.arc(self, Vector2(16, 9), 13.0, -PI * 0.5, PI * 0.75, 12, Color("c9d2d2"), 4.5)
+
+
+## Piedra lanzada; cargada, un peñasco, y al máximo una bola que rueda con cara de pocos amigos.
+func _rock(p: Projectile, fade: float) -> void:
+	var r := p.box.size.x * 0.5 * (0.5 + 0.5 * fade)
+	if fade < 0.1:
+		return
+	var at := p.pos if p.kind == "rock" else p.pos + Vector2(0, -r)
+	var spin := p.age * (0.16 if p.kind == "rock" else 0.0) * p.facing + (p.pos.x / r if p.kind == "boulder" else 0.0)
+	draw_set_transform(at, spin)
+	var pts: Array = []
+	for i in 10:
+		pts.append(Vector2.from_angle(TAU * i / 10.0) * r * (0.9 + 0.22 * Ink.noise(i * 5 + 2)))
+	Ink.shape(self, PackedVector2Array(pts), Color("8b8375"), 6.0)
+	Ink.blob(self, [Vector2(-r * 0.6, 0), Vector2(-r * 0.4, -r * 0.6), Vector2(r * 0.2, -r * 0.7), Vector2(-r * 0.1, -r * 0.3)], Color("a39a89"), 0.0)
+	draw_polyline(PackedVector2Array([Vector2(r * 0.1, r * 0.7), Vector2(r * 0.3, r * 0.3), Vector2(r * 0.1, r * 0.05), Vector2(r * 0.45, -r * 0.2)]), Ink.INK, 3.5)
+	if r > 40.0:
+		for e: float in [-0.12, 0.36]:
+			Ink.ellipse(self, Vector2(r * e, -r * 0.1), Vector2(r * 0.17, r * 0.2), Color("f4eedb"), 4.0)
+			Ink.disc(self, Vector2(r * e + 3, -r * 0.07), Vector2(r * 0.08, r * 0.12), Ink.INK)
+		draw_line(Vector2(-r * 0.36, -r * 0.44), Vector2(r * 0.08, -r * 0.3), Ink.INK, 6.0)
+		draw_line(Vector2(r * 0.2, -r * 0.3), Vector2(r * 0.6, -r * 0.44), Ink.INK, 6.0)
+	draw_set_transform(Vector2.ZERO)
+	if p.kind == "boulder" and clock % 4 == 0 and p.dying == 0:
+		_puff(p.pos + Vector2(-p.facing * r * 0.7, -6), Vector2(-p.facing * 2.0, -1.0), randf_range(10, 18))
+
+
+## Temblor: picos de roca que avanzan levantando el suelo.
+func _quake(p: Projectile, fade: float) -> void:
+	draw_set_transform(p.pos, 0.0, Vector2(p.facing, 1))
+	for i in 4:
+		var h := (74.0 - i * 15.0) * fade * (0.75 + 0.25 * sin(clock * 0.9 + i * 2.0))
+		if h < 4.0:
+			continue
+		var x := 22.0 - i * 27.0
+		Ink.shape(self, PackedVector2Array([Vector2(x - 17, 3), Vector2(x - 5, -h * 0.65), Vector2(x + 9, -h), Vector2(x + 14, -h * 0.4), Vector2(x + 19, 3)]), Color("b5703a") if i % 2 else Color("8b8375"), 5.0)
+	draw_set_transform(Vector2.ZERO)
+	if clock % 3 == 0 and p.dying == 0:
+		_chunks(p.pos + Vector2(0, -10), 1, 8.0, -PI * 0.5)
+
+
+## Pilar: una columna tallada con carita de moái que brota del suelo.
+func _pillar(p: Projectile, fade: float) -> void:
+	var wait := p.delay > 0 and p.age < p.delay
+	var up := 0.0 if wait else minf(1.0, float(p.age - p.delay + 1) / 4.0) * fade
+	draw_set_transform(p.pos, 0.0, Vector2(p.facing, 1))
+	if wait:
+		# Aviso: el suelo se agrieta
+		for i in 5:
+			var a := -PI + i * PI / 4.0
+			draw_line(Vector2.ZERO, Vector2(cos(a) * 60, 6 + sin(a) * 5.0), Ink.INK, 4.0)
+		return
+	var h := p.box.size.y * up
+	var w := p.box.size.x * 0.5
+	if h < 10.0:
+		return
+	Ink.shape(self, PackedVector2Array([Vector2(-w - 6, 5), Vector2(-w, -h * 0.5), Vector2(-w * 0.86, -h), Vector2(w * 0.86, -h), Vector2(w, -h * 0.5), Vector2(w + 6, 5)]), Color("8b8375"), 6.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(-w + 2, 2), Vector2(-w * 0.82, -h + 5), Vector2(-w * 0.45, -h + 5), Vector2(-w * 0.5, 2)]), Color("5e574d"))
+	Ink.shape(self, PackedVector2Array([Vector2(-w * 0.95, -h + 2), Vector2(-w * 0.8, -h - 24), Vector2(w * 0.8, -h - 24), Vector2(w * 0.95, -h + 2)]), Color("93503c"), 5.0)
+	# Ceño, nariz y boca
+	var fy := -h + 26.0
+	draw_line(Vector2(-w * 0.55, fy), Vector2(w * 0.8, fy), Ink.INK, 9.0)
+	for e: float in [-0.12, 0.5]:
+		Ink.disc(self, Vector2(w * e, fy + 13), Vector2(7, 7), Color("f4eedb"))
+		Ink.dot(self, Vector2(w * e + 2, fy + 14), 3.5, Ink.INK)
+	Ink.shape(self, PackedVector2Array([Vector2(w * 0.12, fy + 4), Vector2(w * 0.34, fy + 4), Vector2(w * 0.62, fy + 36), Vector2(w * 0.05, fy + 36)]), Color("a39a89"), 4.0)
+	draw_line(Vector2(-w * 0.2, fy + 50), Vector2(w * 0.65, fy + 50), Ink.INK, 5.0)
+	for i in 5:
+		Ink.shape(self, Ink.star(Vector2(-w - 14 + i * (w * 2 + 28) / 4.0, 2), 13, 18, 3, i * 1.3, 0.3, i), Color("b5703a"), 4.0)
+
+
+## El Despertar: una cabeza colosal se desploma desde el cielo.
+func _colossus(p: Projectile, fade: float) -> void:
+	if colossus == null:
+		colossus = Puppet.new(self, CharacterData.load_by_key("toki"), 0)
+	var fall := clampf(float(p.age) / p.delay, 0.0, 1.0)
+	var y := -900.0 * (1.0 - fall * fall)
+	draw_set_transform(Vector2.ZERO)
+	Ink.disc(self, p.pos + Vector2(0, 5), Vector2(40 + 130 * fall, 6 + 14 * fall), Color(0.1, 0.07, 0.06, 0.55))
+	if fade < 0.08:
+		return
+	var s := 3.0
+	var squash := 1.0 + 0.12 * maxf(0.0, 1.0 - absf(p.age - p.delay - 2) / 5.0)
+	# "head" dibuja con el mentón en y = 48
+	draw_set_transform_matrix(Transform2D(0.0, Vector2(s * p.facing * squash, s * fade / squash), 0.0, p.pos + Vector2(-10.0 * p.facing, y + 8.0 - 48.0 * s * fade / squash)))
+	colossus.head("shout" if fall < 1.0 else "angry", clock)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if p.age == p.delay and p.hitstop == 0:
+		_chunks(p.pos + Vector2(-90, -10), 9, 17.0, -PI * 0.6)
+		_chunks(p.pos + Vector2(90, -10), 9, 17.0, -PI * 0.4)
+
+
+# --- Los muertos de Osario ---------------------------------------------------
+
+const BONE := Color("efe8d2")
+
+
+func _bone(a: Vector2, b: Vector2, w := 6.0) -> void:
+	draw_line(a, b, Ink.INK, w + 6.0)
+	for q: Vector2 in [a, b]: Ink.dot(self, q, w * 0.5 + 4.0, Ink.INK)
+	draw_line(a, b, BONE, w)
+	for q: Vector2 in [a, b]: Ink.dot(self, q, w * 0.5 + 1.0, BONE)
+
+
+## Calavera de goma con ojos de tarta. "open" abre la mandíbula.
+func _skull(at: Vector2, s: float, open: float, look := Vector2(2, 1)) -> void:
+	Ink.ellipse(self, at + Vector2(6, 21 + open * 9.0) * s, Vector2(13, 9) * s, BONE, 5.0)
+	Ink.ellipse(self, at, Vector2(26, 24) * s, BONE, 5.5)
+	draw_rect(Rect2(at + Vector2(-5, 14) * s, Vector2(24, 9) * s), BONE)
+	for e: Array in [[Vector2(1, -1), 8.0], [Vector2(18, -1), 6.5]]:
+		Ink.disc(self, at + e[0] * s, Vector2(e[1], 10.0) * s, Ink.INK)
+		Ink.dot(self, at + (e[0] + look) * s, 3.4 * s, _elem("soul").lightened(0.35))
+	Ink.disc(self, at + Vector2(11, 12) * s, Vector2(2.6, 3.6) * s, Ink.INK)
+	for k in 4:
+		draw_line(at + Vector2(-2 + k * 6, 17) * s, at + Vector2(-2 + k * 6, 24) * s, Ink.INK, 2.4)
+
+
+func _ribs(neck: Vector2, hip: Vector2, w: float) -> void:
+	draw_line(neck, hip, Ink.INK, 13.0)
+	draw_line(neck, hip, BONE, 6.5)
+	var n := (hip - neck).normalized().orthogonal()
+	for k in 3:
+		var q := neck.lerp(hip, 0.16 + k * 0.23)
+		var r := w * (1.0 - k * 0.16)
+		draw_line(q - n * r, q + n * r, Ink.INK, 11.0)
+		draw_line(q - n * r, q + n * r, BONE, 5.5)
+
+
+## Ánima en Pena: sábana de luz con un grillete roto y la cadena aún enganchada a Osario.
+func _soul(p: Projectile, fade: float) -> void:
+	var s := minf(1.0, p.age / 12.0) * fade
+	if s < 0.08:
+		return
+	var v := views[p.owner.index] if p.owner.index < views.size() else null
+	var bob := Vector2(0, 0.0 if p.loosed else sin(clock * 0.07 + p.owner.index) * 7.0)
+	var at := p.pos + bob
+	var glow: Color = glows[p.owner.index]
+	if v and not p.loosed and p.dying == 0:
+		var hand: Vector2 = v.xform() * v.puppet.hand(v.pose)
+		var sag := Vector2(0, 26.0 + hand.distance_to(at) * 0.12)
+		var line := PackedVector2Array()
+		for i in 13:
+			var u := i / 12.0
+			var q := hand.lerp(at + Vector2(-8 * p.facing, 34), u) + sag * 4.0 * u * (1.0 - u)
+			line.append(Vector2(q.x, minf(q.y, -3.0)))
+		Ink.chain(self, line, 11.0, Color(glow.lerp(Color.WHITE, 0.35), 0.9))
+	var tilt := 0.0
+	if p.loosed:
+		tilt = Vector2(absf(p.vel.x), p.vel.y).angle() * p.facing
+	draw_set_transform(at, tilt, Vector2(p.facing, 1) * s)
+	Ink.dot(self, Vector2.ZERO, 62.0, Color(glow, 0.2))
+	var w := sin(clock * 0.16) * 5.0
+	var tail := -58.0 if p.loosed else 0.0
+	Ink.blob(self, [Vector2(-30, 2), Vector2(-27, -30), Vector2(-4, -47), Vector2(22, -40), Vector2(33, -14), Vector2(31, 14), Vector2(24 + tail * 0.5, 44 + w), Vector2(10 + tail * 0.7, 32), Vector2(-4 + tail, 54 - w), Vector2(-16 + tail, 34), Vector2(-32 + tail, 42 + w)], glow.lerp(Color("eaffdc"), 0.45), 5.5)
+	Ink.blob(self, [Vector2(-22, 0), Vector2(-20, -26), Vector2(-6, -38), Vector2(-10, -10), Vector2(-12, 22)], glow, 0.0)
+	# Brazos por delante
+	for q: float in [0.0, 1.0]:
+		var y := 4.0 + q * 11.0 + w * 0.5
+		Ink.blob(self, [Vector2(16, y - 6), Vector2(40 + (16.0 if p.loosed else 0.0), y - 8), Vector2(47 + (16.0 if p.loosed else 0.0), y + 1), Vector2(38, y + 6), Vector2(16, y + 7)], Color("eaffdc"), 4.0)
+	var mad: bool = p.loosed
+	for e: Array in [[Vector2(4, -17), 7.0], [Vector2(20, -17), 6.0]]:
+		Ink.disc(self, e[0], Vector2(e[1], 11), Ink.INK)
+		Ink.dot(self, e[0] + Vector2(2, -3), 2.4, Color("eaffdc"))
+	Ink.disc(self, Vector2(13, 1), Vector2(6, 9.0 if mad else 4.5), Ink.INK)
+	if mad:
+		draw_line(Vector2(-5, -33), Vector2(9, -27), Ink.INK, 5.0)
+		draw_line(Vector2(16, -27), Vector2(29, -33), Ink.INK, 5.0)
+	draw_set_transform(Vector2.ZERO)
+	if mad and clock % 2 == 0:
+		add({"kind": "wisp", "pos": at + Vector2(randf_range(-14, 14), randf_range(-24, 24)), "vel": -p.vel * 0.12, "size": randf_range(8, 15), "life": 15, "col": glow})
+
+
+## Abrazo de la Fosa: tierra removida, manos que agarran y medio esqueleto que muerde.
+func _corpse(p: Projectile, fade: float) -> void:
+	draw_set_transform(p.pos, 0.0, Vector2(p.facing, 1))
+	var glow: Color = glows[p.owner.index]
+	var wait := p.age < p.delay
+	var k := clampf(float(p.age) / maxf(1.0, p.delay), 0.0, 1.0)
+	# Tumba abierta
+	Ink.ellipse(self, Vector2(0, 5), Vector2(74, 14) * (0.35 + 0.65 * k) * maxf(0.1, fade), Color("20140f"), 5.0)
+	Ink.disc(self, Vector2(0, 5), Vector2(50, 8) * k * fade, Color(glow, 0.5 + 0.3 * sin(clock * 0.4)))
+	if clock % 4 == 0 and p.dying == 0:
+		add({"kind": "wisp", "pos": p.pos + Vector2(randf_range(-50, 50), -4), "vel": Vector2(0, -randf_range(2, 5)), "size": randf_range(6, 11), "life": 18, "col": glow})
+	if p.loosed and not wait or p.loosed and p.dying > 0:
+		# Salta entero con un gancho
+		var up := minf(1.0, float(p.age - p.delay + 2) / 5.0)
+		var y := (1.0 - up) * 150.0 + (1.0 - fade) * 90.0
+		if fade > 0.1:
+			var hip := Vector2(-4, -84 + y)
+			var neck := Vector2(6, -156 + y)
+			for q: Array in [[hip, Vector2(-26, -46 + y), Vector2(-34, -8 + y)], [hip, Vector2(26, -56 + y), Vector2(14, -18 + y)]]:
+				_bone(q[0], q[1])
+				_bone(q[1], q[2])
+			_bone(neck, Vector2(-34, -124 + y))
+			_bone(Vector2(-34, -124 + y), Vector2(-46, -90 + y))
+			_ribs(neck, hip, 24.0)
+			_bone(neck, Vector2(38, -186 + y))
+			_bone(Vector2(38, -186 + y), Vector2(28, -238 + y), 7.0)
+			Ink.ellipse(self, Vector2(28, -246 + y), Vector2(14, 13), BONE, 5.0)
+			_skull(Vector2(2, -188 + y), 1.05, 1.0)
+	elif not wait or p.loosed:
+		var rise := minf(1.0, float(p.age - p.delay + 1) / 5.0) * fade if not p.loosed else 0.6 * fade
+		var bite := absf(sin(clock * 0.45))
+		var y := (1.0 - rise) * 100.0
+		if rise > 0.12:
+			# Medio cuerpo fuera, abrazado a las piernas
+			var neck := Vector2(-22, -62 + y + bite * 5.0)
+			_ribs(neck, Vector2(-34, 2), 22.0)
+			_skull(neck + Vector2(8, -28), 1.0, bite, Vector2(2, -3))
+			for a: Array in [[Vector2(14, -66 + y), Vector2(40, -34 + y * 0.5)], [Vector2(6, -30 + y), Vector2(34, -14 + y * 0.4)]]:
+				_bone(neck + Vector2(4, 4), a[0], 6.0)
+				_bone(a[0], a[1], 6.0)
+				for f in 3:
+					draw_line(a[1], a[1] + Vector2.from_angle(-0.5 + f * 0.5 + bite * 0.3) * 14.0, Ink.INK, 7.0)
+					draw_line(a[1], a[1] + Vector2.from_angle(-0.5 + f * 0.5 + bite * 0.3) * 13.0, BONE, 3.0)
+			# Grillete oxidado
+			draw_line(Vector2(-33, -8), Vector2(-14, -10), Ink.INK, 13.0)
+			draw_line(Vector2(-31, -8), Vector2(-16, -10), Color("8a7a5c"), 6.0)
+	else:
+		# Aviso: dos manos asoman arañando la tierra
+		for i in 2:
+			var x := -30.0 + i * 56.0
+			var h := (16.0 + 26.0 * k) * (0.8 + 0.2 * sin(clock * 0.5 + i * 2.0))
+			_bone(Vector2(x, 4), Vector2(x + 4, -h), 6.0)
+			for f in 4:
+				var d := Vector2.from_angle(-PI * 0.5 - 0.6 + f * 0.4 + 0.15 * sin(clock * 0.4 + f))
+				draw_line(Vector2(x + 4, -h), Vector2(x + 4, -h) + d * 16.0, Ink.INK, 7.5)
+				draw_line(Vector2(x + 4, -h), Vector2(x + 4, -h) + d * 15.0, BONE, 3.5)
+	# Terrones
+	for i in 6:
+		Ink.shape(self, Ink.star(Vector2(-66 + i * 26, 8 + (i % 2) * 4), 8, 12, 3, i * 1.7, 0.3, i), Color("5b4030"), 3.5)
+	draw_set_transform(Vector2.ZERO)
+
+
+## Danza Macabra: esqueletos en fila, al paso de un xilófono.
+func _parade(p: Projectile, fade: float) -> void:
+	var grow := clampf((p.age - 1) / 10.0, 0.0, 1.0) * fade
+	if grow < 0.05:
+		return
+	var glow: Color = glows[p.owner.index]
+	draw_set_transform(p.pos, 0.0, Vector2(p.facing, 1))
+	Ink.disc(self, Vector2(0, 5), Vector2(190, 13), Color(glow, 0.35 * grow))
+	for i in 4:
+		var t := clock * 0.24 + i * PI * 0.5
+		var hop := absf(sin(t)) * 20.0
+		var y := (1.0 - grow) * 190.0 - hop
+		var x := -138.0 + i * 88.0
+		var sway := sin(t) * 9.0
+		var hip := Vector2(x, -70 + y)
+		var neck := Vector2(x + sway, -132 + y)
+		var step := sin(t) * 24.0
+		for q: float in [-1.0, 1.0]:
+			var foot := Vector2(x + step * q + 5, minf(-7.0, -7.0 + (1.0 - grow) * 190.0 - maxf(0.0, q * sin(t)) * 26.0))
+			var knee := hip.lerp(foot, 0.5) + Vector2(12, -4)
+			_bone(hip + Vector2(q * 5, 0), knee, 5.0)
+			_bone(knee, foot, 5.0)
+		_ribs(neck, hip, 20.0)
+		for q: float in [-1.0, 1.0]:
+			var elbow := neck + Vector2(q * 30, 14 - q * sway)
+			var hand := elbow + Vector2(q * 10 + 8, -34.0 * (1.0 if q * sin(t) > 0.0 else -0.7))
+			_bone(neck + Vector2(0, 6), elbow, 5.0)
+			_bone(elbow, hand, 5.0)
+			Ink.ellipse(self, hand, Vector2(8, 8), BONE, 4.0)
+		_skull(neck + Vector2(-2, -28), 0.86, absf(sin(t * 2.0)))
+		if i == 3:
+			# El que abre la marcha lleva chistera
+			var hat := neck + Vector2(4, -50)
+			Ink.shape(self, PackedVector2Array([hat + Vector2(-16, 0), hat + Vector2(-18, -32), hat + Vector2(16, -34), hat + Vector2(14, 0)]), Color("2b3331"), 5.0)
+			draw_line(hat + Vector2(-27, 1), hat + Vector2(25, 0), Ink.INK, 11.0)
+			draw_line(hat + Vector2(-15, -7), hat + Vector2(13, -8), glow, 5.0)
+	draw_set_transform(Vector2.ZERO)
+	if clock % 3 == 0 and p.dying == 0:
+		add({"kind": "wisp", "pos": p.pos + Vector2(randf_range(-160, 160), -6), "vel": Vector2(0, -randf_range(2, 6)), "size": randf_range(7, 13), "life": 20, "col": glow})
 
 
 ## Tormenta Perfecta: una nube con muy mal genio descarga sobre el rival.

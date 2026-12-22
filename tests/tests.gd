@@ -8,7 +8,7 @@ var fails := 0
 var checks := 0
 
 
-const ALL := ["aurelio", "morvane", "salitre", "voltia"]
+const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario"]
 
 
 func _ready() -> void:
@@ -20,7 +20,7 @@ func _ready() -> void:
 	var what: String = args[0] if args.size() > 0 else "rules"
 	match what:
 		"rules": rules()
-		"soak": soak(int(args[1]) if args.size() > 1 else 1)
+		"soak": soak(int(args[1]) if args.size() > 1 else 1, int(args[2]) if args.size() > 2 and args[2].is_valid_int() else 0)
 		"frames": frames()
 		"new": novelties()
 		"training": training()
@@ -149,7 +149,7 @@ func rules() -> void:
 		top[0] = 0
 		var see := func() -> void: top[0] = maxi(top[0], mc.fighters[1].combo_hits)
 		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | (F if who == "voltia" else B), 0, 1], [F if who == "voltia" else B, 0, 1], [(F if who == "voltia" else B) | Controls.L, 0, 2], [0, 0, 60]], see)
-		ok(top[0] >= 4, "%s: gatling de 4 golpes, salieron %d" % [who, top[0]])
+		ok(top[0] >= (3 if who == "osario" else 4), "%s: gatling de 4 golpes, salieron %d" % [who, top[0]])
 		# 2H, salto cancelado, jM, jH
 		var mj := new_match(who, "aurelio", 110)
 		top[0] = 0
@@ -308,11 +308,72 @@ func novelties() -> void:
 			play(m, [[0, 0, 440]])
 			ok(m.fighters[0].power == 0, "Hambre se acaba")
 	ok(dm[1] > dm[0], "Hambre pega más: %s" % [dm])
-	# Marejada: aguanta un golpe y se cancela en agarre
-	var mu := new_match("salitre", "aurelio", 230)
+	# Charco: tres distancias
+	for t: Array in [[0, 235.0], [F, 430.0], [B, 0.0]]:
+		var m := new_match("salitre", "aurelio", 700)
+		var x := m.fighters[0].pos.x
+		play(m, [[Controls.U | t[0], 0, 2], [t[0], 0, 16]])
+		var at := m.fighters[0].puddle_x - x
+		ok(m.fighters[0].puddle_time > 0 and absf(at - t[1]) < 35.0, "charco a %d: %d" % [t[1], at])
+	# Quien lo pisa anda más despacio y no corre, pero puede saltar; a Salitre no le afecta
+	var far: Array = []
+	for wet: bool in [false, true]:
+		var m := new_match("salitre", "aurelio", 700)
+		if wet:
+			m.fighters[0].puddle_x = m.fighters[1].pos.x
+			m.fighters[0].puddle_time = 500
+		var x := m.fighters[1].pos.x
+		play(m, [[0, F, 12]])
+		far.append(absf(m.fighters[1].pos.x - x))
+	ok(far[1] < far[0] * 0.55, "charco frena: %d frente a %d" % [far[1], far[0]])
+	var mu := new_match("salitre", "aurelio", 700)
+	mu.fighters[0].puddle_x = mu.fighters[1].pos.x
+	mu.fighters[0].puddle_time = 500
+	var ran := [false]
+	play(mu, [[0, F, 2], [0, 0, 2], [0, F, 8]], func() -> void: ran[0] = ran[0] or mu.fighters[1].state == Fighter.St.RUN)
+	ok(not ran[0], "no se puede correr en el charco")
+	play(mu, [[0, U | F, 8]])
+	ok(mu.fighters[1].airborne(), "se puede salir saltando")
+	mu = new_match("salitre", "aurelio", 700)
+	mu.fighters[0].puddle_x = mu.fighters[0].pos.x
+	mu.fighters[0].puddle_time = 500
+	play(mu, [[F, 0, 2], [0, 0, 2], [F, 0, 6]])
+	ok(mu.fighters[0].state == Fighter.St.RUN, "Salitre corre por su charco")
+	# Entrar corriendo en el charco te frena en seco
+	mu = new_match("salitre", "voltia", 900)
+	mu.fighters[0].puddle_x = mu.fighters[1].pos.x - 260
+	mu.fighters[0].puddle_time = 500
+	play(mu, [[0, F, 2], [0, 0, 2], [0, F, 26]])
+	ok(mu.fighters[1].state != Fighter.St.RUN and mu.fighters[1].soaked(), "correr hacia el charco te atasca")
+	# Zambullida: sale por el charco, golpea a quien esté encima, y lo gasta
+	for on_it: bool in [true, false]:
+		var m := new_match("salitre", "aurelio", 800)
+		m.fighters[0].puddle_x = m.fighters[1].pos.x - (20.0 if on_it else 300.0)
+		m.fighters[0].puddle_time = 500
+		var goal := m.fighters[0].puddle_x
+		play(m, [[Controls.U, 0, 2], [0, 0, 22]])
+		ok(absf(m.fighters[0].pos.x - goal) < 60.0 and m.fighters[0].puddle_time == 0, "la zambullida sale por el charco")
+		play(m, [[0, 0, 60]])
+		ok((m.fighters[1].hp < 1000) == on_it, "géiser con el rival encima: %s" % on_it)
+	mu = new_match("salitre", "aurelio", 800)
+	mu.fighters[0].puddle_x = mu.fighters[1].pos.x
+	mu.fighters[0].puddle_time = 500
+	mu.fighters[0].start_move("UD")
+	play(mu, [[0, B, 60]])
+	ok(mu.fighters[1].hp > 985, "el géiser se bloquea")
+	mu = new_match("salitre", "aurelio", 150)
+	mu.fighters[0].puddle_x = -500.0
+	mu.fighters[0].puddle_time = 500
+	mu.fighters[0].start_move("UD")
+	play(mu, [[0, 0, 4]])
 	mu.fighters[1].start_move("5M")
-	play(mu, [[Controls.U, 0, 2], [0, 0, 8]] + _cmd("63214", Controls.M) + [[0, 0, 80]])
-	ok(mu.fighters[0].hp < 1050 and mu.fighters[1].hp < 850, "Marejada + Remolino: %d / %d" % [mu.fighters[0].hp, mu.fighters[1].hp])
+	play(mu, [[0, 0, 50]])
+	ok(mu.fighters[0].hp == 1050 and mu.fighters[0].pos.x < -350, "bajo el agua no le pegan")
+	mu = new_match("salitre", "aurelio", 900)
+	play(mu, [[Controls.U, 0, 2], [0, 0, 570]])
+	ok(mu.fighters[0].puddle_time == 0, "el charco se seca")
+	play(mu, [[Controls.U, 0, 2]])
+	ok(mu.fighters[0].move != null and mu.fighters[0].move.id == "U", "y se puede poner otro")
 	# Red: atrapa y da tiempo a seguir el combo
 	var mn := new_match("salitre", "morvane", 330)
 	var seen := {"trap": false, "max": 0}
@@ -433,6 +494,196 @@ func novelties() -> void:
 	m2.fighters[0].meter = 50
 	play(m2, _cmd("super", Controls.H) + [[0, 0, 240]])
 	ok(m2.fighters[1].hp < 780 and m2.fighters[1].hp > 600 and m2.fighters[0].state == Fighter.St.IDLE, "Tormenta Perfecta: %d" % m2.fighters[1].hp)
+	# --- Toki: cargar cambia cada golpe
+	var tk := CharacterData.load_by_key("toki")
+	var bases: Array = []
+	for id: String in tk.moves:
+		if not tk.moves[id].hold.is_empty(): bases.append(id)
+	ok(bases.size() == 16, "golpes cargables: %d" % bases.size())
+	for id: String in bases:
+		var kinds := {}
+		var levels: Array = tk.moves[id].hold.levels
+		for lvl in 3:
+			var m := new_match("toki", "aurelio", 900)
+			var me_ := m.fighters[0]
+			if id.begins_with("j"):
+				me_.pos.y = -420
+				me_.set_state(Fighter.St.AIR)
+			me_.start_move(id)
+			var wait: int = tk.moves[id].hold.at + [0, levels[0] + 1, levels[1] + 20][lvl]
+			var got := ""
+			for i in 120:
+				m.tick(Fighter._button_of(id) if i < wait and lvl > 0 else 0, 0)
+				if me_.move and me_.frame > int(tk.moves[id].hold.at): got = me_.move.id
+			ok(got == id + "+".repeat(lvl), "%s nivel %d sale %s" % [id, lvl, got])
+			var q: Move = tk.moves[id + "+".repeat(lvl)]
+			var h: HitData = q.hits[0] if not q.hits.is_empty() else null
+			var shot: Dictionary = q.projectile
+			kinds[str([q.effect, q.armor_max, q.recovery, h.damage if h else 0, h.guard if h else "", h.launch if h else 0, h.wall_bounce if h else 0, shot.get("kind", ""), shot.get("track", 0), shot.get("life", 0), shot.get("hit", {}).get("damage", 0), q.landing_shot.size()])] = true
+		ok(kinds.size() == 3, id + ": los tres niveles son distintos")
+	# Propiedades concretas: 5H completo no se bloquea; 2M cargado llega lejos; pilar completo persigue
+	for lvl in 3:
+		var m := new_match("toki", "aurelio", 190)
+		m.fighters[0].start_move("5H" + "+".repeat(lvl))
+		play(m, [[0, B, 40]])
+		ok((m.fighters[1].hp < 1000) == (lvl == 2), "5H nivel %d contra bloqueo: %d" % [lvl, m.fighters[1].hp])
+		m = new_match("toki", "aurelio", 620)
+		m.fighters[0].start_move("2M" + "+".repeat(lvl))
+		play(m, [[0, 0, 80]])
+		ok((m.fighters[1].hp < 1000) == (lvl == 2), "2M nivel %d a 620 de distancia" % lvl)
+		m = new_match("toki", "aurelio", 860)
+		m.fighters[0].start_move("623L" + "+".repeat(lvl))
+		play(m, [[0, 0, 60]])
+		ok((m.fighters[1].hp < 1000) == (lvl == 2), "Pilar L nivel %d a 860" % lvl)
+	# Golpearle mientras carga: la armadura del 5H aguanta uno, y el segundo lo corta
+	var mt := new_match("toki", "aurelio", 160)
+	play(mt, [[Controls.H, 0, 14]])
+	mt.fighters[1].start_move("5M")
+	play(mt, [[Controls.H, 0, 12]])
+	ok(mt.fighters[0].state == Fighter.St.ATTACK and mt.fighters[0].hp < 1100, "aguanta un golpe cargando")
+	mt.fighters[1].set_state(Fighter.St.IDLE)
+	mt.fighters[1].start_move("5L")
+	play(mt, [[Controls.H, 0, 9]])
+	ok(mt.fighters[0].state == Fighter.St.HIT, "el segundo golpe corta la carga")
+	# Piel de Roca: 1, 2 o 3 placas
+	for t: Array in [[2, 1], [40, 2], [80, 3]]:
+		mt = new_match("toki", "aurelio", 800)
+		play(mt, [[Controls.U, 0, t[0]], [0, 0, 40]])
+		ok(mt.fighters[0].plates == t[1], "%d frames de carga: %d placas" % [t[0], mt.fighters[0].plates])
+	# Cada placa absorbe un golpe sin inmutarse; un golpe de nivel máximo las rompe todas
+	mt = new_match("toki", "aurelio", 130)
+	mt.fighters[0].plates = 2
+	for left: int in [1, 0]:
+		mt.fighters[1].start_move("5M")
+		play(mt, [[0, 0, 30]])
+		ok(mt.fighters[0].plates == left and mt.fighters[0].combo_hits == 0 and mt.fighters[0].state != Fighter.St.HIT, "placa absorbe, quedan %d" % left)
+	var before := mt.fighters[0].hp
+	mt.fighters[1].start_move("5M")
+	play(mt, [[0, 0, 12]])
+	ok(mt.fighters[0].hp <= before - 48, "sin placas el golpe entra entero")
+	mt = new_match("toki", "morvane", 180)
+	mt.fighters[0].plates = 3
+	mt.fighters[1].start_move("5H")
+	play(mt, [[0, 0, 40]])
+	ok(mt.fighters[0].plates == 0, "un golpe de nivel 5 arranca todas las placas")
+	# Los agarres y la red las ignoran
+	mt = new_match("toki", "aurelio", 95)
+	mt.fighters[0].plates = 3
+	mt.fighters[1].start_move("throw")
+	play(mt, [[0, 0, 50]])
+	ok(mt.fighters[0].hp < 1000, "el agarre ignora las placas")
+	# 214 cargado da una placa; el super conecta entero
+	mt = new_match("toki", "aurelio", 900)
+	mt.fighters[0].start_move("214L+")
+	play(mt, [[0, 0, 70]])
+	ok(mt.fighters[0].plates == 1, "214 cargado da una placa")
+	mt = new_match("toki", "aurelio", 220)
+	mt.fighters[0].meter = 50
+	play(mt, _cmd("super", Controls.H) + [[0, 0, 220]])
+	ok(mt.fighters[1].hp < 720 and mt.fighters[1].hp > 600 and mt.fighters[0].state == Fighter.St.IDLE, "El Despertar: %d" % mt.fighters[1].hp)
+	# --- Osario
+	var graves := {}
+	for k: String in ["L", "M", "H"]:
+		# Tras un derribo, el cadáver sale justo al levantarse y encierra a quien se cubre
+		var m := new_match("osario", "aurelio", 200)
+		var os_ := m.fighters[0]
+		var o_ := m.fighters[1]
+		os_.start_move("3H")
+		play(m, [[0, 0, 16]])
+		ok(o_.state == Fighter.St.AIR_HIT and o_.hard_down, "la Siega derriba")
+		while o_.state != Fighter.St.DOWN: m.tick(0, 0)
+		os_.start_move("214" + k)
+		var held := 0
+		var free := 0
+		var jumped := false
+		var hp := o_.hp
+		var up := 0
+		for i in 190:
+			m.tick(0, bits(o_, B | (U if i % 3 == 0 else 0)))
+			up += int(o_.state == Fighter.St.IDLE or o_.state == Fighter.St.WALK)
+			held += int(o_.state == Fighter.St.BLOCK)
+			free += int(o_.state == Fighter.St.BLOCK and os_.actionable())
+			jumped = jumped or (o_.airborne() and held < 20)
+		graves[k] = held
+		ok(held > 30 and free > 25, "Fosa %s: %d frames cubriéndose, %d con Osario libre" % [k, held, free])
+		ok(not jumped, "Fosa %s: sujeta, no se puede saltar" % k)
+		ok(o_.hp > hp - 20, "Fosa %s: cubrirse funciona (%d)" % [k, hp - o_.hp])
+	ok(graves.L < graves.M and graves.M < graves.H, "la Fosa dura más cuanto más fuerte: %s" % graves)
+	# Mientras está sujeto, hay que acertar entre alto y bajo
+	for t: Array in [["2L", B, true], ["2L", B | D, false], ["6H", B | D, true], ["6H", B, false]]:
+		var m := new_match("osario", "aurelio", 120)
+		m.fighters[1].pos.y = -2
+		m.fighters[1].set_state(Fighter.St.DOWN)
+		m.fighters[0].start_move("214M")
+		play(m, [[0, t[1], 62]])
+		m.fighters[1].hp = 1000
+		m.fighters[0].start_move(t[0])
+		play(m, [[0, t[1], 34]])
+		ok((m.fighters[1].hp < 960) == t[2], "Fosa + %s contra %d: vida %d" % [t[0], t[1], m.fighters[1].hp])
+	# De pie, la Fosa solo muerde dos veces: no se puede encerrar sin derribo
+	var mo := new_match("osario", "aurelio", 300)
+	mo.fighters[0].start_move("214H")
+	var bites := [0]
+	for i in 120:
+		mo.tick(0, 0)
+		for e in mo.take_events():
+			if e.type == "hit": bites[0] += 1
+	ok(bites[0] == 2, "sin derribo muerde %d veces" % bites[0])
+	# Salidas: un golpe invencible a tiempo, o pegarle a Osario, que hace que se desvanezca
+	mo = new_match("osario", "aurelio", 110)
+	mo.fighters[1].set_state(Fighter.St.DOWN)
+	mo.fighters[0].start_move("214L")
+	var hit_him := false
+	for i in 80:
+		mo.tick(0, 0)
+		if mo.fighters[1].state == Fighter.St.IDLE and not hit_him and mo.fighters[1].throw_protect >= 4:
+			mo.fighters[1].start_move("623H")
+			hit_him = true
+	ok(hit_him and mo.fighters[0].hp < 920, "un antiaéreo invencible al levantarse castiga a Osario")
+	ok(mo.projectiles.is_empty(), "al golpear a Osario, sus muertos se van")
+	# Ánima: espera, estorba y obedece
+	for k: Array in [["L", 120.0], ["M", 270.0], ["H", 440.0]]:
+		mo = new_match("osario", "aurelio", 1000)
+		var x0 := mo.fighters[0].pos.x
+		mo.fighters[0].start_move("236" + k[0])
+		play(mo, [[0, 0, 17]])
+		ok(mo.projectiles.size() == 1 and absf(mo.projectiles[0].pos.x - x0 - k[1]) < 12.0, "Ánima %s a su distancia" % k[0])
+		play(mo, [[0, 0, 150]])
+		ok(mo.projectiles.size() == 1 and mo.fighters[0].state == Fighter.St.IDLE, "el ánima %s sigue flotando" % k[0])
+		play(mo, [[Controls.U, 0, 2]])
+		ok(mo.fighters[0].move != null and mo.fighters[0].move.id == "UO", "con un muerto fuera, el Único es la orden")
+		play(mo, [[0, 0, 60]])
+		ok(mo.fighters[1].hp < 1000, "el ánima %s se lanza y golpea" % k[0])
+	# La orden también vale en el aire, y el cadáver salta de la fosa
+	mo = new_match("osario", "aurelio", 700)
+	mo.fighters[0].start_move("236M")
+	play(mo, [[0, 0, 45], [U, 0, 6], [0, 0, 4], [Controls.U, 0, 2]])
+	ok(mo.fighters[0].move != null and mo.fighters[0].move.id == "jUO", "orden desde el aire")
+	mo = new_match("osario", "aurelio", 300)
+	mo.fighters[0].start_move("214M")
+	play(mo, [[0, 0, 38], [Controls.U, 0, 2], [0, 0, 20]])
+	ok(mo.fighters[1].state == Fighter.St.AIR_HIT, "el cadáver lanza al rival al salir de la fosa")
+	# Sin muertos, el Único arrastra al rival
+	mo = new_match("osario", "aurelio", 360)
+	play(mo, [[Controls.U, 0, 2], [0, 0, 60]])
+	ok(absf(mo.fighters[0].pos.x - mo.fighters[1].pos.x) < 190, "Arrastre trae al rival: %d" % absf(mo.fighters[0].pos.x - mo.fighters[1].pos.x))
+	# Los derribos encadenan directamente con la Fosa
+	for id: String in ["3H", "623L"]:
+		mo = new_match("osario", "aurelio", 120)
+		mo.fighters[0].start_move(id)
+		play(mo, [[0, 0, mo.fighters[0].move.startup], [D, 0, 3], [D | B, 0, 3], [B, 0, 2], [B | Controls.M, 0, 2], [0, 0, 14]])
+		ok(mo.fighters[0].move != null and mo.fighters[0].move.id == "214M", id + " encadena con la Fosa")
+		play(mo, [[0, 0, 90]])
+		ok(mo.fighters[1].combo_hits >= 2, "%s > Fosa: %d golpes al levantarse" % [id, mo.fighters[1].combo_hits])
+	# Velocidad de Voltia en carrera: la mayor con diferencia, pero salta igual que antes
+	var dist_run := {}
+	for who: String in ALL:
+		mo = new_match(who, "aurelio", 1050)
+		var from := mo.fighters[0].pos.x
+		play(mo, [[F, 0, 2], [0, 0, 2], [F, 0, 26]])
+		dist_run[who] = mo.fighters[0].pos.x - from
+	for who: String in ALL:
+		ok(who == "voltia" or dist_run.voltia > dist_run[who] * 1.45, "Voltia corre %d y %s %d" % [dist_run.voltia, who, dist_run[who]])
 	# Controles: cambiar, intercambiar y restaurar
 	Controls.rebind(0, Controls.U, KEY_X)
 	ok(Controls.binds[0][Controls.U] == [KEY_X], "asignar X al Único")
@@ -576,7 +827,9 @@ func frames() -> void:
 				res.append("KD" if launched else ("--" if m.advantage == -99 else "%+d" % m.advantage))
 				dmg = 1000 - m.fighters[1].hp
 			print("  %-10s %5d %5d %6d | %6s %6s %6d" % [id, mv.startup, mv.active, mv.recovery, res[0], res[1], dmg])
-			ok(dmg > 0, who + " " + id + " no conecta de cerca")
+			# Los pilares de Toki brotan lejos a propósito: ahí no se les exige golpear de cerca.
+			var far: bool = mv.projectile.get("kind", "") in ["pillar", "soul"] and mv.projectile.offset.x > 200 and not mv.projectile.get("track", false)
+			ok(dmg > 0 or far, who + " " + id + " no conecta de cerca")
 
 
 func _key(k: Key, down: bool) -> void:
@@ -734,7 +987,8 @@ func flow() -> void:
 	await _wait(3)
 
 
-func soak(seed_: int) -> void:
+## part: 1 solo los cruces antiguos, 2 solo los de Osario, 0 todos.
+func soak(seed_: int, part := 0) -> void:
 	# CPU contra CPU: busca bloqueos, valores imposibles y combos infinitos.
 	var max_combo := 0
 	var max_dmg := 0
@@ -746,9 +1000,12 @@ func soak(seed_: int) -> void:
 	var dealt := {}
 	var route := [[], []]
 	var best: Array = []
-	for n in 12:
+	for n in range(20 if part == 2 else 0, 20 if part == 1 else 30):
 		var pair: Array = [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
-			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"]][n % 12]
+			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"],
+			["toki", "aurelio"], ["morvane", "toki"], ["toki", "salitre"], ["voltia", "toki"], ["aurelio", "toki"], ["toki", "morvane"], ["salitre", "toki"], ["toki", "voltia"],
+			["osario", "aurelio"], ["morvane", "osario"], ["osario", "salitre"], ["voltia", "osario"], ["osario", "toki"],
+			["aurelio", "osario"], ["osario", "morvane"], ["salitre", "osario"], ["osario", "voltia"], ["toki", "osario"]][n]
 		var m := Match.new()
 		m.setup(CharacterData.load_by_key(pair[0]), CharacterData.load_by_key(pair[1]))
 		var c1 := CpuPlayer.new(m.fighters[0], 1 + n % 2, seed_ * 100 + n)
@@ -799,7 +1056,7 @@ func net(seed_: int) -> void:
 	rng.seed = seed_
 	for cfg: Array in [[0, 0.0, 0], [45, 0.05, 20], [110, 0.15, 70], [180, 0.25, 120]]:
 		var lag: int = cfg[0]
-		var duo: Array = ["voltia", ALL[(seed_ + lag) % 4]]
+		var duo: Array = ["osario", ALL[(seed_ + lag) % 6]]
 		var games: Array = []
 		var rolls: Array = []
 		var cpus: Array = []

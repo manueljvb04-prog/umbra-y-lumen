@@ -4,7 +4,7 @@ extends Control
 
 signal chosen(what: String, value: Variant)
 
-const ROSTER := ["aurelio", "morvane", "salitre", "voltia"]
+const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario"]
 const VOLUMES := [["VOLUMEN GENERAL", "general"], ["MÚSICA", "musica"], ["EFECTOS", "efectos"]]
 const COLUMNS := ["TECLADO · JUGADOR 1", "TECLADO · JUGADOR 2", "MANDO · JUGADOR 1", "MANDO · JUGADOR 2"]
 const LEVELS := ["FÁCIL", "NORMAL", "DIFÍCIL"]
@@ -373,7 +373,7 @@ func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, pale
 		tt = floorf(tt / 3.0) * 3.0
 		pose = FighterView.mix(keys[0][1], keys[1][1], 0.5 - 0.5 * cos(tt / 44.0 * TAU))
 	var x := p.body_xform(pose, at, facing, size_)
-	if not cd.key in ["salitre", "voltia"]:
+	if not cd.key in ["salitre", "voltia", "toki", "osario"]:
 		# Capa sencilla para las poses de menú
 		draw_set_transform_matrix(x)
 		var sh := p.shoulder(pose)
@@ -436,17 +436,17 @@ func _list(at: Vector2, step: float, sz: int) -> void:
 func _select() -> void:
 	_backdrop()
 	Ink.text_center(self, Vector2(640, 72), "ELIGE TU LUCHADOR", 52, Ink.PAPER, 16)
-	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358")]
+	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030")]
 	for k in ROSTER.size():
-		var r := Rect2(29 + k * 308, 112, 290, 496)
+		var r := Rect2(20 + k * 208, 112, 196, 496)
 		var picked := [picks[0] == k, picks[1] == k and (two_players or locked[0])]
 		draw_rect(r.grow(9), Ink.INK)
 		draw_rect(r, fills[k])
 		draw_rect(r.grow(-7), Ink.GOLD, false, 3.0)
-		_fighter(k, Vector2(r.get_center().x + [-34, 50, 8, 6][k], 512), -1 if k in [1, 3] else 1, [1.16, 1.06, 1.12, 1.24][k], "idle")
+		_fighter(k, Vector2(r.get_center().x + [-30, 34, 6, 4, 0, 0][k], 512), -1 if k in [1, 3] else 1, [0.87, 0.8, 0.84, 0.95, 0.86, 0.94][k], "idle")
 		draw_rect(Rect2(r.position.x + 7, 520, r.size.x - 14, 81), Color(Ink.INK, 0.9))
-		Ink.text_center(self, Vector2(r.get_center().x, 556), chars[k].display_name, 23, Ink.PAPER, 0)
-		Ink.text_center(self, Vector2(r.get_center().x, 586), chars[k].epithet, 16, Ink.GOLD, 0, Ink.body())
+		Ink.text_center(self, Vector2(r.get_center().x, 556), chars[k].display_name, 16, Ink.PAPER, 0)
+		Ink.text_center(self, Vector2(r.get_center().x, 586), chars[k].epithet, 12, Ink.GOLD, 0, Ink.body())
 		for p in 2:
 			if not picked[p]:
 				continue
@@ -456,7 +456,7 @@ func _select() -> void:
 			draw_rect(r.grow(4 + p * 9), col, false, 7.0)
 			var tag: String = "J1" if p == 0 else ("J2" if two_players else "RIVAL")
 			if online: tag = "TÚ" if p == side else "RIVAL"
-			var at := Vector2(r.position.x + 44 if p == 0 else r.end.x - 44, 148)
+			var at := Vector2(r.position.x + 38 if p == 0 else r.end.x - 38, 146)
 			Ink.shape(self, Ink.star(at, 36, 45, 12, snappedf(clock * 0.01, 0.05)), col, 5.0)
 			Ink.text_center(self, at + Vector2(0, 8 if tag != "RIVAL" else 6), tag, 25 if tag != "RIVAL" else 16, Ink.PAPER, 7)
 			if locked[p]:
@@ -509,7 +509,7 @@ func _train() -> void:
 		if tall:
 			Ink.text(self, Vector2(300, mid), it[i], 23, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
 			for k in ROSTER.size():
-				_face(k, Vector2(592 + k * 70, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
+				_face(k, Vector2(532 + k * 60, mid - 7), picks[i] == k, 1 if i == 1 and picks[0] == picks[1] else 0, 1 if i == 0 else -1)
 			var who := chars[picks[i]].display_name.get_slice(" ", 1)
 			Ink.text(self, Vector2(868, mid), who, 20, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
 			y += 72.0
@@ -527,14 +527,16 @@ func _train() -> void:
 
 ## Cara de un personaje dentro de un medallón, para elegir rápido.
 func _face(k: int, at: Vector2, on: bool, palette: int, facing: int) -> void:
-	Ink.ellipse(self, at, Vector2(31, 31), Ink.GOLD if on else Color("3a2c30"), 5.0)
-	Ink.disc(self, at, Vector2(25, 25), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080")][k] if on else Color("241a1e"))
+	Ink.ellipse(self, at, Vector2(28, 28), Ink.GOLD if on else Color("3a2c30"), 5.0)
+	Ink.disc(self, at, Vector2(23, 23), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080"), Color("7a4a34"), Color("4a6b4c")][k] if on else (Color("56634f") if chars[k].key == "osario" else Color("241a1e")))
 	var p := Puppet.new(self, chars[k], palette)
-	draw_set_transform_matrix(Transform2D(0.0, Vector2(0.47 * facing, 0.47), 0.0, at + Vector2(0, 4)))
+	# Algunas cabezas (la de un moái) necesitan encogerse para caber
+	var z: float = 0.52 * chars[k].rig.get("face", 0.82)
+	draw_set_transform_matrix(Transform2D(0.0, Vector2(z * facing, z), 0.0, at + Vector2(0, 0.55 * chars[k].rig.get("face_y", 6.0))))
 	p.head("smug" if k in [1, 3] else "calm", clock)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not on:
-		Ink.disc(self, at, Vector2(33, 33), Color(0.09, 0.06, 0.08, 0.5))
+		Ink.disc(self, at, Vector2(30, 30), Color(0.09, 0.06, 0.08, 0.5))
 
 
 func _remap() -> void:
@@ -585,7 +587,7 @@ func _moves() -> void:
 	Ink.text_center(self, Vector2(640, 152), cd.epithet, 20, Ink.GOLD, 0, Ink.body())
 	var y := 200.0
 	for m: Array in cd.command_list:
-		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff"), Color("e0a070"), Color("a4dc92")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 		Ink.text(self, Vector2(480, y), m[1], 19, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		Ink.text(self, Vector2(480, y + 22), m[2], 16, Ink.PAPER.darkened(0.28), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		y += minf(53.0, 428.0 / cd.command_list.size())
@@ -609,7 +611,7 @@ func _controls() -> void:
 		y += 38.0
 	y += 6
 	for s: String in [
-		"Único: Aurelio desvía, Morvane roba vida, Salitre avanza con armadura y Voltia cancela con un destello.",
+		"Único: Aurelio desvía, Morvane roba vida, Salitre encharca, Voltia destella, Toki se cubre y Osario manda.",
 		"Supersalto: toca abajo y luego arriba. Mucho más alto, pero sin doble salto.",
 		"Bloquea manteniendo atrás; agachado contra golpes bajos, de pie contra golpes altos y aéreos.",
 		"Encadena Ligero > Medio > Fuerte > Especial > Super. En el aire: un doble salto y un dash.",

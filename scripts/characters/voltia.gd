@@ -15,7 +15,8 @@ static func build() -> CharacterData:
 	c.hp = 880
 	c.walk_f = 6.6
 	c.walk_b = 5.2
-	c.run_speed = 15.5
+	c.run_speed = 19.5
+	c.run_accel = 1.7
 	c.jump_vy = 21.5
 	c.jump_vx = 7.8
 	c.gravity = 1.12

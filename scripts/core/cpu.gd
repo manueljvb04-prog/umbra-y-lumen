@@ -93,6 +93,9 @@ func _guard() -> int:
 		return BACK if me.state == Fighter.St.BLOCK else 0
 	if not me.can_guard_state():
 		return 0
+	if how == "none":
+		# Imbloqueable: solo queda apartarse
+		return Controls.UP | BACK if me.actionable() and _chance(GUARD[level] * 0.4) else 0
 	if guard_serial != o.state_serial:
 		guard_serial = o.state_serial
 		guard_now = _chance(GUARD[level])
@@ -151,11 +154,16 @@ func _follow_up() -> void:
 	if who == "voltia":
 		_voltia_follow(m, hit)
 		return
+	if who == "toki":
+		_toki_follow(m, hit)
+		return
+	if who == "osario":
+		_osario_follow(m, hit)
+		return
 	match m.id:
 		"5L", "2L":
-			if who == "salitre" and _chance(0.3):
-				_press(Controls.U)     # avanzar con armadura y agarrar
-				queue.append([0, 8])
+			if who == "salitre" and _chance(0.2):
+				queue.append([0, 14])     # corta la cadena y agarra
 				_special("63214", Controls.L)
 			else:
 				_press(Controls.M | (Controls.DOWN if _chance(0.4) else 0))
@@ -172,7 +180,8 @@ func _follow_up() -> void:
 				_special("236", Controls.L)
 		"5H", "3H":
 			if who == "salitre":
-				_special("236", Controls.M)
+				if not hit and me.puddle_time == 0 and _chance(0.4): _press(Controls.U | BACK)
+				else: _special("236", Controls.M)
 			else:
 				_special("214" if hit or _chance(0.4) else "236", Controls.H if hit else Controls.L)
 
@@ -212,6 +221,8 @@ func _ground_plan(dist: float) -> void:
 			else: _special("623", _any())
 			return
 	var r := rng.randf()
+	if who == "osario" and _osario_grave(dist, r):
+		return
 	if o.state in [Fighter.St.DOWN, Fighter.St.WAKEUP] and dist < 260.0:
 		if who == "morvane" and me.power == 0 and me.hp > 300 and r < 0.4: _press(Controls.U)
 		elif r < 0.25: queue = [[0, 12], [Controls.DOWN | Controls.L, 2], [Controls.DOWN, 3]]
@@ -226,6 +237,12 @@ func _ground_plan(dist: float) -> void:
 		return
 	if who == "voltia":
 		_voltia_plan(dist, r)
+		return
+	if who == "toki":
+		_toki_plan(dist, r)
+		return
+	if who == "osario":
+		_osario_plan(dist, r)
 		return
 	if dist > 520.0:
 		if r < 0.30: _special("236", _any())
@@ -262,6 +279,15 @@ func _ground_plan(dist: float) -> void:
 
 ## Salitre: incordia con la caña y la red hasta poder agarrar.
 func _salitre_plan(dist: float, r: float) -> void:
+	var o := me.opp
+	if me.puddle_time > 0:
+		# Géiser si el rival está encima del charco, o para acercarse desde lejos
+		if absf(o.pos.x - me.puddle_x) < 75.0 and not o.airborne() and _chance(0.05 + 0.04 * level):
+			_press(Controls.U)
+			return
+	elif dist > 260.0 and _chance(0.12):
+		_press(Controls.U | (FWD if dist > 520.0 else 0), 18)
+		return
 	if dist > 480.0:
 		if r < 0.26: _special("214", Controls.M)
 		elif r < 0.42: _special("236", Controls.H)
@@ -274,8 +300,7 @@ func _salitre_plan(dist: float, r: float) -> void:
 		elif r < 0.40: _special("236", Controls.M if dist > 320.0 else Controls.L)
 		elif r < 0.52: _special("214", Controls.L)
 		elif r < 0.66:
-			_press(Controls.U)
-			queue.append([0, 8])
+			queue = [[Controls.DASH | FWD, 2], [FWD, 8]]
 			if _chance(0.6): _special("63214", Controls.M)
 			else: _press(Controls.L)
 		elif r < 0.84: queue = [[Controls.DASH | FWD, 2], [FWD, 9], [Controls.DOWN | Controls.L, 2], [0, 4]]
@@ -338,3 +363,142 @@ func _voltia_follow(m: Move, hit: bool) -> void:
 				_special("236", Controls.H if hit else Controls.L)
 		"6H":
 			if hit and me.charge >= Fighter.CHARGE: queue = [[Controls.U, 3], [0, 15], [Controls.M, 2]]
+
+
+## Toki: despacio y con buena letra. Carga cuando está lejos o el rival no puede castigarle.
+func _hold(b: int, frames: int) -> void:
+	queue.append([b, frames])
+	queue.append([b & (FWD | BACK | Controls.DOWN), 2])
+
+
+func _special_hold(motion: String, button: int, frames: int) -> void:
+	_special(motion, button)
+	queue[-1][1] = frames
+
+
+func _toki_plan(dist: float, r: float) -> void:
+	var o := me.opp
+	var busy := o.state in [Fighter.St.DOWN, Fighter.St.WAKEUP] or (o.state == Fighter.St.ATTACK and dist > 420.0)
+	if me.plates == 0 and dist > 380.0 and _chance(0.35):
+		_hold(Controls.U, 52 if dist > 600.0 else 26)
+		return
+	if dist > 480.0:
+		if r < 0.24: _special_hold("236", _any(), [2, 18, 42][rng.randi() % 3])
+		elif r < 0.40: _special_hold("623", Controls.H, 38)
+		elif r < 0.50: _hold(Controls.DOWN | Controls.M, 36)
+		elif r < 0.80: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(12, 26)]]
+		elif r < 0.90: queue = [[Controls.UP | FWD, 5], [FWD, 8]]
+		else: queue = [[FWD, 20]]
+	elif dist > 210.0:
+		if r < 0.16: _special_hold("214", _any(), 20 if _chance(0.4) else 2)
+		elif r < 0.28: _hold(Controls.H, 18 if _chance(0.5) else 2)
+		elif r < 0.38: _hold(Controls.DOWN | Controls.M, 15)
+		elif r < 0.50: _special_hold("623", Controls.M, 2)
+		elif r < 0.60: _special_hold("236", Controls.L, 2)
+		elif r < 0.72: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 12 if _chance(0.3) else 2]]
+		elif r < 0.90: queue = [[Controls.DASH | FWD, 2], [FWD, 10], [Controls.L, 2]]
+		else: queue = [[BACK, 12]]
+	else:
+		if busy and r < 0.5: _hold([Controls.H, FWD | Controls.H, Controls.M][rng.randi() % 3], 40)
+		elif r < 0.24: _press(Controls.L)
+		elif r < 0.42: _press(Controls.DOWN | Controls.L)
+		elif r < 0.56: _hold(Controls.M, 15 if _chance(0.3) else 2)
+		elif r < 0.68 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.78: _hold(FWD | Controls.H, 14 if _chance(0.4) else 2)
+		elif r < 0.88: _hold(Controls.H, 16 if _chance(0.4) else 2)
+		else: wait = rng.randi_range(4, 18)
+
+
+func _toki_follow(m: Move, hit: bool) -> void:
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.35) else 0))
+		"5M", "2M":
+			if hit and _chance(0.5): _press(Controls.DOWN | Controls.H)
+			else: _press(Controls.H)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
+			elif _chance(0.4): _special("214", Controls.L)
+		"5H":
+			if hit: _special("214", Controls.M)
+			elif _chance(0.5): _special("623", Controls.L)
+
+
+## Osario: derribar, sembrar la fosa y atacar mientras el cadáver sujeta al rival.
+func _dead(kind: String) -> Projectile:
+	for p in me.game.undead_of(me):
+		if p.kind == kind:
+			return p
+	return null
+
+
+func _osario_grave(dist: float, r: float) -> bool:
+	var o := me.opp
+	var body := _dead("corpse")
+	if o.state == Fighter.St.DOWN and body == null and _chance(0.35 + 0.25 * level):
+		_special("214", Controls.H if o.frame < 6 and _chance(0.4) else (Controls.M if o.frame < 12 else Controls.L))
+		return true
+	if body == null:
+		return false
+	# Ya hay cadáver: pegarse y repartir arriba, abajo o agarre de orden
+	if dist > 135.0:
+		queue = [[FWD, 5]]
+	elif body.age < body.delay - 6 or (o.state in [Fighter.St.DOWN, Fighter.St.WAKEUP] and o.frame < 6):
+		queue = [[Controls.DOWN, 3]]
+	elif o.state == Fighter.St.HIT: _press(Controls.M)      # ya ha entrado un golpe: a por el combo
+	elif r < 0.34: _press(FWD | Controls.H)
+	elif r < 0.62: _press(Controls.DOWN | Controls.L)
+	elif r < 0.72: _press(Controls.DOWN | FWD | Controls.H)
+	elif r < 0.86: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 2]]
+	else: _press(Controls.U)
+	return true
+
+
+func _osario_plan(dist: float, r: float) -> void:
+	var o := me.opp
+	var soul := _dead("soul")
+	if soul and _chance(0.14 + 0.09 * level) and (o.airborne() or o.state == Fighter.St.ATTACK or absf(o.pos.x - soul.pos.x) < 260.0):
+		_press(Controls.U)
+		return
+	if dist > 440.0:
+		if soul == null and r < 0.55: _special("236", _any())
+		elif r < 0.92: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(10, 24)]]
+		else: wait = rng.randi_range(4, 12)
+	elif dist > 230.0:
+		if soul == null and r < 0.12: _special("236", Controls.L if _chance(0.5) else Controls.M)
+		elif soul == null and r < 0.26: _press(Controls.U)      # arrastre
+		elif r < 0.46: _press(Controls.M)
+		elif r < 0.54: _press(Controls.DOWN | FWD | Controls.H)
+		elif r < 0.68: _press(Controls.DOWN | Controls.M)
+		elif r < 0.80: queue = [[Controls.DASH | FWD, 2], [FWD, 10], [Controls.DOWN | Controls.L, 2]]
+		elif r < 0.90: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 2]]
+		else: queue = [[BACK, 14]]
+	else:
+		if r < 0.24: _press(Controls.L)
+		elif r < 0.44: _press(Controls.DOWN | Controls.L)
+		elif r < 0.56: _press(Controls.M)
+		elif r < 0.68 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.76: _press(FWD | Controls.H)
+		elif r < 0.84: _press(Controls.DOWN | FWD | Controls.H)
+		elif r < 0.92: queue = [[Controls.DASH | BACK, 2], [0, 14]]
+		else: wait = rng.randi_range(4, 16)
+
+
+func _osario_follow(m: Move, hit: bool) -> void:
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M":
+			if hit and _chance(0.4): _press(Controls.DOWN | Controls.H)
+			elif hit or _chance(0.4): _press(Controls.DOWN | FWD | Controls.H)
+			elif _dead("soul"): _press(Controls.U)
+			else: _special("236", Controls.L)
+		"5H":
+			_press(Controls.DOWN | FWD | Controls.H)
+		"3H", "623":
+			if hit: _special("214", Controls.M if _chance(0.6) else Controls.L)
+			elif _dead("soul"): _press(Controls.U)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
+		"U":
+			if hit: _press(Controls.DOWN | Controls.L)

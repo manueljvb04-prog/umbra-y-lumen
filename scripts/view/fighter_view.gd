@@ -22,6 +22,7 @@ var cape_prev: Array[Vector2] = []
 var ghosts: Array = []           # [pose, xform, edad]
 var tint := 0.0
 var tint_col := Color.WHITE
+var drags: Array = []            # cadenas que arrastra Osario: [nodos, nodos previos]
 var zap := 0                     # frames electrocutado
 
 
@@ -152,6 +153,10 @@ func xform() -> Transform2D:
 	var shake := Vector2.ZERO
 	if f.hitstop > 0 and (f.in_hitstun() or f.state == Fighter.St.BLOCK):
 		shake = Vector2((4.0 if clock % 4 < 2 else -4.0), 0)
+	elif f.hold_time > 0:
+		# Cargando: tiembla cada vez más
+		var amp := minf(5.0, 1.0 + f.hold_time * 0.1)
+		shake = Vector2((amp if clock % 4 < 2 else -amp), 0)
 	return puppet.body_xform(pose, f.pos + shake, f.facing)
 
 
@@ -167,6 +172,10 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 		return
 	var m := f.move
 	if m.id == "super" and f.data.key == "aurelio":
+		return
+	if f.data.key == "toki" and (m.kind != "normal" or m.anim in ["2M", "6H"]):
+		return
+	if f.data.key == "osario" and (m.kind == "unique" or m.anim in ["236", "214", "j236"]):
 		return
 	if f.data.key == "aurelio" and m.id == "4M" and t > m.startup:
 		return
@@ -186,7 +195,9 @@ func m_id_is_shoulder() -> bool:
 
 
 func _step_cape(frozen: bool) -> void:
-	if f.data.key == "salitre":
+	if f.data.key == "osario":
+		_step_drags(frozen)
+	if f.data.key in ["salitre", "toki", "osario"]:
 		return
 	var x := xform()
 	var back: Vector2 = {"aurelio": Vector2(-14, 6), "voltia": Vector2(-8, -6)}.get(f.data.key, Vector2(-24, 4))
@@ -222,6 +233,59 @@ func _step_cape(frozen: bool) -> void:
 			cape[i].y = minf(cape[i].y, -4.0 - (CAPE_NODES - i) * 0.5)
 
 
+## Las cadenas de Osario: una le cuelga de la muñeca y la otra tira de una bola de
+## hierro. Tocan el suelo, rozan y se quedan atrás cuando camina.
+func _step_drags(frozen: bool) -> void:
+	var x := xform()
+	var tops := [x * (puppet.shoulder(pose) + pose.hb + Vector2(-6, 6)), x * (pose.fb + Vector2(-8, -22).rotated(deg_to_rad(pose.fba)))]
+	if drags.is_empty() or tops[0].distance_to(drags[0][0][0]) > 420.0:
+		drags = []
+		for r in 2:
+			var nodes: Array[Vector2] = []
+			for i in [11, 7][r]:
+				nodes.append(tops[r] + Vector2(-f.facing * i * [9.0, 16.0][r], minf(i * 14.0, -4.0 - tops[r].y)))
+			drags.append([nodes, nodes.duplicate()])
+	for r in 2:
+		var now: Array = drags[r][0]
+		var old: Array = drags[r][1]
+		if frozen or f.hitstop > 0:
+			var shift: Vector2 = tops[r] - now[0]
+			now[0] = tops[r]
+			old[0] += shift
+			continue
+		var seg: float = [18.0, 17.0][r]
+		var n := now.size()
+		for i in range(1, n):
+			var v: Vector2 = (now[i] - old[i]) * 0.94
+			var heavy: bool = r == 1 and i == n - 1
+			if now[i].y > (-19.0 if heavy else -5.0):
+				v.x *= 0.45 if heavy else 0.6      # roce con el suelo
+			old[i] = now[i]
+			now[i] += v + Vector2(0, 1.9 if heavy else 1.4)
+		now[0] = tops[r]
+		for it in 8:
+			for i in range(1, n):
+				var d: Vector2 = now[i] - now[i - 1]
+				var l := maxf(d.length(), 0.01)
+				var fix := d * (maxf(0.0, l - seg) / l)
+				var share := 0.0 if i == 1 else (0.8 if r == 1 and i == n - 1 else 0.5)
+				now[i - 1] += fix * share
+				now[i] -= fix * (1.0 - share)
+			for i in range(1, n):
+				now[i].y = minf(now[i].y, -18.0 if r == 1 and i == n - 1 else -4.0)
+
+
+func _draw_drags() -> void:
+	var steel: Color = puppet.pal.steel
+	for r in 2:
+		var pts := PackedVector2Array(drags[r][0])
+		Ink.chain(self, pts, 15.0, steel.darkened(0.2 if r == 0 else 0.32))
+		if r == 1:
+			var at := pts[-1]
+			Ink.ellipse(self, at, Vector2(21, 21), Color("4c5150"), 5.5)
+			Ink.arc(self, at, 13.0, PI * 1.05, PI * 1.5, 7, Color("8f9893"), 4.5)
+
+
 func flash(col: Color, amount := 1.0) -> void:
 	tint_col = col
 	tint = amount
@@ -243,10 +307,14 @@ func _draw() -> void:
 			or (f.move.armored_at(f.frame) and f.armor_used < f.move.armor_max)):
 		_silhouette(pose, xform(), elem.lightened(0.25), 22.0)
 	_draw_cape()
-	if zap > 0 and clock % 6 < 3:
+	if not drags.is_empty():
+		_draw_drags()
+	if xray():
 		_draw_skeleton()
 	else:
 		puppet.draw(pose, xform(), clock)
+	if f.plates > 0:
+		_draw_plates()
 	_draw_trail()
 	if f.trapped:
 		var squeeze := 1.0 + 0.04 * sin(clock * 0.9)
@@ -258,7 +326,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0}.get(f.data.key, 72.0)
+	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -268,6 +336,25 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	var h: Vector2 = sh + p.hf
 	draw_line(sh, h, col, 20.0 + grow * 0.6)
 	draw_line(h, h + Vector2.from_angle(deg_to_rad(p.sw)) * puppet.rig.blade_to * p.sl, col, {"aurelio": 16.0, "morvane": 44.0}.get(f.data.key, 9.0) + grow * 0.5)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## Placas de roca flotando pegadas al cuerpo: se ve cuántos golpes le quedan.
+func _draw_plates() -> void:
+	var x := xform()
+	var sh := puppet.shoulder(pose)
+	for i in f.plates:
+		var bob := Vector2(sin(clock * 0.06 + i * 2.1) * 3.0, cos(clock * 0.07 + i * 1.7) * 3.0)
+		var at: Vector2 = [Vector2(58, 34), Vector2(-60, 26), Vector2(8, 74)][i] + sh + bob
+		var turn := deg_to_rad([6.0, -8.0, 3.0][i]) + sin(clock * 0.05 + i) * 0.05
+		draw_set_transform_matrix(x * Transform2D(turn, at))
+		var s: float = [1.0, 0.95, 0.8][i]
+		var pts := PackedVector2Array()
+		for q: Vector2 in [Vector2(-15, -33), Vector2(9, -37), Vector2(21, -12), Vector2(16, 27), Vector2(-7, 36), Vector2(-20, 8)]:
+			pts.append(q * s)
+		Ink.shape(self, pts, puppet.pal.trim.lerp(puppet.pal.plate, 0.45), 5.5)
+		draw_line(Vector2(-6, -26) * s, Vector2(7, -28) * s, Color("ead9bd"), 4.0)
+		draw_polyline(PackedVector2Array([Vector2(6, -14) * s, Vector2(-2, 0) * s, Vector2(6, 9) * s, Vector2(0, 22) * s]), Ink.INK, 3.0)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -281,6 +368,11 @@ func _draw_scarf() -> void:
 	var n := end.orthogonal()
 	for s: float in [-1.0, 1.0]:
 		Ink.shape(self, PackedVector2Array([cape[-1] + n * 8.0 * s, cape[-1] + end * 24.0 + n * 11.0 * s, cape[-1] - n * 2.0 * s]), puppet.pal.cape, 4.0)
+
+
+## En este frame se le ven los huesos. También lo consulta su retrato.
+func xray() -> bool:
+	return zap > 0 and clock % 6 < 3
 
 
 ## Radiografía de cartoon: el esqueleto del electrocutado, a parpadeos.
@@ -374,7 +466,7 @@ func _draw_trail() -> void:
 		return
 	var dark := f.data.key == "morvane"
 	var glow: Color = puppet.pal.glow
-	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff")}.get(f.data.key, Color("fff7dc"))
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8")}.get(f.data.key, Color("fff7dc"))
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]

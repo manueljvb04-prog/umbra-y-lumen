@@ -221,6 +221,64 @@ static func bolt(c: CanvasItem, a: Vector2, b: Vector2, amp: float, seed_: int, 
 	c.draw_polyline(pts, Color(1, 1, 1, col.a), w * 0.4)
 
 
+static var _links: ImageTexture
+
+
+## Un tramo de cadena: un eslabón de frente y otro de canto, que encajan al repetirse.
+static func _make_links() -> ImageTexture:
+	var W := 72
+	var H := 52
+	var img := Image.create(W, H, true, Image.FORMAT_RGBA8)
+	var seg := func(q: Vector2, a: float, b: float) -> float:
+		return Vector2(q.x - clampf(q.x, a, b), q.y).length()
+	for y in H:
+		for x in W:
+			var ring := 99.0
+			var side := 99.0
+			for k in [-1, 0, 1]:
+				var q := Vector2(x + 0.5 + k * W, y + 0.5 - H / 2.0)
+				ring = minf(ring, absf(seg.call(q, 21.0, 37.0) - 14.0))
+				side = minf(side, seg.call(q, 46.0, 84.0))
+			var d := side if side < 10.5 else ring
+			var core := 5.5 if side < 10.5 else 4.6
+			var shine: float = 1.0 if y < H / 2.0 else 0.72
+			var ink := clampf(core + 0.5 - d, 0.0, 1.0)
+			var alpha := clampf(core + 5.5 - d, 0.0, 1.0)
+			img.set_pixel(x, y, Color(INK.lerp(Color(shine, shine, shine), ink), alpha))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Cadena a lo largo de una línea. Cada tramo es un rectángulo con textura: muy barato.
+static func chain(c: CanvasItem, pts: PackedVector2Array, h: float, col: Color) -> void:
+	if _links == null:
+		_links = _make_links()
+	var step := h * 72.0 / 52.0
+	var from := pts[0]
+	var at := pts[0]
+	var need := step
+	var cols := PackedColorArray([col, col, col, col])
+	for i in range(1, pts.size()):
+		var left := at.distance_to(pts[i])
+		while left >= need and left > 0.001:
+			at = at.lerp(pts[i], need / left)
+			left = at.distance_to(pts[i])
+			need = step
+			_link(c, from, at, h, 1.0, cols)
+			from = at
+		need -= left
+		at = pts[i]
+	if need < step * 0.95:
+		_link(c, from, at, h, 1.0 - need / step, cols)
+
+
+static func _link(c: CanvasItem, a: Vector2, b: Vector2, h: float, u: float, cols: PackedColorArray) -> void:
+	if a.distance_squared_to(b) < 1.0:
+		return
+	var n := (b - a).normalized().orthogonal() * h * 0.5
+	c.draw_primitive(PackedVector2Array([a + n, b + n, b - n, a - n]), cols, PackedVector2Array([Vector2(0, 0), Vector2(u, 0), Vector2(u, 1), Vector2(0, 1)]), _links)
+
+
 ## Red de pesca: óvalo de malla con plomos en el borde.
 static func draw_net(c: CanvasItem, at: Vector2, r: Vector2, ang: float, rope: Color, back := 0.0) -> void:
 	if back > 0.0:

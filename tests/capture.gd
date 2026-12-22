@@ -89,7 +89,7 @@ func menus() -> void:
 		await snap("menu_" + s)
 	for s: String in ["select", "moves", "controls", "settings", "remap"]:
 		m.menu.open(s)
-		if s == "moves": m.menu.list_who = 3
+		if s == "moves": m.menu.list_who = 5
 		for i in 4: await get_tree().process_frame
 		await snap("menu_" + s)
 
@@ -188,7 +188,7 @@ func supers() -> void:
 
 func demo() -> void:
 	# Partida CPU contra CPU a cámara rápida: busca errores de dibujo en vivo.
-	var b := _battle("voltia", "salitre", "demo", 420)
+	var b := _battle("osario", "toki", "demo", 420)
 	var n := 0
 	var t0 := Time.get_ticks_usec()
 	for i in 2400:
@@ -205,9 +205,10 @@ func demo() -> void:
 
 func perf() -> void:
 	# Coste real por frame: un tick y un dibujado, sin sincronización vertical.
-	var b := _battle("voltia", "salitre", "demo", 420)
+	var b := _battle("osario", "toki", "demo", 420)
 	var logic := 0
 	var worst := 0
+	var slow: Array = []
 	var t0 := Time.get_ticks_usec()
 	for i in 900:
 		var f0 := Time.get_ticks_usec()
@@ -215,6 +216,9 @@ func perf() -> void:
 		logic += Time.get_ticks_usec() - f0
 		await get_tree().process_frame
 		if i > 60: worst = maxi(worst, Time.get_ticks_usec() - f0)
+		var dt := Time.get_ticks_usec() - f0
+		if i > 60 and dt > 10000: slow.append("%d:%.1fms%s" % [i, dt / 1000.0, " (" + b.game.fighters[0].move.id + ")" if b.game.fighters[0].move else ""])
+	print("frames de más de 10 ms: %d de 840  %s" % [slow.size(), slow])
 	print("perf: %.2f ms por frame (lógica %.2f), peor %.2f ms; el límite a 60 fps son 16.67" % [(Time.get_ticks_usec() - t0) / 900000.0, logic / 900000.0, worst / 1000.0])
 
 
@@ -333,3 +337,137 @@ func volt() -> void:
 	me.start_move("j236")
 	_run(b, 0, 0, 15)
 	await _shot(b, "volt_7_dive")
+
+
+func bones() -> void:
+	# El retrato y el cuerpo muestran los huesos en los mismos frames, para los cuatro.
+	for who: String in Menu.ROSTER:
+		var b := _battle("voltia", who, "versus", 130)
+		b.game.fighters[0].start_move("5H")
+		var wrong := 0
+		var seen := 0
+		var shot := false
+		for i in 50:
+			_run(b, 0, 0, 1)
+			seen += int(b.hud.portraits[1].xray)
+			wrong += int(b.hud.portraits[1].xray != b.views[1].xray() or b.hud.portraits[0].xray)
+			if b.hud.portraits[1].xray and i > 14 and not shot:
+				shot = true
+				await _shot(b, "bones_" + who)
+		print("huesos %s: %d frames en el retrato, %d descuadrados" % [who, seen, wrong])
+		b.get_parent().queue_free()
+		await get_tree().process_frame
+
+
+func puddle() -> void:
+	var b := _battle("salitre", "voltia", "versus", 380)
+	var me := b.game.fighters[0]
+	_run(b, Controls.U, 0, 2)
+	_run(b, 0, 0, 19)
+	await _shot(b, "pud_0_throw")
+	_run(b, 0, 0, 40)
+	b.game.fighters[1].pos.x = me.puddle_x + 25
+	_run(b, 0, F, 8)
+	await _shot(b, "pud_1_wet")
+	_run(b, Controls.U, 0, 2)
+	_run(b, 0, 0, 3)
+	await _shot(b, "pud_2_dive")
+	_run(b, 0, 0, 20)
+	await _shot(b, "pud_3_geyser")
+	_run(b, 0, 0, 14)
+	await _shot(b, "pud_4_after")
+
+
+func stone() -> void:
+	var b := _battle("toki", "aurelio", "versus", 420)
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	me.plates = 3
+	_run(b, 0, 0, 30)
+	await _shot(b, "toki_0_plates")
+	o.pos.x = me.pos.x + 270
+	_run(b, Controls.H, 0, 51)
+	await _shot(b, "toki_1_charge")
+	_run(b, 0, 0, 9)
+	await _shot(b, "toki_2_5H")
+	_run(b, 0, 0, 120)
+	me.pos.x = -300
+	o.pos.x = 220
+	me.start_move("2M++")
+	_run(b, 0, 0, 32)
+	await _shot(b, "toki_3_quake")
+	_run(b, 0, 0, 120)
+	o.pos.x = me.pos.x + 520
+	me.start_move("236L++")
+	_run(b, 0, 0, 44)
+	await _shot(b, "toki_4_boulder")
+	_run(b, 0, 0, 160)
+	o.pos.x = me.pos.x + 420
+	me.start_move("623H+")
+	_run(b, 0, 0, 27)
+	await _shot(b, "toki_5_pillar")
+	_run(b, 0, 0, 160)
+	o.pos.x = me.pos.x + 240
+	me.meter = 100
+	me.start_move("super")
+	_run(b, 0, 0, 98)
+	await _shot(b, "toki_6_fall")
+	_run(b, 0, 0, 12)
+	await _shot(b, "toki_7_crush")
+	b.queue_free()
+	b = _battle("voltia", "toki", "versus", 130)
+	b.game.fighters[1].plates = 0
+	b.game.fighters[0].start_move("5H")
+	_run(b, 0, 0, 13)
+	await _shot(b, "toki_8_zap")
+
+
+func dead() -> void:
+	var b := _battle("osario", "aurelio", "versus", 460)
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	_run(b, F, 0, 34)
+	await _shot(b, "osa_0_walk")
+	me.pos.x = -230
+	o.pos.x = 230
+	me.start_move("236M")
+	_run(b, 0, 0, 60)
+	await _shot(b, "osa_1_soul")
+	_run(b, Controls.U, 0, 2)
+	_run(b, 0, 0, 13)
+	await _shot(b, "osa_2_order")
+	_run(b, 0, 0, 130)
+	me.pos.x = -100
+	o.pos.x = 60
+	me.start_move("3H")
+	_run(b, 0, 0, 17)
+	await _shot(b, "osa_3_sweep")
+	while o.state != Fighter.St.DOWN: _run(b, 0, 0, 1)
+	me.start_move("214H")
+	_run(b, 0, B, 40)
+	await _shot(b, "osa_4_rise")
+	while o.state != Fighter.St.BLOCK: _run(b, 0, B, 1)
+	_run(b, 0, B, 8)
+	me.start_move("6H")
+	_run(b, 0, B, 20)
+	await _shot(b, "osa_5_hold")
+	_run(b, 0, 0, 120)
+	o.pos.x = me.pos.x + 210
+	me.start_move("214L")
+	_run(b, 0, 0, 36)
+	_run(b, Controls.U, 0, 2)
+	_run(b, 0, 0, 16)
+	await _shot(b, "osa_6_leap")
+	_run(b, 0, 0, 120)
+	me.pos.x = -300
+	o.pos.x = 260
+	me.meter = 100
+	me.start_move("super")
+	_run(b, 0, 0, 105)
+	await _shot(b, "osa_7_parade")
+	b.queue_free()
+	b = _battle("voltia", "osario", "versus", 900)
+	_run(b, F, 0, 2)
+	_run(b, 0, 0, 2)
+	_run(b, F, 0, 14)
+	await _shot(b, "osa_8_run")

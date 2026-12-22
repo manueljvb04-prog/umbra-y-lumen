@@ -45,7 +45,8 @@ static func build() -> CharacterData:
 		["Remolino", "63214 + L/M/H", "Agarre de comando: no se bloquea. H tiene armadura"],
 		["Pesca al Vuelo", "623 + L/M/H", "Agarra a quien esté en el aire"],
 		["La Gran Captura", "236236 + ataque  (50 de tinta)", "Super: agarre con un pez gigante"],
-		["Marejada", "U", "Único: avanza aguantando un golpe; se cancela en lo que quieras"],
+		["Charco", "U  (con delante o atrás: lejos o a sus pies)", "Único: quien lo pisa anda despacio y no puede correr"],
+		["Zambullida", "U con el charco puesto", "Se sumerge, invulnerable, y sale en géiser por el charco"],
 		["Latigazo de caña", "5M  /  2M  /  M en el aire", "Golpes de caña a distancia"],
 		["Levar Anclas", "6H", "Golpe alto con el ancla que rebota en el suelo"],
 	]
@@ -121,9 +122,12 @@ static func _moves(c: CharacterData) -> void:
 				"hit": {"damage": v[2], "level": 5, "launch": Vector2(5, -9), "knockdown": true, "proration": 0.7, "element": WATER}}})
 
 	c.add("throw", {"kind": "throw", "startup": 4, "active": 2, "recovery": 26, "sound": "light"})
-	# Único: paso con armadura de un golpe, que se cancela en cualquier cosa.
-	c.add("U", {"kind": "unique", "startup": 4, "active": 20, "recovery": 14, "armor": [3, 22], "armor_max": 1, "free_cancel": [13, 34], "from_normals": true,
-		"motion": {4: Vector2(9, 0), 12: Vector2(8, 0)}, "friction": 0.95, "sound": "cast_water"})
+	# Único: vacía un cubo y deja un charco. Pulsado otra vez, bucea hasta él.
+	c.add("U", {"kind": "unique", "startup": 15, "active": 1, "recovery": 16, "from_normals": true, "effect": {"frame": 15, "type": "puddle"}, "sound": "cast_water"})
+	c.add("UD", {"kind": "unique", "startup": 23, "active": 6, "recovery": 24, "super_cancel": true, "sound": "splash",
+		"invuln": [6, 22, "all"], "phase": [6, 24], "effect": {"frame": 15, "type": "surface"},
+		"hit": {"boxes": [Rect2(-78, -300, 156, 298)], "damage": 66, "level": 4, "push": 9.0, "chip": 0.12, "element": WATER,
+			"launch": Vector2(2.5, -17), "untech_bonus": 12}})
 	c.add("super", {"kind": "super", "cost": 50, "startup": 5, "active": 3, "recovery": 48, "flash": 4, "invuln": [1, 9, "all"], "sound": "wave",
 		"grab": {"range": 205.0, "time": 74, "end": 104,
 			"path": [[0, 100, 0], [10, 60, -170], [20, 130, -300], [34, 180, -370], [50, 180, -285], [58, 180, -250], [68, 180, -70], [74, 180, -8]],
@@ -197,8 +201,14 @@ static func _anims(c: CharacterData) -> void:
 		[5, Anims.full(b, lunge), "i"], [20, Anims.full(b, lunge), "s"], [55, b, "s"]]}
 	a["623"] = Anims.attack(mv["623M"], b, {}, {"lean": 24.0, "hip": Vector2(-8, -46), "hf": Vector2(-20, 40), "sw": -200.0, "grip": 1.0, "face": "angry"},
 		{"lean": -10.0, "hip": Vector2(6, -84), "hf": Vector2(36, -60), "sw": -62.0, "ln": 90.0, "grip": 1.0, "face": "shout", "sq": Vector2(0.94, 1.08)}, {"ln": 30.0})
-	a["U"] = Anims.attack(mv["U"], b, {}, {"lean": 10.0, "hip": Vector2(-8, -56)},
-		{"lean": 32.0, "hip": Vector2(16, -60), "ff": Vector2(56, -8), "fb": Vector2(-54, 0), "hf": Vector2(-30, 30), "hb": Vector2(54, 34), "face": "angry", "sq": Vector2(1.08, 0.94)}, {"ff": Vector2(50, 0)})
+	a["U"] = Anims.attack(mv["U"], b, {}, {"prop": "bucket", "lean": -18.0, "hip": Vector2(-14, -70), "hf": Vector2(-44, 10), "sw": -150.0, "hb": Vector2(-30, 24), "face": "angry"},
+		{"prop": "bucket", "lean": 30.0, "hip": Vector2(16, -62), "ff": Vector2(58, 0), "fb": Vector2(-48, 0), "hf": Vector2(66, 4), "sw": 24.0, "hb": Vector2(56, 24), "face": "shout"}, {})
+	# Se tapa la nariz, se derrite en el agua y sale disparado
+	var plop := Anims.full(b, {"prop": "none", "sq": Vector2(1.5, 0.05), "hb": Vector2(30, 0), "hf": Vector2(-40, 10)})
+	var geyser := Anims.full(b, {"prop": "none", "hip": Vector2(0, -92), "lean": -4.0, "hf": Vector2(34, -78), "hb": Vector2(-34, -78), "ff": Vector2(20, -14), "ffa": 40.0, "fb": Vector2(-20, -8), "fba": 40.0, "face": "shout", "sq": Vector2(0.84, 1.22)})
+	a["UD"] = {"keys": [[4, Anims.full(b, {"prop": "none", "hip": Vector2(0, -96), "hb": Vector2(36, -28), "hf": Vector2(-50, -50), "ff": Vector2(14, -34), "fb": Vector2(-14, -34), "face": "happy", "sq": Vector2(0.9, 1.12)}), "o"],
+		[8, plop, "i"], [21, plop, "s"], [23, geyser, "i"], [30, Anims.full(geyser, {"sq": Vector2.ONE}), "s"],
+		[38, Anims.full(b, {"prop": "none", "hip": Vector2(0, -50), "lean": 16.0, "sq": Vector2(1.12, 0.88)}), "s"], [52, b, "s"]]}
 	# Animaciones con el rival ya agarrado
 	var hold := Anims.full(b, {"prop": "none", "hf": Vector2(70, -10), "hb": Vector2(74, -30), "face": "angry", "lean": 10.0})
 	a["grab_63214"] = {"keys": [[4, hold, "o"],
