@@ -89,6 +89,8 @@ El botón **Único** es una mecánica propia de cada uno.
   `scripts/view/doll_view.gd`). *Único:* mantenido, le pasa golpes y direcciones al muñeco; un toque lo planta o lo llama.
   214 lo lanza y 236 tira de los hilos (`wire`) contra quien esté entre los dos. Si lo rompen tarda 7 s en volver y ella
   pega menos. El rival se cubre siempre respecto a Filomena, y bloquear a un cuerpo protege un instante del otro.
+- **Doña Fortuna** (960): roba cartas que cambian su próximo golpe (`Fighter.card`, `HitData.with_card`), tira dados y suelta una tragaperras. La suerte (`Fighter.roll`) es determinista.
+- **El Proyeccionista** (jefe del Arcade, 760 + 880): `CharacterData.second` es su segundo acto y `Match.boss` activa el cambio.
 
 Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++` (ver `_tiers` en `toki.gd`).
 
@@ -96,7 +98,7 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd`, `kaze.gd`, `filomena.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd`, `kaze.gd`, `filomena.gd`, `fortuna.gd`, `proyeccionista.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |
@@ -106,6 +108,8 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 | Victoria, burla y gestos | `scripts/characters/gestos.gd` |
 | Entradas al combate | `scripts/view/entrance.gd` |
 | Pantalla de escenarios | `scripts/ui/menu.gd` y la miniatura en `scripts/ui/preview.gd` |
+| Modo Caos | `scripts/core/caos.gd` (reglas) y `scripts/ui/ruleta.gd` (ruleta y dibujos) |
+| Arcade | `scripts/core/arcade.gd` (recorrido), `scripts/characters/proyeccionista.gd` (jefe), `scripts/characters/finales.gd` (textos) y `scripts/view/stages/cine.gd` |
 | Retos de combos | `scripts/core/trials.gd` (la lista), `trial.gd` (el seguimiento), `demos.gd` (generado) y `scripts/ui/trial_hud.gd` |
 | Colores | `scripts/characters/paletas.gd` |
 | Música | `tools/make_music.py`; el tempo se repite en `Sfx.BPM` |

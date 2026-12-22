@@ -16,10 +16,20 @@ static func build() -> CharacterData:
 	c.hp = 900
 	c.walk_f = 5.8
 	c.walk_b = 4.9
-	c.run_speed = 11.2
+	# Dashes de fundamentos: arranque instantáneo, frenada seca y un paso atrás desde el que
+	# puede contestar o volver a entrar. Los golpes que salen de la carrera se deslizan.
+	c.run_start = 15.5
+	c.run_speed = 15.5
+	c.run_accel = -0.32     # explosivo al salir; si se alarga, se apaga
+	c.run_min = 5
+	c.skid = 2
+	c.slide = 0.85
+	c.back_speed = 17.0
+	c.back_time = 17
+	c.back_free = 9
 	c.jump_vy = 20.6
 	c.jump_vx = 5.8
-	c.airdash_speed = 14.0
+	c.airdash_speed = 17.5
 	c.meter_gain = 0.75
 	c.throw_damage = 105
 	c.rig = {
@@ -43,6 +53,7 @@ static func build() -> CharacterData:
 	_moves(c)
 	_anims(c)
 	c.command_list = [
+		["Suriashi", "Dash adelante o atrás", "Del paso atrás puede salir un golpe u otro dash; los golpes en carrera se deslizan"],
 		["Kime", "Golpea con la punta de la patada", "5M, 2M, 6M, 5H y 3H pegan más fuerte al límite de su alcance"],
 		["Tai Sabaki", "U", "Único: esquiva hacia atrás. Si esquiva un ataque, el siguiente golpe lleva Kime"],
 		["Oi-zuki", "236 + L/M/H", "Puñetazo en avance; M y H atraviesan proyectiles, H rebota en la pared"],
@@ -136,6 +147,12 @@ static func _anims(c: CharacterData) -> void:
 		var near := Anims.full(b, {"ff": Vector2(28, 0), "fb": Vector2(-26, 0), "hip": Vector2(0, -78)})
 		var wide := Anims.full(b, {"ff": Vector2(56, -3), "fb": Vector2(-50, 0), "hip": Vector2(2 * s, -69)})
 		a[id] = {"loop": 22, "keys": [[0, near, "s"], [11, wide, "s"], [22, near, "s"]]}
+	# Dashes: no corre, se desliza a ras de suelo en una zancada larga
+	var lunge := Anims.full(b, {"hip": Vector2(10, -56), "lean": 24.0, "head": -10.0, "ff": Vector2(74, -2), "ffa": -6.0, "fb": Vector2(-70, -6), "fba": 34.0, "hf": Vector2(-26, 24), "hb": Vector2(66, -4), "face": "angry", "sq": Vector2(1.08, 0.94)})
+	var glide := Anims.full(lunge, {"hip": Vector2(12, -60), "ff": Vector2(66, -5), "fb": Vector2(-62, -3), "sq": Vector2(1.04, 0.97)})
+	a.run = {"loop": 16, "keys": [[0, lunge, "s"], [8, glide, "s"], [16, lunge, "s"]]}
+	a.skid = {"keys": [[1, Anims.full(b, {"hip": Vector2(-4, -62), "lean": -6.0, "ff": Vector2(58, 0), "ffa": -10.0, "fb": Vector2(-44, 0)}), "h"], [8, b, "s"]]}
+	a.backdash = {"keys": [[2, Anims.full(b, {"hip": Vector2(-14, -62), "lean": -20.0, "head": 12.0, "ff": Vector2(56, -8), "ffa": -20.0, "fb": Vector2(-50, -4), "hf": Vector2(18, 20), "hb": Vector2(60, -6), "sq": Vector2(1.06, 0.95)}), "o"], [11, Anims.full(b, {"hip": Vector2(-8, -60), "lean": -8.0, "ff": Vector2(50, 0), "fb": Vector2(-50, 0)}), "s"], [17, b, "s"]]}
 	var mv := c.moves
 	var cr := {"hip": Vector2(-4, -44), "lean": 14.0, "ff": Vector2(46, 0), "fb": Vector2(-44, 0), "hf": Vector2(22, 26), "hb": Vector2(50, 6)}
 	var air := {"hf": Vector2(26, -6), "hb": Vector2(-40, -10), "ff": Vector2(22, -16), "fb": Vector2(-22, -26), "ffa": 20.0, "fba": 34.0}

@@ -27,6 +27,9 @@ var drama := 0.0
 var paused := false
 var over := false
 var tints := [0, 0]              # paleta de cada uno
+var ruleta: Ruleta               # solo en el Modo Caos
+var finale := 0                  # frames del cierre de película; 0 = no hay
+var killer := ""                 # con qué se ha dado el último K.O.
 var trial_wait := 0              # frames hasta recolocar en los retos
 var forced: Array = [-1, -1]     # entradas inyectadas (pruebas)
 
@@ -37,6 +40,9 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 	var a := CharacterData.load_by_key(p1)
 	var b := CharacterData.load_by_key(p2)
 	game.grand = grand and mode != "training"
+	if p2 == Arcade.BOSS:
+		game.boss = true
+		game.need = 1
 	game.setup(a, b, mode == "training")
 	entrance = Entrance.new(self)
 	set_place(place)
@@ -70,6 +76,10 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 		training.place(game)
 	hud.setup(self)
 	layer.add_child(hud)
+	if game.chaos:
+		ruleta = Ruleta.new()
+		ruleta.setup(self)
+		layer.add_child(ruleta)
 	if mode in ["cpu", "demo", "training"]:
 		cpus[1] = CpuPlayer.new(game.fighters[1], level)
 	if mode == "demo":
@@ -99,6 +109,12 @@ func _physics_process(_dt: float) -> void:
 	if paused or (training and training.frozen and not step_once):
 		return
 	step_once = false
+	if finale > 0:
+		finale += 1
+		hud.queue_redraw()
+		# Cámara lenta: durante el primer segundo solo avanza uno de cada tres frames
+		if finale < 66 and finale % 3 != 0:
+			return
 	advance()
 
 
@@ -146,6 +162,8 @@ func advance() -> void:
 ## Actualiza vistas, cámara y marcadores con el estado actual.
 func _show() -> void:
 	var frozen := game.freeze > 0
+	for i in 2:
+		if views[i].puppet.key != game.fighters[i].data.key: _reform(i)
 	if game.grand and game.phase == Match.Phase.INTRO and game.round_no == 1:
 		for i in 2:
 			entrance.step(i, game.phase_frame - i * Match.SHOW_ENTER)
@@ -170,6 +188,7 @@ func _show() -> void:
 	_camera(false)
 	stage.step(cam.position)
 	hud.step()
+	if ruleta: ruleta.step()
 	drama = move_toward(drama, 1.0 if frozen and game.freeze > 1 and _in_super() else 0.0, 0.12)
 	if film:
 		film.set_shader_parameter("drama", drama)
@@ -189,7 +208,7 @@ func _camera(snap: bool) -> void:
 	var half := 640.0 / zoom
 	var x := clampf((a.pos.x + b.pos.x) / 2.0, -Match.WALL - 90 + half, Match.WALL + 90 - half)
 	var top := minf(a.pos.y, b.pos.y)
-	var y := -238.0 / zoom + minf(0.0, top + 150.0) * 0.72
+	var y := -238.0 / zoom + minf(0.0, top + 150.0) * (0.96 if game.on("luna") else 0.72)
 	var goal := Vector2(x, y)
 	cam.position = goal if snap else cam.position.lerp(goal, 0.16)
 	cam.zoom = Vector2.ONE * zoom
@@ -198,6 +217,10 @@ func _camera(snap: bool) -> void:
 
 
 func _event(e: Dictionary) -> void:
+	if e.type == "hit" and e.ko:
+		killer = e.by
+	if e.type == "round_end" and e.how == "ko" and mode in ["cpu", "versus"] and game.match_winner >= 0 and (killer.begins_with("super") or (game.boss and e.winner == 0)):
+		finale = 1
 	if training:
 		training.on_hit(e)
 	fx.handle(e)
@@ -208,7 +231,7 @@ func _event(e: Dictionary) -> void:
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire", "petal": "zap_petal", "thread": "zap_thread", "wood": "zap_wood"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire", "petal": "zap_petal", "thread": "zap_thread", "wood": "zap_wood", "luck": "zap_luck"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
 			if e.element == "volt":
 				views[e.fighter].zap = 14 + e.level * 3
 			if e.ko:
@@ -243,6 +266,47 @@ func _event(e: Dictionary) -> void:
 			elif e.kind == "parade":
 				for i in 5:
 					Sfx.play("bones", 0.9 + 0.12 * (i % 3), -3.0, 0.1 + i * 0.42)
+		"cut": Sfx.play("cut", randf_range(0.95, 1.05), -2.0)
+		"boss_down":
+			shake = 18.0
+			if e.boss: Sfx.music("")
+			Sfx.play("ko")
+			for i in 3: Sfx.play("projector", 1.0 - i * 0.22, -2.0, 0.5 + i * 0.4)
+		"transform":
+			shake = 22.0
+			_reform(e.fighter)
+			stage.set("dark", true)
+			hud.say(e.fighter, "La función NO ha terminado.", 100 if e.boss else 60)
+			Sfx.play("maw", 0.8)
+			Sfx.play("quake", 0.7, 2.0)
+			if e.boss or Sfx.song == "lumen": Sfx.music("umbra")
+		"spin":
+			ruleta.spin(e.rule)
+			Sfx.play("slots", 0.8, -4.0)
+		"rule":
+			Sfx.play("jackpot")
+			Sfx.play({"fuego": "zap_fire", "hielo": "zap_water", "cristal": "bell", "tallas": "quake"}.get(e.rule, "cut"), 1.0, -2.0, 0.12)
+			stage.modulate = _air()
+			if e.rule == "cambio":
+				for i in 2: _reform(i)
+		"round_start":
+			stage.modulate = Color.WHITE
+			# Asalto nuevo: el Proyeccionista vuelve a su primer acto
+			for i in views.size():
+				if views[i].puppet.key != game.fighters[i].data.key:
+					_reform(i)
+					stage.set("dark", false)
+					if Sfx.song == "umbra": Sfx.music("lumen")
+		"draw": Sfx.play("zap_luck" if e.card != 5 else "jackpot", 1.2, -5.0)
+		"card":
+			shake = maxf(shake, 7.0)
+			Sfx.play("zap_luck", 0.9)
+		"roll":
+			if e.what == "slots":
+				Sfx.play("land", 0.5, 4.0, 0.18)
+				Sfx.play("jackpot" if e.roll == 3 else "zap_luck", 1.0, 0.0, 0.5)
+				if e.roll == 3: Sfx.play("jackpot", 1.25, 0.0, 0.8)
+			elif e.roll == 6: Sfx.play("jackpot", 1.5, -7.0, 0.1)
 		"wire":
 			shake = maxf(shake, 5.0)
 			Sfx.play("pluck", 1.3)
@@ -280,7 +344,7 @@ func _event(e: Dictionary) -> void:
 			if e.sound in ["light", "slash", "heavy", "huge", "whip", "chain"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai", "pluck", "order_doll", "gala"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai", "pluck", "order_doll", "gala", "cut", "card", "dice", "shuffle", "slots"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 			if e.sound == "blink":
 				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})
@@ -318,6 +382,33 @@ func _event(e: Dictionary) -> void:
 		"match_end":
 			over = true
 			finished.emit(e.winner)
+
+
+## Luz del escenario según las reglas que mandan.
+func _air() -> Color:
+	var c := Color.WHITE
+	for r: String in game.rules:
+		c *= {"luna": Color(0.74, 0.8, 1.0), "fuego": Color(1.0, 0.8, 0.68), "hielo": Color(0.86, 0.97, 1.0), "tinta": Color(0.9, 0.82, 1.0), "cristal": Color(1.0, 0.86, 0.86)}.get(r, Color.WHITE)
+	return c
+
+
+## Color que lleva ahora: si han cambiado de papeles, va con el personaje.
+func paint(i: int) -> int:
+	return tints[1 - i] if game.swapped else tints[i]
+
+
+## Rehace el dibujo y el retrato de quien ha cambiado de acto o de personaje.
+func _reform(i: int) -> void:
+	views[i].reform(paint(i))
+	hud.portraits[i].puppet = Puppet.new(hud.portraits[i], game.fighters[i].data, paint(i))
+	fx.glows[i] = views[i].puppet.pal.glow
+	if dolls[i]:
+		dolls[i].queue_free()
+		dolls[i] = null
+	if game.fighters[i].doll:
+		dolls[i] = DollView.new()
+		dolls[i].setup(game.fighters[i].doll, views[i], paint(i))
+		add_child(dolls[i])
 
 
 ## Retos: anota lo conseguido, recoloca tras un fallo y pasa al siguiente tras un acierto.

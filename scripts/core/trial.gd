@@ -42,6 +42,7 @@ func setup(game: Match) -> void:
 		f.face_opponent()
 	me.meter = float(spec.get("meter", 0))
 	me.charge = me.data.charge_max
+	me.card = int(spec.get("card", 0))
 	if me.doll:
 		me.doll.reset()
 		if spec.has("doll"):

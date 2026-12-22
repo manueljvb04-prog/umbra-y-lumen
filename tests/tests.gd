@@ -1,6 +1,6 @@
 extends Node
 ## Pruebas sin gráficos. Uso:
-##   godot --headless --path . res://tests/tests.tscn -- rules|new|frames|trials|solve <quién>|probe|flow|net [semilla]|lobby host/join|soak [semilla] [-v]
+##   godot --headless --path . res://tests/tests.tscn -- rules|new|frames|trials|arcade|boss|solve <quién>|probe|flow|net [semilla]|lobby host/join|soak [semilla] [-v]
 
 const F := 1 << 16
 const B := 1 << 17
@@ -8,7 +8,7 @@ var fails := 0
 var checks := 0
 
 
-const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena"]
+const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna"]
 
 
 func _ready() -> void:
@@ -26,6 +26,10 @@ func _ready() -> void:
 		"solve": solve(args[1])
 		"probe": probe(args[1], args.slice(2))
 		"trials": trials()
+		"arcade": arcade()
+		"luck": gamble()
+		"chaos": chaos(int(args[1]) if args.size() > 1 else 0)
+		"boss": boss(int(args[1]) if args.size() > 1 else 1)
 		"training": training()
 		"flow": await flow()
 		"net": net(int(args[1]) if args.size() > 1 else 1)
@@ -1011,8 +1015,8 @@ func karate() -> void:
 		ok((m.fighters[0].hp == kz.hp) == t[1], "%s contra proyectil: vida %d" % [t[0], m.fighters[0].hp])
 	# Cuadrícula de selección
 	var mn := Menu.new()
-	ok(mn._roam(0, Controls.DOWN) == 5 and mn._roam(5, Controls.DOWN) == 0 and mn._roam(4, Controls.DOWN) == 8 and mn._roam(1, Controls.UP) == 6, "arriba y abajo cambian de fila")
-	ok(mn._roam(8, Controls.RIGHT) == 0 and mn._roam(0, Controls.LEFT) == 8 and mn._roam(4, Controls.RIGHT) == 5, "los lados recorren todos")
+	ok(mn._roam(0, Controls.DOWN) == 6 and mn._roam(6, Controls.DOWN) == 0 and mn._roam(5, Controls.DOWN) == 10 and mn._roam(1, Controls.UP) == 7, "arriba y abajo cambian de fila")
+	ok(mn._roam(10, Controls.RIGHT) == 0 and mn._roam(0, Controls.LEFT) == 10 and mn._roam(5, Controls.RIGHT) == 6, "los lados recorren todos")
 	# Ajustes guardados por la 0.5.1 con números
 	for t: Array in [[0, 0], [3, 3], [8, Stage.NAMES.size()], ["ciudad", 4], ["", 0], ["sala", Stage.NAMES.size()]]:
 		Prefs.write("combate", "escenario", t[0])
@@ -1324,9 +1328,8 @@ func flow() -> void:
 	add_child(main)
 	await _wait(40)
 	ok(main.menu.screen == "title" and main.menu.visible, "arranca en la portada")
-	await _tap(KEY_S)
-	await _tap(KEY_S)
-	ok(main.menu.index == 2, "el menú baja con S")
+	for i in 4: await _tap(KEY_S)
+	ok(main.menu.index == 4, "el menú baja con S")
 	await _tap(KEY_J)
 	await _wait(70)
 	ok(main.menu.screen == "select", "entrenamiento lleva a la selección")
@@ -1459,7 +1462,7 @@ func flow() -> void:
 	await _wait(80)
 	ok(main.menu.screen == "title" and main.battle == null, "vuelta al menú")
 	# Retos: elegir a Kaze con otro color, ver la demostración y salir a otro reto
-	main.menu.index = 3
+	main.menu.index = 5
 	await _tap(KEY_J)
 	await _wait(70)
 	ok(main.menu.screen == "select" and main.menu.for_trials, "los retos piden un solo personaje")
@@ -1506,6 +1509,77 @@ func flow() -> void:
 	main._on_menu("place", "dojo")
 	ok(Sfx.song == "dojo", "y cambia al cambiar de escenario")
 	main._drop_battle()
+	# Modo Caos contra la CPU: menú, ruleta y partida
+	main.menu.open("title")
+	await _wait(3)
+	main.menu.index = 3
+	await _tap(KEY_J)
+	ok(main.menu.screen == "chaos", "el Modo Caos tiene su pantalla")
+	await _tap(KEY_J)
+	await _wait(70)
+	ok(main.menu.screen == "select" and not main.menu.two_players and main.mode == "chaos", "caos contra la CPU")
+	main.menu.picks = [8, 0]
+	await _tap(KEY_J)
+	main.menu.picks[1] = 6
+	await _tap(KEY_J)
+	await _tap(KEY_J)
+	await _wait(75)
+	if main.battle == null: return ok(false, "el caos no empieza")
+	var cg: Match = main.battle.game
+	ok(cg.chaos and cg.need == 3 and cg.dealt.size() == 1 and main.battle.ruleta != null, "ruleta lista: %s" % [cg.dealt])
+	cg.dealt = ["cambio"]
+	await _tap(KEY_J)
+	await _wait(150)
+	ok(cg.swapped and main.battle.views[0].puppet.key == "flambe" and main.battle.views[1].puppet.key == "filomena" and main.battle.dolls[1] != null and main.battle.dolls[0] == null, "los dibujos también cambian de papel")
+	main._on_finished(0)
+	ok(main.menu.winner_name == "¡HAS GANADO!" and main.menu.winner_key == "flambe", "el resultado dice quién gana")
+	main._drop_battle()
+	# Arcade de principio a fin
+	main.menu.open("title")
+	await _wait(3)
+	await _tap(KEY_J)
+	await _wait(70)
+	ok(main.menu.screen == "select" and main.menu.for_arcade, "el Arcade pide protagonista")
+	main.menu.picks = [2, 1]
+	await _tap(KEY_J)
+	await _wait(70)
+	ok(main.menu.screen == "arcade" and main.arcade.who == "salitre" and main.arcade.order.size() == 9 and main.arcade.order[-1] == "lumen", "recorrido de nueve combates")
+	ok(main.arcade.order[7] == "voltia" and not "salitre" in main.arcade.order, "la penúltima es su rival")
+	for stop in 9:
+		await _wait(16)
+		await _tap(KEY_J)
+		await _wait(80)
+		if main.battle == null:
+			ok(false, "combate %d no empieza" % stop)
+			return
+		var g: Match = main.battle.game
+		ok(g.fighters[1].data.key == main.arcade.order[stop] and main.place == main.arcade.stage(), "combate %d: %s en %s" % [stop + 1, g.fighters[1].data.key, main.place])
+		ok(g.boss == (stop == 8) and Sfx.song == ("lumen" if stop == 8 else main.place), "música y jefe en su sitio")
+		if stop == 0:
+			# Perder lleva a continuar, y se repite el mismo combate
+			main._on_finished(1)
+			await _wait(70)
+			ok(main.menu.screen == "continue" and main.arcade.step == 0, "perder pregunta si continuar")
+			await _tap(KEY_J)
+			await _wait(80)
+			ok(main.battle != null and main.arcade.continues == 1 and main.battle.game.fighters[1].data.key == main.arcade.order[0], "se repite el combate")
+			await _tap(KEY_ESCAPE)
+			ok(main.menu.screen == "arcade_pause", "pausa del Arcade")
+			await _tap(KEY_ESCAPE)
+		main._on_finished(0)
+		await _wait(70)
+	ok(main.menu.screen == "ending" and Sfx.song == "final" and main.battle == null, "tras el jefe, el final")
+	ok(Paletas.gold_open("salitre") and not Paletas.gold_open("toki"), "gana el oro solo quien lo termina")
+	for i in 3:
+		await _wait(16)
+		await _tap(KEY_J)          # termina de escribir
+		await _wait(16)
+		await _tap(KEY_J)          # siguiente cartel
+	ok(main.menu.page == 3, "tres carteles y los créditos")
+	await _wait(16)
+	await _tap(KEY_J)
+	await _wait(70)
+	ok(main.menu.screen == "title", "y de vuelta a la portada")
 	main.queue_free()
 	await _wait(3)
 
@@ -1523,8 +1597,11 @@ func soak(seed_: int, part := 0) -> void:
 	var dealt := {}
 	var route := [[], []]
 	var best: Array = []
-	for n in range([0, 0, 20, 30, 42, 56][part], [72, 20, 30, 42, 56, 72][part]):
-		var pair: Array = [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
+	# Partes 6 y 7: Fortuna y El Proyeccionista contra todos, desde los dos lados
+	var solo: String = {6: "fortuna", 7: "proyec"}.get(part, "")
+	var others := ALL.filter(func(k: String) -> bool: return k != solo)
+	for n in range([0, 0, 20, 30, 42, 56, 0, 0][part], [72, 20, 30, 42, 56, 72, others.size() * 2, others.size() * 2][part]):
+		var pair: Array = ([solo, others[n / 2]] if n % 2 == 0 else [others[n / 2], solo]) if solo != "" else [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
 			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"],
 			["toki", "aurelio"], ["morvane", "toki"], ["toki", "salitre"], ["voltia", "toki"], ["aurelio", "toki"], ["toki", "morvane"], ["salitre", "toki"], ["toki", "voltia"],
 			["osario", "aurelio"], ["morvane", "osario"], ["osario", "salitre"], ["voltia", "osario"], ["osario", "toki"],
@@ -1537,8 +1614,8 @@ func soak(seed_: int, part := 0) -> void:
 			["aurelio", "filomena"], ["filomena", "morvane"], ["salitre", "filomena"], ["filomena", "voltia"], ["toki", "filomena"], ["filomena", "osario"], ["flambe", "filomena"], ["filomena", "kaze"]][n]
 		var m := Match.new()
 		m.setup(CharacterData.load_by_key(pair[0]), CharacterData.load_by_key(pair[1]))
-		var c1 := CpuPlayer.new(m.fighters[0], 1 + n % 2, seed_ * 100 + n)
-		var c2 := CpuPlayer.new(m.fighters[1], 1 + n % 2, seed_ * 777 + n)
+		var c1 := CpuPlayer.new(m.fighters[0], 1 + (n / 2 + seed_) % 2 if solo != "" else 1 + n % 2, seed_ * 100 + n)
+		var c2 := CpuPlayer.new(m.fighters[1], 1 + (n / 2 + seed_) % 2 if solo != "" else 1 + n % 2, seed_ * 777 + n)
 		var guard := 0
 		while m.phase != Match.Phase.MATCH_END and guard < 60 * 420:
 			guard += 1
@@ -1585,7 +1662,7 @@ func net(seed_: int) -> void:
 	rng.seed = seed_
 	for cfg: Array in [[0, 0.0, 0], [45, 0.05, 20], [110, 0.15, 70], [180, 0.25, 120]]:
 		var lag: int = cfg[0]
-		var duo: Array = ["filomena", ALL[(seed_ + lag) % 9]]
+		var duo: Array = ["filomena", "proyec"] if lag == 45 else (["fortuna", "proyec"] if lag == 110 else (["fortuna", "fortuna"] if lag == 180 else ["filomena", ALL[(seed_ + lag) % ALL.size()]]))
 		var games: Array = []
 		var rolls: Array = []
 		var cpus: Array = []
@@ -1831,14 +1908,15 @@ func _lesson(who: String, i: int) -> Array:
 	return [m, tr, school]
 
 
-## Para diseñar retos: probe <quién> <pasos,separados,por,comas:gap:tinta:esquina:muñeco> ...
+## Para diseñar retos: probe <quién> <pasos,separados,por,comas:gap:tinta:esquina:muñeco:carta> ...
 func probe(who: String, tries: PackedStringArray) -> void:
 	for text: String in tries:
 		var q := text.split(":")
 		var l := _lesson(who, 0)
 		var tr: Trial = l[1]
 		tr.spec = {"name": text, "gap": float(q[1]) if q.size() > 1 else 130.0, "meter": float(q[2]) if q.size() > 2 else 0.0, "corner": q.size() > 3 and q[3] == "1"}
-		if q.size() > 4: tr.spec.doll = float(q[4])
+		if q.size() > 4 and q[4] != "": tr.spec.doll = float(q[4])
+		if q.size() > 5: tr.spec.card = int(q[5])
 		tr.steps = Array(q[0].split(","))
 		tr.setup(l[0])
 		_tape = []
@@ -1865,7 +1943,7 @@ func solve(who: String) -> void:
 
 ## Cada reto se completa con su demostración, y no se completa por error.
 func trials() -> void:
-	for who: String in ALL:
+	for who: String in ALL + ["proyec"]:
 		ok(Trials.LIST.has(who) and Trials.LIST[who].size() == 6, who + ": seis retos")
 		var cd := CharacterData.load_by_key(who)
 		for i in Trials.LIST[who].size():
@@ -1896,10 +1974,10 @@ func trials() -> void:
 	c = _lesson("aurelio", 0)
 	for t in 60: _run_step(c[0], c[1], c[2], {0: Controls.L, 1: Controls.L, 12: Controls.H, 13: Controls.H}.get(t, 0))
 	ok(c[1].at == 0 and not c[1].done, "un golpe fuera de orden no cuenta")
-	# Paletas: seis, completas y distintas
-	for who: String in ALL:
+	# Paletas: completas y distintas
+	for who: String in ALL + ["proyec"]:
 		var cd := CharacterData.load_by_key(who)
-		for d: CharacterData in ([cd, cd.doll] if cd.doll else [cd]):
+		for d: CharacterData in ([cd, cd.doll] if cd.doll else ([cd, cd.second] if cd.second else [cd])):
 			ok(d.rig.palettes.size() == Paletas.COUNT, "%s: %d colores" % [d.key, d.rig.palettes.size()])
 			for p: Dictionary in d.rig.palettes:
 				ok(p.keys().size() == d.rig.palettes[0].keys().size() and d.rig.palettes[0].keys().all(func(k: String) -> bool: return p.has(k)), d.key + ": paleta completa")
@@ -1918,5 +1996,508 @@ func trials() -> void:
 	mn.free()
 	# Cada escenario tiene su canción y su tempo
 	for id: String in Stage.NAMES:
-		var song: String = "fight" if id == "sala" else id
+		var song: String = {"sala": "fight", "cine": "lumen"}.get(id, id)
 		ok(ResourceLoader.exists("res://assets/audio/music_%s.wav" % song) and Sfx.BPM.has(song), id + ": tiene música")
+
+
+# --- Dashes de Kaze, jefe y Arcade ---------------------------------------------
+
+func arcade() -> void:
+	var D := Controls.DASH
+	# Dash adelante: más metros en menos tiempo que nadie de su peso, y frena en seco
+	var dist := {}
+	for who: String in ["kaze", "aurelio"]:
+		var m := new_match(who, "aurelio", 900)
+		var x := m.fighters[0].pos.x
+		play(m, [[D | F, 0, 2], [F, 0, 8]])
+		dist[who] = m.fighters[0].pos.x - x
+	ok(dist.kaze > dist.aurelio * 1.35, "el dash de Kaze recorre %d y el de Aurelio %d" % [dist.kaze, dist.aurelio])
+	var ms := new_match("kaze", "aurelio", 900)
+	play(ms, [[D | F, 0, 2], [0, 0, 9]])
+	ok(ms.fighters[0].state == Fighter.St.IDLE, "un toque es un paso corto: acaba en %d" % ms.fighters[0].state)
+	# Bloquear al salir del dash
+	ms = new_match("kaze", "aurelio", 420)
+	play(ms, [[D | F, 0, 2], [F, 0, 6]])
+	ms.fighters[1].start_move("5M")
+	play(ms, [[B, 0, 40]])
+	ok(ms.fighters[0].hp == ms.fighters[0].data.hp, "del dash se puede pasar a cubrirse")
+	# Los golpes en carrera se deslizan
+	var slide := {}
+	for run_ in [false, true]:
+		var m := new_match("kaze", "aurelio", 900)
+		if run_: play(m, [[D | F, 0, 2], [F, 0, 8]])
+		var x := m.fighters[0].pos.x
+		m.fighters[0].start_move("5H")
+		play(m, [[0, 0, 20]])
+		slide[run_] = m.fighters[0].pos.x - x
+	ok(slide[true] > slide[false] + 45.0, "el 5H en carrera se desliza %d" % slide[true])
+	# Paso atrás: esquiva, contesta y vuelve
+	ms = new_match("kaze", "aurelio", 150)
+	ms.fighters[1].start_move("5M")
+	play(ms, [[0, 0, 3], [D | B, 0, 2], [0, 0, 8], [Controls.H, 0, 2], [0, 0, 1]])
+	ok(ms.fighters[0].state == Fighter.St.ATTACK and ms.fighters[0].hp == ms.fighters[0].data.hp, "contesta desde el paso atrás")
+	ms = new_match("kaze", "aurelio", 300)
+	play(ms, [[D | B, 0, 2], [0, 0, 8], [D | F, 0, 2], [F, 0, 1]])
+	ok(ms.fighters[0].state == Fighter.St.RUN, "del paso atrás al dash adelante")
+	ms = new_match("aurelio", "kaze", 300)
+	play(ms, [[D | B, 0, 2], [0, 0, 8], [D | F, 0, 2], [F, 0, 1]])
+	ok(ms.fighters[0].state == Fighter.St.BACKDASH, "los demás siguen igual")
+
+	# --- El Proyeccionista
+	for key: String in ["lumen", "umbra"]:
+		var cd := CharacterData.load_by_key(key)
+		for id: String in cd.moves:
+			ok(cd.anims.has(cd.moves[id].anim), "%s sin animación %s" % [key, id])
+			var m := new_match(key, "aurelio", 700)
+			var f := m.fighters[0]
+			f.meter = 100
+			if id.begins_with("j"):
+				f.pos.y = -260
+				f.set_state(Fighter.St.AIR)
+			f.start_move(id)
+			play(m, [[0, 0, 175]])
+			ok(f.state == Fighter.St.IDLE and absf(f.pos.x) <= Match.WALL, "%s %s acaba en estado %d" % [key, id, f.state])
+		for id: String in ["5L", "2L", "5M", "2M", "5H", "3H", "2H", "6H", "super"]:
+			var m := new_match(key, "aurelio", 130)
+			m.fighters[0].start_move(id)
+			play(m, [[0, 0, 150]])
+			ok(m.fighters[1].hp < 1000, "%s: %s acierta de cerca" % [key, id])
+	for t: Array in [["214L", -1.0, 300.0], ["214M", -1.0, 90.0], ["214H", 1.0, 90.0]]:
+		var m := new_match("lumen", "aurelio", 500)
+		m.fighters[0].start_move(t[0])
+		play(m, [[0, 0, 12]])
+		var gap := m.fighters[0].pos.x - m.fighters[1].pos.x
+		ok(signf(gap) == t[1] and absf(gap) >= t[2], "%s lo deja a %d" % [t[0], gap])
+	# Dos actos en un solo asalto
+	var mb := Match.new()
+	mb.boss = true
+	mb.need = 1
+	mb.setup(CharacterData.load_by_key("aurelio"), CharacterData.load_by_key("lumen"))
+	mb._begin_fight()
+	mb.fighters[0].pos.x = -60
+	mb.fighters[1].pos.x = 60
+	mb.fighters[0].hp = 300
+	mb.fighters[1].hp = 10
+	mb.fighters[0].start_move("5M")
+	var kinds := {}
+	for i in 60:
+		mb.tick(0, 0)
+		for e in mb.take_events(): kinds[e.type] = true
+	ok(kinds.has("boss_down") and not kinds.has("round_end") and mb.locked, "Lumen cae y el combate no termina")
+	for i in 100: mb.tick(0, 0)
+	ok(mb.fighters[1].data.key == "umbra" and mb.fighters[1].hp == 880 and mb.fighters[0].hp == 750, "se levanta Umbra y el jugador respira: %d" % mb.fighters[0].hp)
+	for i in 80: mb.tick(0, 0)
+	ok(not mb.locked and mb.phase == Match.Phase.FIGHT and mb.fighters[1].actionable(), "sigue la pelea")
+	mb.fighters[1].hp = 5
+	mb.fighters[1].pos.x = mb.fighters[0].pos.x + 120
+	mb.fighters[0].start_move("5M")
+	kinds.clear()
+	for i in 400:
+		mb.tick(0, 0)
+		for e in mb.take_events(): kinds[e.type] = true
+	ok(kinds.has("match_end") and mb.match_winner == 0, "al caer Umbra se acaba")
+	# Diálogos, finales y dificultad creciente
+	for who: String in ALL:
+		ok(Voces.talk(who, "lumen").size() == 2 and Voces.talk(who, "lumen")[0][0] == 1, who + ": habla con el jefe")
+		ok(Finales.TEXT.has(who) and Finales.TEXT[who].size() == 3, who + ": tiene final")
+		for k: String in ["lumen", "umbra"]: ok(Voces.win(who, k) != "" and Voces.win(k, who) != "", who + ": frases contra " + k)
+		for base in 3:
+			var a := Arcade.new(who, base)
+			var seen := {}
+			var last := 0
+			while not a.over():
+				seen[a.foe()] = true
+				ok(a.foe() != who and (a.level() >= last or a.at_boss()) and a.level() <= 2, "%s: dificultad %d en el combate %d" % [who, a.level(), a.step])
+				last = a.level() if not a.at_boss() else last
+				ok(ResourceLoader.exists("res://scripts/view/stages/%s.gd" % a.stage()), "escenario " + a.stage())
+				if a.at_boss(): break
+				a.step += 1
+			ok(seen.size() == 9, who + ": pasa por todos")
+	var st := Stage.make("cine")
+	st.game = new_match()
+	for i in 4: st.step(Vector2(200, -300))
+	st.set("dark", true)
+	ok(st.layers.size() >= 6 and st.get("dark"), "el cine se oscurece")
+	st.free()
+	for id: String in ["lumen", "umbra", "final"]: ok(ResourceLoader.exists("res://assets/audio/music_%s.wav" % id) and Sfx.BPM.has(id), "música " + id)
+
+
+## Los nueve contra el jefe: mide su dificultad y busca atascos.
+func boss(seed_: int) -> void:
+	var won := {}
+	var acts := [0, 0]
+	var secs := 0.0
+	var top := 0
+	var n := 0
+	for who: String in ALL:
+		for lv in [1, 2]:
+			n += 1
+			var m := Match.new()
+			m.boss = true
+			m.need = 1
+			m.setup(CharacterData.load_by_key(who), CharacterData.load_by_key("lumen"))
+			var c1 := CpuPlayer.new(m.fighters[0], lv, seed_ * 100 + n)
+			var c2 := CpuPlayer.new(m.fighters[1], lv, seed_ * 777 + n)
+			var guard := 0
+			var second := false
+			while m.phase != Match.Phase.MATCH_END and guard < 60 * 300:
+				guard += 1
+				m.tick(c1.read(), c2.read())
+				second = second or m.fighters[1].data.key == "umbra"
+				for f in m.fighters:
+					top = maxi(top, f.combo_damage)
+					if not (is_finite(f.pos.x) and absf(f.pos.x) <= Match.WALL and f.pos.y <= 0.01): return ok(false, "posición imposible de " + f.data.key)
+					if f.frame > 400 and f.state not in [Fighter.St.IDLE, Fighter.St.CROUCH, Fighter.St.WALK, Fighter.St.KO, Fighter.St.WIN]: return ok(false, "%s atascado en %d" % [f.data.key, f.state])
+				m.take_events()
+			ok(m.phase == Match.Phase.MATCH_END, who + " contra el jefe no termina")
+			secs += guard / 60.0
+			acts[0] += int(second)
+			if m.match_winner == 0:
+				acts[1] += 1
+				won[who] = won.get(who, 0) + 1
+	ok(top < 620, "combo de %d" % top)
+	print("  ganan %d de %d · llegan a Umbra %d · %.0f s de media · combo máx %d · %s" % [acts[1], n, acts[0], secs / n, top, won])
+
+
+# --- Doña Fortuna y El Proyeccionista jugable -----------------------------------
+
+func gamble() -> void:
+	# Robar: siempre sale carta, salen todas, y el Comodín es el más raro
+	var seen := {}
+	var m := new_match("fortuna", "aurelio", 900)
+	var f := m.fighters[0]
+	for i in 260:
+		f.card = 0
+		m.timer = 5000
+		play(m, [[Controls.U, 0, 2], [0, 0, 27 + i % 5]])
+		seen[f.card] = seen.get(f.card, 0) + 1
+	ok(seen.size() == 5 and not seen.has(0), "salen las cinco cartas: %s" % [seen])
+	ok(seen.get(5, 0) >= 10 and range(1, 5).all(func(k: int) -> bool: return seen[k] > seen[5] and seen[k] > 30), "reparto razonable: %s" % [seen])
+	# Cada palo hace lo suyo, una sola vez
+	var base := 0
+	for card in 6:
+		var g := new_match("fortuna", "aurelio", 120)
+		var a := g.fighters[0]
+		var o := g.fighters[1]
+		a.hp = 500
+		a.card = card
+		a.start_move("5M")
+		var low := [0.0]
+		play(g, [[0, 0, 50]], func() -> void: low[0] = minf(low[0], g.fighters[1].pos.y))
+		var hurt := 1000 - o.hp
+		if card == 0: base = hurt
+		ok(a.card == 0, "la carta %d se gasta" % card)
+		ok((hurt > base) == (card in [1, 5]), "carta %d: daño %d (sin carta %d)" % [card, hurt, base])
+		ok((low[0] < -120.0) == (card in [2, 5]), "carta %d: lo levanta %d" % [card, -low[0]])
+		ok((a.hp > 500) == (card in [3, 5]), "carta %d: vida %d" % [card, a.hp])
+		ok((a.meter > 24.0) == (card in [4, 5]), "carta %d: tinta %d" % [card, a.meter])
+	# Bloqueado no se cobra; el super tampoco la gasta
+	var g := new_match("fortuna", "aurelio", 120)
+	g.fighters[0].card = 1
+	g.fighters[0].start_move("5M")
+	play(g, [[0, B, 40]])
+	ok(g.fighters[0].card == 1, "si se cubre, la carta sigue ahí")
+	g.fighters[0].meter = 100
+	g.fighters[0].start_move("super")
+	play(g, [[0, 0, 130]])
+	ok(g.fighters[0].card == 1 and g.fighters[1].hp < 1000, "la tragaperras no gasta la carta")
+	# Dado y tragaperras: todas las caras, daño creciente, y el gordo es raro
+	for what: Array in [["214M", 6], ["super", 3]]:
+		var by := {}
+		var count := {}
+		for i in 240:
+			var h := new_match("fortuna", "aurelio", 210)
+			h.fighters[0].luck = 1000 + i * 37
+			h.fighters[0].meter = 100
+			h.fighters[0].start_move(what[0])
+			var roll := [0]
+			for t in 90:
+				h.tick(0, 0)
+				if not h.projectiles.is_empty(): roll[0] = h.projectiles[0].roll
+			by[roll[0]] = 1000 - h.fighters[1].hp
+			count[roll[0]] = count.get(roll[0], 0) + 1
+		ok(by.size() == what[1], "%s: resultados %s" % [what[0], count])
+		var up := true
+		for k in range(2, int(what[1]) + 1): up = up and by.get(k, 0) > by.get(k - 1, 0)
+		ok(up and by.get(1, 0) > 0, "%s: a más suerte, más daño %s" % [what[0], by])
+		if what[0] == "super": ok(count[3] < 48 and count[3] > 6, "premio gordo: %d de 240" % count[3])
+	# La misma partida con las mismas teclas da la misma suerte
+	var ends: Array = []
+	for k in 2:
+		var h := new_match("fortuna", "fortuna", 500)
+		play(h, [[Controls.U, 0, 2], [0, Controls.U, 2], [0, 0, 40], [Controls.U, 0, 2], [0, 0, 41]])
+		ends.append([h.fighters[0].card, h.fighters[1].card, h.fighters[0].luck, h.fighters[1].luck])
+	ok(ends[0] == ends[1], "la suerte se repite igual en los dos PCs")
+
+	# --- El Proyeccionista jugable: dos actos por asalto, con la vida repartida
+	for side in 2:
+		var h := new_match("proyec", "aurelio", 120) if side == 0 else new_match("aurelio", "proyec", 120)
+		var p := h.fighters[side]
+		var o := h.fighters[1 - side]
+		ok(p.data.key == "lumen" and p.hp == 560, "empieza como Lumen")
+		o.hp = 400
+		p.hp = 5
+		o.start_move("5M")
+		var kinds := {}
+		var shot: Array = []
+		for i in 170:
+			if h.turning == 20: shot = StateIO.save(h)
+			h.tick(0, 0)
+			for e in h.take_events(): kinds[e.type] = true
+		ok(kinds.has("transform") and not kinds.has("round_end") and not h.locked, "J%d: cae Lumen y sigue" % [side + 1])
+		ok(p.data.key == "umbra" and p.hp == 440 and o.hp == 400, "J%d: Umbra con %d, el rival no se cura (%d)" % [side + 1, p.hp, o.hp])
+		# Rebobinar por encima del cambio devuelve también la ficha
+		StateIO.restore(h, shot)
+		ok(p.data.key == "lumen", "rebobinar vuelve a Lumen")
+		for i in 100: h.tick(0, 0)
+		ok(p.data.key == "umbra", "y al avanzar, Umbra otra vez")
+		h.take_events()
+		p.hp = 4
+		p.pos.x = o.pos.x + (120 if side == 1 else -120)
+		play(h, [[0, 0, 60]])
+		o.start_move("5M")
+		for i in 60: h.tick(0, 0)
+		ok(h.wins[1 - side] == 1, "J%d: al caer Umbra pierde el asalto" % [side + 1])
+		for i in 400:
+			h.tick(0, 0)
+			if h.round_no == 2: break
+		ok(p.data.key == "lumen" and p.hp == 560, "asalto nuevo, primer acto")
+	# Cambio voluntario: abajo + U, y lo que quedaba se aprovecha
+	var h := new_match("proyec", "aurelio", 600)
+	h.fighters[0].hp = 300
+	play(h, [[Controls.DOWN, 0, 4], [Controls.DOWN | Controls.U, 0, 2], [0, 0, 150]])
+	ok(h.fighters[0].data.key == "umbra" and h.fighters[0].hp == 540, "cambia cuando quiere, con %d" % h.fighters[0].hp)
+	h = new_match("proyec", "aurelio", 600)
+	play(h, [[Controls.U, 0, 2], [0, 0, 6]])
+	ok(h.fighters[0].move != null and h.fighters[0].move.id == "U", "U a secas sigue siendo la Proyección")
+	# Si se acaba el tiempo, el acto que no ha salido cuenta
+	h = new_match("proyec", "aurelio", 600)
+	h.fighters[0].hp = 200
+	h.fighters[1].hp = 550
+	h.timer = 2
+	for i in 5: h.tick(0, 0)
+	ok(h.round_winner == 0, "a tiempo: 640 de 1000 gana a 550 de 1000")
+	# Dos Proyeccionistas a la vez
+	h = new_match("proyec", "proyec", 300)
+	h.fighters[1].hp = 0
+	for i in 130: h.tick(0, 0)
+	ok(h.fighters[1].data.key == "umbra" and h.fighters[0].data.key == "lumen", "espejo: cambia solo el que cae")
+
+	# --- Desbloqueo. En la versión desbloqueada está todo abierto; en la normal, se gana
+	ok(not Arcade.all_open and not Arcade.unlocked() and Paletas.open("toki") == Paletas.COUNT - 1, "la versión normal empieza cerrada")
+	Arcade.all_open = true
+	ok(Arcade.unlocked() and Menu.ROSTER.all(func(k: String) -> bool: return Paletas.open(k) == Paletas.COUNT), "todo abierto desde el principio")
+	Arcade.all_open = false
+	var mn := Menu.new()
+	for k: String in Menu.ROSTER:
+		mn.chars.append(CharacterData.load_by_key(k))
+		for p in 2: mn.tints[p][k] = 0
+	var got: Array = []
+	mn.chosen.connect(func(what: String, value: Variant) -> void: got.append([what, value]))
+	var last := Menu.ROSTER.size() - 1
+	mn.for_arcade = true
+	mn.open("select")
+	mn.picks = [last, 1]
+	mn.input(Controls.L, 0, false, false)
+	mn.input(0, 0, true, false)
+	ok(mn.shut(last) and got.is_empty() and not mn.locked[0], "bloqueado no se puede elegir")
+	ok(mn._next(last - 1, 1) == 0 and mn._next(0, -1) == last - 1, "las listas se lo saltan")
+	for i in 9:
+		var a := Arcade.new(ALL[i], 1)
+		ok(a.order.size() == 9 and not "proyec" in a.order and a.order.slice(0, 8).all(func(k: String) -> bool: return a.order.count(k) == 1), ALL[i] + ": ocho rivales distintos y el jefe")
+		a.step = 8
+		a.win()
+		ok(a.news == (i == 8) and Arcade.unlocked() == (i == 8), "%d Arcades terminados" % [i + 1])
+	var again := Arcade.new("fortuna", 1)
+	again.step = 8
+	again.win()
+	ok(not again.news and Arcade.unlocked(), "la noticia sale una sola vez")
+	mn.input(Controls.L, 0, false, false)
+	ok(not mn.shut(last) and got == [["arcade_new", "proyec"]], "abierto se puede elegir: %s" % [got])
+	ok(mn._next(last - 1, 1) == last, "y aparece en las listas")
+	var mine := Arcade.new("proyec", 1)
+	ok(mine.order.size() == 9 and mine.order[7] == "aurelio" and mine.order[8] == "lumen", "su Arcade acaba contra sí mismo")
+	ok(Finales.TEXT.proyec.size() == 3 and Voces.talk("lumen", "lumen").size() == 2, "tiene final y diálogo")
+	Prefs._file = ConfigFile.new()
+	mn.free()
+	# Jefe contra El Proyeccionista jugable: cada uno con su cambio
+	h = Match.new()
+	h.boss = true
+	h.need = 1
+	h.setup(CharacterData.load_by_key("proyec"), CharacterData.load_by_key("lumen"))
+	h._begin_fight()
+	h.fighters[1].hp = 300
+	h.fighters[0].hp = 0
+	for i in 130: h.tick(0, 0)
+	ok(h.fighters[0].data.key == "umbra" and h.fighters[1].hp == 300 and not h.locked, "al cambiar el jugador, el jefe no se cura")
+	h.fighters[1].hp = 0
+	for i in 230: h.tick(0, 0)
+	ok(h.fighters[1].data.key == "umbra" and h.fighters[1].hp == 880, "y el jefe vuelve entero")
+
+
+# --- Modo Caos ------------------------------------------------------------------
+
+## Combate con las reglas dadas ya en marcha.
+func chaos_match(list: Array, a := "aurelio", b := "kaze", gap := 150.0) -> Match:
+	var m := Match.new()
+	m.chaos = true
+	m.setup(CharacterData.load_by_key(a), CharacterData.load_by_key(b))
+	m.dealt = list.duplicate()
+	m._spin(10000)
+	m._begin_fight()
+	m.take_events()
+	m.fighters[0].pos.x = -gap / 2
+	m.fighters[1].pos.x = gap / 2
+	return m
+
+
+func chaos(seed_: int) -> void:
+	if seed_ > 0: return _chaos_soak(seed_)
+	# La ruleta: no repite, cubre todas, y en el asalto decisivo saca dos
+	for s in range(1, 40):
+		var m := Match.new()
+		m.chaos = true
+		m.chaos_seed = s * 7919
+		m.setup(CharacterData.load_by_key("aurelio"), CharacterData.load_by_key("kaze"))
+		var seen: Array = m.dealt.duplicate()
+		for w: Array in [[1, 0], [1, 1], [2, 1], [2, 2]]:
+			m.wins = w.duplicate()
+			m.start_round()
+			seen.append_array(m.dealt)
+		ok(m.dealt.size() == 2 and seen.size() == 6, "el decisivo lleva dos reglas")
+		var twice := false
+		for r: String in seen: twice = twice or seen.count(r) > 1
+		ok(not twice, "sin repetir: %s" % [seen])
+	var same := Match.new()
+	same.chaos = true
+	same.setup(CharacterData.load_by_key("toki"), CharacterData.load_by_key("toki"))
+	for i in 12:
+		same.start_round()
+		ok(not "cambio" in same.dealt, "entre iguales no hay cambio de papeles")
+	# Tiempos: gira, se para, manda la regla y se puede saltar
+	for skip in [false, true]:
+		var m := Match.new()
+		m.chaos = true
+		m.grand = true
+		m.setup(CharacterData.load_by_key("aurelio"), CharacterData.load_by_key("kaze"))
+		m.dealt = ["luna"]
+		var n := 0
+		var said := {}
+		while m.phase == Match.Phase.INTRO and n < 2000:
+			m.tick(Controls.L if skip and n in [40, 90] else 0, 0)
+			n += 1
+			for e in m.take_events(): said[e.type] = said.get(e.type, 0) + 1
+			if not skip and n == Match.SHOW + 60: ok(m.rules.is_empty(), "mientras gira no hay regla")
+		ok(said.get("spin", 0) == 1 and said.get("rule", 0) == 1 and said.get("round_card", 0) == 1 and m.on("luna"), "avisos de la ruleta: %s" % [said])
+		ok(n < 300 if skip else n == Match.SHOW + Caos.SPIN + Match.INTRO_FRAMES, "la presentación dura %d" % n)
+	# Luna: salto más alto y más largo
+	var top := {}
+	for on_ in [false, true]:
+		var m := chaos_match(["luna"] if on_ else [])
+		var best := [0.0, 0]
+		play(m, [[Controls.UP, 0, 2], [0, 0, 110]], func() -> void:
+			best[0] = minf(best[0], m.fighters[0].pos.y)
+			best[1] += int(m.fighters[0].airborne()))
+		top[on_] = best
+	ok(top[true][0] < top[false][0] * 1.7 and top[true][1] > top[false][1] * 1.7, "luna: %s contra %s" % [top[true], top[false]])
+	# Fuego: quema a los dos y no remata
+	var mf := chaos_match(["fuego"], "aurelio", "kaze", 900)
+	play(mf, [[0, 0, 600]])
+	ok(mf.fighters[0].hp < 940 and mf.fighters[1].hp < mf.fighters[1].data.hp - 60 and mf.fighters[0].burn > 0, "arden: %d y %d" % [mf.fighters[0].hp, mf.fighters[1].hp])
+	mf.fighters[0].hp = 3
+	play(mf, [[0, 0, 200]])
+	ok(mf.fighters[0].hp == 1 and mf.phase == Match.Phase.FIGHT, "el fuego deja un punto")
+	# Tinta
+	var mt := chaos_match(["tinta"])
+	mt.fighters[0].start_move("super")
+	play(mt, [[0, 0, 60]])
+	ok(mt.fighters[0].meter == 100.0, "tinta infinita")
+	# Tallas: uno crece, el otro encoge, y los dos se alcanzan de cerca
+	for who: String in ALL + ["proyec"]:
+		for big in 2:
+			for id: String in ["5M", "2M", "5H"]:
+				var m := chaos_match(["tallas"], who, "aurelio", 105)
+				m.fighters[0].size = Caos.BIG if big == 0 else Caos.SMALL
+				m.fighters[1].size = Caos.SMALL if big == 0 else Caos.BIG
+				m.fighters[0].start_move(id)
+				play(m, [[0, 0, 45]])
+				ok(m.fighters[1].hp < 1000, "%s %s: %s acierta" % [who, "gigante" if big == 0 else "diminuto", id])
+	var ms := chaos_match(["tallas"])
+	ok(ms.fighters[0].size + ms.fighters[1].size == Caos.BIG + Caos.SMALL, "uno de cada talla")
+	# Hielo: frenar cuesta
+	var skid := {}
+	for on_ in [false, true]:
+		var m := chaos_match(["hielo"] if on_ else [], "aurelio", "kaze", 1000)
+		play(m, [[F, 0, 60]])
+		var x := m.fighters[0].pos.x
+		play(m, [[0, 0, 60]])
+		skid[on_] = m.fighters[0].pos.x - x
+	ok(skid[true] > skid[false] + 50.0, "hielo: desliza %d en vez de %d" % [skid[true], skid[false]])
+	# Por los aires
+	var ma := chaos_match(["aires"], "aurelio", "kaze", 105)
+	ma.fighters[0].start_move("5L")
+	play(ma, [[0, 0, 24]])
+	ok(ma.fighters[1].state == Fighter.St.AIR_HIT and ma.fighters[1].pos.y < -30, "hasta el ligero levanta")
+	# Cristal: el doble
+	var hurt := {}
+	for on_ in [false, true]:
+		var m := chaos_match(["cristal"] if on_ else [])
+		m.fighters[0].start_move("5M")
+		play(m, [[0, 0, 40]])
+		hurt[on_] = m.fighters[1].data.hp - m.fighters[1].hp
+	ok(absi(hurt[true] - 2 * hurt[false]) <= 1, "cristal: %d por %d" % [hurt[true], hurt[false]])
+	# Cambio: ficha, vida y muñeco cambian de manos, y al asalto siguiente vuelven
+	for pair: Array in [["filomena", "aurelio"], ["proyec", "filomena"], ["fortuna", "voltia"]]:
+		var m := chaos_match(["cambio"], pair[0], pair[1])
+		var keys := [CharacterData.load_by_key(pair[0]).key, CharacterData.load_by_key(pair[1]).key]
+		ok(m.fighters[0].data.key == keys[1] and m.fighters[1].data.key == keys[0] and m.fighters[0].hp == m.fighters[0].data.hp, "%s y %s cambian" % pair)
+		ok((m.fighters[0].doll != null) == (keys[1] == "filomena") and (m.fighters[1].doll != null) == (keys[0] == "filomena"), "el muñeco va con su dueña")
+		play(m, [[Controls.M, Controls.M, 3], [0, 0, 60]])
+		m.bag = ["luna"]
+		m.start_round()
+		ok(m.fighters[0].data.key == keys[0] and m.fighters[1].data.key == keys[1] and not m.swapped, "y luego cada uno al suyo")
+	# Fuera del caos no cambia nada
+	var plain := new_match()
+	ok(not plain.chaos and plain.need == 2 and plain.rules.is_empty() and plain.spin_frames() == 0, "los demás modos siguen igual")
+
+
+## Cada regla, con todos los personajes: que nada se atasque ni sea infinito.
+func _chaos_soak(seed_: int) -> void:
+	var cast: Array = ALL + ["proyec"]
+	var ids: Array = Caos.RULES.keys()
+	var worst := {}
+	var length := {}
+	var tall := [0, 0]
+	for n in 44 if seed_ < 10 else 40:
+		var a: String = cast[n % 11]
+		var b: String = cast[(n * 3 + seed_ * 2 + 1) % 11]
+		if a == b: b = cast[(n + 5) % 11]
+		var m := Match.new()
+		m.chaos = true
+		m.chaos_seed = seed_ * 5000 + n
+		m.setup(CharacterData.load_by_key(a), CharacterData.load_by_key(b))
+		# Un asalto por partida: una regla, y cada tercera vez dos juntas
+		m.need = 1
+		m.dealt = [ids[n % 8]] if n % 3 else [ids[n % 8], ids[(n / 3 + n + 1 + seed_) % 8]]
+		if seed_ >= 10: m.dealt = ["tallas"]
+		if m.dealt.size() == 2 and m.dealt[0] == m.dealt[1]: m.dealt.pop_back()
+		var tag: String = m.dealt[0]
+		var c1 := CpuPlayer.new(m.fighters[0], 1 + n % 2, seed_ * 100 + n)
+		var c2 := CpuPlayer.new(m.fighters[1], 1 + n % 2, seed_ * 777 + n)
+		var guard := 0
+		while m.phase != Match.Phase.MATCH_END and guard < 60 * 260:
+			guard += 1
+			m.tick(c1.read(), c2.read())
+			for f in m.fighters:
+				var w: Array = worst.get(tag, [0, 0])
+				worst[tag] = [maxi(w[0], f.combo_hits), maxi(w[1], f.combo_damage)]
+				if not (is_finite(f.pos.x) and absf(f.pos.x) <= Match.WALL and f.pos.y <= 0.01 and f.pos.y > -1800):
+					return ok(false, "%s: posición imposible %s %s" % [m.dealt, f.data.key, f.pos])
+				if f.frame > 500 and f.state not in [Fighter.St.IDLE, Fighter.St.CROUCH, Fighter.St.WALK, Fighter.St.KO, Fighter.St.WIN]:
+					return ok(false, "%s: %s atascado en %d" % [m.dealt, f.data.key, f.state])
+			m.take_events()
+		ok(m.phase == Match.Phase.MATCH_END or m.round_no > 1, "%s: %s contra %s no termina" % [m.dealt, a, b])
+		if "tallas" in m.dealt and m.match_winner >= 0: tall[int(m.match_winner != m.giant)] += 1
+		length[tag] = length.get(tag, []) + [guard / 60]
+	for r: String in worst: ok(worst[r][0] < 45, "%s: combo de %d golpes" % [r, worst[r][0]])
+	print("  combos ", worst, "\n  segundos ", length, "\n  gigante %d, diminuto %d" % tall)

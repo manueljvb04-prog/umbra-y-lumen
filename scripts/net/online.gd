@@ -202,16 +202,16 @@ static func local_addresses() -> Array[String]:
 ## Cambia si cambian los datos o las reglas: dos versiones distintas no pueden jugar.
 static func fingerprint() -> int:
 	var parts: Array = [PROTOCOL]
-	for k in Menu.ROSTER:
+	for k: String in Menu.ROSTER:
 		var cd := CharacterData.load_by_key(k)
-		parts.append_array([cd.hp, cd.walk_f, cd.walk_b, cd.run_speed, cd.jump_vy, cd.jump_vx, cd.gravity, cd.airdash_speed, cd.meter_gain, cd.throw_damage])
+		parts.append_array([cd.hp, cd.walk_f, cd.walk_b, cd.run_speed, cd.jump_vy, cd.jump_vx, cd.gravity, cd.airdash_speed, cd.run_start, cd.back_speed, cd.back_free, cd.slide, cd.meter_gain, cd.throw_damage])
 		for id: String in cd.moves:
 			var m: Move = cd.moves[id]
 			parts.append_array([id, m.startup, m.active, m.recovery, m.cost, m.friction, str(m.motion), str(m.invuln), str(m.armor), str(m.gatling), str(m.projectile), m.landing])
 			for h: HitData in m.hits:
 				parts.append_array([h.from, h.to, h.damage, h.level, h.guard, h.push, h.launch, h.air_launch, h.untech_bonus, str(h.boxes)])
 	for path: String in ["core/fighter", "core/match", "core/projectile", "core/input_buffer", "core/hit_data", "core/move",
-			"characters/aurelio", "characters/morvane", "characters/salitre", "characters/voltia", "characters/toki", "characters/osario", "characters/flambe", "characters/kaze", "characters/filomena", "core/doll"]:
+			"characters/aurelio", "characters/morvane", "characters/salitre", "characters/voltia", "characters/toki", "characters/osario", "characters/flambe", "characters/kaze", "characters/filomena", "core/doll", "characters/fortuna", "characters/proyeccionista", "core/character_data"]:
 		path = "res://scripts/%s.gd" % path
 		if FileAccess.file_exists(path):
 			parts.append(FileAccess.get_file_as_string(path).replace("\r", "").hash())

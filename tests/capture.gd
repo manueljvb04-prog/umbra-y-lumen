@@ -532,7 +532,7 @@ func stageperf() -> void:
 func shows() -> void:
 	var who := Menu.ROSTER
 	for i in 5:
-		var pair := [who[i * 2], who[(i * 2 + 1) % 9]]
+		var pair := [who[i * 2], who[(i * 2 + 1) % who.size()]]
 		var m: Node = load("res://scenes/main.tscn").instantiate()
 		add_child(m)
 		m.last_pair = pair
@@ -570,7 +570,7 @@ func shows() -> void:
 func gestures() -> void:
 	for id: String in ["taunt", "fidget", "win", "tired"]:
 		for i in 5:
-			var b := _battle(Menu.ROSTER[i * 2], Menu.ROSTER[(i * 2 + 1) % 9], "versus", 400)
+			var b := _battle(Menu.ROSTER[i * 2], Menu.ROSTER[(i * 2 + 1) % Menu.ROSTER.size()], "versus", 400)
 			for f in b.game.fighters:
 				match id:
 					"taunt": f.start_move("taunt")
@@ -757,8 +757,8 @@ class Swatches extends Node2D:
 		draw_rect(Rect2(0, 0, 1280, 720), Color("d8cfba"))
 		for k in Menu.ROSTER.size():
 			for i in Paletas.COUNT:
-				var at := Vector2(72 + (k % 5) * 252 + (i % 3) * 76, 168 + (k / 5) * 358 + (i / 3) * 172)
-				menu._fighter(k, at, 1, 0.62 if Menu.ROSTER[k] != "toki" else 0.52, "idle", i, self)
+				var at := Vector2(40 + (k % 6) * 212 + (i % 4) * 52, 168 + (k / 6) * 358 + (i / 4) * 172)
+				menu._fighter(k, at, 1, 0.58 if not Menu.ROSTER[k] in ["toki", "proyec"] else 0.48, "idle", i, self)
 				draw_set_transform_matrix(Transform2D.IDENTITY)
 				Ink.text_center(self, at + Vector2(0, 16), Paletas.name_of(Menu.ROSTER[k], i), 10, Color.BLACK, 0, Ink.body())
 
@@ -824,3 +824,240 @@ func lessons() -> void:
 	m._drop_battle()
 	for i in 4: await get_tree().process_frame
 	await snap("ret_5_titulo")
+
+
+func cinema() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	var a := Arcade.new("kaze", 1)
+	a.step = 3
+	m.arcade = a
+	m.menu.arcade = a
+	m.menu.picks = [7, 1]
+	m.menu.open("arcade")
+	for i in 4: await get_tree().process_frame
+	await snap("arc_0_mapa")
+	a.step = 8
+	for i in 3: await get_tree().process_frame
+	await snap("arc_1_jefe")
+	m.menu.quote = "Corten. Otra toma, por favor."
+	m.menu.open("continue")
+	m.menu.page_age = 190
+	for i in 3: await get_tree().process_frame
+	await snap("arc_2_continuar")
+	m.menu.open("ending")
+	m.menu.page_age = 400
+	for i in 3: await get_tree().process_frame
+	await snap("arc_3_final")
+	a.ticks = 31000
+	m.menu.page = 3
+	for i in 30: await get_tree().process_frame
+	await snap("arc_4_fin")
+	m.mode = "arcade"
+	m.last_pair = ["kaze", "lumen"]
+	m.last_tints = [0, 0]
+	m.place = "cine"
+	m.fresh = true
+	m.start_battle()
+	var b: Battle = m.battle
+	b.set_physics_process(false)
+	b.forced = [0, 0]
+	while b.game.phase_frame < 262: b.advance()
+	await _shot(b, "jef_0_habla")
+	while b.game.phase != Match.Phase.FIGHT: b.advance()
+	var me := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	o.start_move("5M")
+	o.pos.x = me.pos.x + 270
+	_run(b, 0, 0, 12)
+	await _shot(b, "jef_1_cinta")
+	_run(b, 0, 0, 60)
+	me.hp = 900
+	o.start_move("236M")
+	_run(b, 0, 0, 24)
+	await _shot(b, "jef_2_bobina")
+	_run(b, 0, 0, 80)
+	o.pos.x = me.pos.x + 420
+	o.start_move("623H")
+	_run(b, 0, 0, 47)
+	await _shot(b, "jef_3_foco")
+	_run(b, 0, 0, 90)
+	o.pos.x = me.pos.x + 290
+	o.start_move("U")
+	_run(b, 0, 0, 28)
+	await _shot(b, "jef_4_cono")
+	_run(b, 0, 0, 90)
+	o.hp = 3
+	me.hp = 700
+	o.pos.x = me.pos.x + 150
+	me.start_move("5H")
+	_run(b, 0, 0, 40)
+	while b.game.turning < 162: b.advance()
+	await _shot(b, "jef_5_umbra")
+	while b.game.turning > 0: b.advance()
+	_run(b, 0, 0, 40)
+	o.pos.x = me.pos.x + 300
+	o.start_move("5H")
+	_run(b, 0, 0, 20)
+	await _shot(b, "jef_6_golpe")
+	_run(b, 0, 0, 200)
+	o.hp = 3
+	o.pos.x = me.pos.x + 150
+	me.pos.y = 0.0
+	me.set_state(Fighter.St.IDLE)
+	me.start_move("5H")
+	for i in 60:
+		_run(b, 0, 0, 1)
+		if b.finale > 0: break
+	for t: int in [80, 185]:
+		while b.finale < t: b._physics_process(0.0)
+		await _shot(b, "jef_7_cierre_%d" % t)
+	place = "dojo"
+	m.queue_free()
+	await get_tree().process_frame
+	var k := _battle("kaze", "aurelio", "versus", 700)
+	_run(k, Controls.DASH | F, 0, 2)
+	_run(k, F, 0, 5)
+	await _shot(k, "kaz_dash")
+	_run(k, 0, 0, 30)
+	_run(k, Controls.DASH | B, 0, 2)
+	_run(k, 0, 0, 5)
+	await _shot(k, "kaz_back")
+
+
+## Doña Fortuna, su casino y El Proyeccionista como premio.
+func fortune() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	for k: String in Menu.ROSTER.slice(0, 6): Prefs.write("arcade", k, true)
+	m.menu.picks = [10, 1]
+	m.menu.for_arcade = false
+	m.menu.open("select")
+	for i in 4: await get_tree().process_frame
+	await snap("for_0_cerrado")
+	for k: String in Menu.ROSTER.slice(0, 10): Prefs.write("arcade", k, true)
+	m.menu.locked = [true, false]
+	m.menu.picks = [9, 10]
+	for i in 4: await get_tree().process_frame
+	await snap("for_1_abierto")
+	m.menu.open("stage")
+	m.menu.index = 10
+	for i in 20: await get_tree().process_frame
+	await snap("for_2_escenarios")
+	var a := Arcade.new("fortuna", 1)
+	a.step = 9
+	a.news = true
+	m.menu.arcade = a
+	m.menu.picks = [9, 1]
+	m.menu.open("ending")
+	m.menu.page = 3
+	for i in 30: await get_tree().process_frame
+	await snap("for_3_premio")
+	m.menu.list_who = 10
+	m.menu.open("moves")
+	for i in 3: await get_tree().process_frame
+	await snap("for_4_golpes")
+	m.menu.training = Training.new()
+	m.menu.picks = [9, 10]
+	m.menu.open("train")
+	for i in 3: await get_tree().process_frame
+	await snap("for_5_practica")
+	m.menu.open("arcade")
+	m.menu.arcade = Arcade.new("proyec", 1)
+	m.menu.picks = [10, 1]
+	for i in 3: await get_tree().process_frame
+	await snap("for_6_mapa")
+	m.queue_free()
+	await get_tree().process_frame
+	place = "casino"
+	var b := _battle("fortuna", "kaze", "versus", 420)
+	var f := b.game.fighters[0]
+	_run(b, Controls.U, 0, 2)
+	_run(b, 0, 0, 10)
+	f.card = 5
+	_run(b, 0, 0, 14)
+	await _shot(b, "for_a_carta")
+	f.start_move("236H")
+	_run(b, 0, 0, 23)
+	await _shot(b, "for_b_naipes")
+	_run(b, 0, 0, 90)
+	f.pos.x = b.game.fighters[1].pos.x - 360
+	f.luck = 1
+	f.start_move("214M")
+	_run(b, 0, 0, 27)
+	await _shot(b, "for_c_dado")
+	_run(b, 0, 0, 90)
+	f.pos.x = b.game.fighters[1].pos.x - 130
+	f.card = 1
+	f.start_move("5M")
+	_run(b, 0, 0, 17)
+	await _shot(b, "for_d_cobra")
+	for want in [2, 3]:
+		_run(b, 0, 0, 150)
+		b.game.fighters[1].hp = 1000
+		f.meter = 100
+		f.pos.x = b.game.fighters[1].pos.x - 260
+		f.start_move("super")
+		for i in 90:
+			for p in b.game.projectiles: p.roll = want
+			_run(b, 0, 0, 1)
+			if not b.game.projectiles.is_empty() and b.game.projectiles[0].age > 34: break
+		await _shot(b, "for_e_super%d" % want)
+	b.get_parent().queue_free()
+	await get_tree().process_frame
+	place = "cine"
+	var c := _battle("proyec", "fortuna", "versus", 420)
+	_run(c, Controls.DOWN, 0, 4)
+	_run(c, Controls.DOWN | Controls.U, 0, 2)
+	_run(c, 0, 0, 104)
+	await _shot(c, "for_f_cambio")
+	_run(c, 0, 0, 80)
+	await _shot(c, "for_g_umbra")
+
+
+## Modo Caos: pantalla, ruleta y cada regla en marcha.
+func ruleta() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	m.menu.open("title")
+	m.menu.index = 3
+	for i in 4: await get_tree().process_frame
+	await snap("cao_0_titulo")
+	m.menu.open("chaos")
+	for i in 3: await get_tree().process_frame
+	await snap("cao_1_menu")
+	m.queue_free()
+	await get_tree().process_frame
+	var spots := {"luna": "ladera", "fuego": "circo", "tinta": "catedral", "tallas": "castillo", "hielo": "muelle", "aires": "dojo", "cambio": "teatro", "cristal": "casino"}
+	var pairs := {"luna": ["aurelio", "voltia"], "fuego": ["osario", "kaze"], "tinta": ["morvane", "aurelio"], "tallas": ["toki", "fortuna"], "hielo": ["salitre", "flambe"], "aires": ["kaze", "morvane"], "cambio": ["filomena", "salitre"], "cristal": ["fortuna", "toki"]}
+	for r: String in Caos.RULES:
+		var g: Node = load("res://scenes/main.tscn").instantiate()
+		add_child(g)
+		g.last_pair = pairs[r]
+		g.mode = "chaos"
+		g.iris.r = 850.0
+		g.place = spots[r]
+		g.start_battle()
+		var b: Battle = g.battle
+		b.set_physics_process(false)
+		b.forced = [0, 0]
+		b.game.dealt = [r] if r != "cristal" else [r, "luna"]
+		if r in ["tallas", "cristal"]:
+			_run(b, 0, 0, 60)
+			await _shot(b, "cao_giro_" + r)
+			_run(b, 0, 0, 70)
+			await _shot(b, "cao_sale_" + r)
+		while b.game.phase != Match.Phase.FIGHT: b.advance()
+		_run(b, 0, 0, 50)
+		b.game.fighters[1].pos.x = b.game.fighters[0].pos.x + 170
+		if r == "luna": _run(b, Controls.UP | F, Controls.UP, 46)
+		elif r == "hielo": _run(b, F, 0, 30)
+		else:
+			b.game.fighters[0].start_move("5M")
+			_run(b, 0, 0, 24)
+		await _shot(b, "cao_" + r)
+		g.queue_free()
+		await get_tree().process_frame

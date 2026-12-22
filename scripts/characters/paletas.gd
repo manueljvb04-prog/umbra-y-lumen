@@ -4,7 +4,9 @@ extends RefCounted
 ## tres más y "Cine Mudo", que se calcula sola. Basta con dar los tonos principales: los
 ## brillos y las sombras salen de ellos.
 
-const COUNT := 6
+const COUNT := 7
+const GOLD := COUNT - 1          # premio por terminar el Arcade
+const SILENT := COUNT - 2
 const NAMES := {
 	"aurelio": ["Alba", "Bosque", "Caballero Negro", "Escarcha", "Amapola"],
 	"morvane": ["Penumbra", "Brasa", "Veneno", "Espectro", "Rey Dorado"],
@@ -14,6 +16,8 @@ const NAMES := {
 	"osario": ["Sepulcro", "Sangre", "Obispo", "Nevada", "Carroña"],
 	"flambe": ["Pista Central", "Fuego Azul", "Bufón", "Rosa Eléctrico", "Blanco y Oro"],
 	"kaze": ["Blanco", "Sombra", "Medianoche", "Tigre", "Cerezo"],
+	"fortuna": ["Medianoche", "Tapete", "As de Picas", "Diamante", "Neón Rosa"],
+	"proyec": ["Estreno", "Reestreno", "Terciopelo", "Aurora", "Fósforo"],
 	"filomena": ["Gala", "Entreacto", "Viuda", "Primavera", "Zarina"],
 }
 const EXTRA := {
@@ -49,6 +53,18 @@ const EXTRA := {
 		{"skin": "e0b090", "hair": "c8d0e0", "cloth": "26304a", "plate": "26304a", "trim": "e0c04a", "cape": "c8d0e0", "glow": "8ab0ff", "gem": "e0ecff", "steel": "d8d8e0", "glove": "e0b090", "boot": "e0b090"},
 		{"skin": "c08a5e", "hair": "1f1a1a", "cloth": "e8963a", "plate": "e8963a", "trim": "4a2a1c", "cape": "1f1a1a", "glow": "ffb84a", "gem": "fff0c0", "steel": "2a2428", "glove": "c08a5e", "boot": "c08a5e"},
 		{"skin": "f0ccb0", "hair": "6a3a2a", "cloth": "f6c8d2", "plate": "f6c8d2", "trim": "8a4a9a", "cape": "6a3a2a", "glow": "ffb0d0", "gem": "fff0f6", "steel": "8a4a9a", "glove": "f0ccb0", "boot": "f0ccb0"}],
+	"fortuna": [
+		{"skin": "c89878", "hair": "17151b", "cloth": "26242c", "plate": "34323c", "trim": "c8c8d4", "cape": "f0f0f4", "glow": "c8d8ff", "gem": "ffffff", "steel": "4a6ad0", "glove": "c89878", "boot": "17151b"},
+		{"skin": "f2d2b8", "hair": "d8b060", "cloth": "3a4a6a", "plate": "c8344a", "trim": "f4f0e4", "cape": "f8f4ea", "glow": "ff8a8a", "gem": "fff0f0", "steel": "5ac0e0", "glove": "f2d2b8", "boot": "2a3450"},
+		{"skin": "7a4a38", "hair": "ff5aa8", "cloth": "1c1a28", "plate": "2a2840", "trim": "4affe0", "cape": "e8f8ff", "glow": "4affe0", "gem": "e0ffff", "steel": "ff5aa8", "glove": "7a4a38", "boot": "14121e"}],
+	"lumen": [
+		{"skin": "c8a060", "hair": "8a5a30", "cloth": "8a2a3c", "plate": "8a2a3c", "trim": "e8c060", "cape": "4a2430", "glow": "ffd890", "gem": "fff0c0", "steel": "b0a080", "glove": "f6ecd8", "boot": "2c1a20"},
+		{"skin": "d8a8b8", "hair": "a86a80", "cloth": "f4dce0", "plate": "f4dce0", "trim": "8a6ac0", "cape": "6a4a78", "glow": "ffc8e8", "gem": "a0e0ff", "steel": "b8a8b8", "glove": "ffffff", "boot": "4a3458"},
+		{"skin": "6a7a6a", "hair": "4a5a4a", "cloth": "c8d8b8", "plate": "c8d8b8", "trim": "4a8a4a", "cape": "2e3c30", "glow": "b0ff8a", "gem": "f0ff90", "steel": "8a988a", "glove": "eef6e4", "boot": "243026"}],
+	"umbra": [
+		{"skin": "3a1c24", "hair": "5a2a38", "cloth": "2c1018", "plate": "3a1620", "trim": "d8a040", "cape": "4a1c28", "glow": "ff5a6a", "gem": "ffd060", "steel": "6a4a50", "glove": "54303a", "boot": "18080c"},
+		{"skin": "2a2448", "hair": "4a3c78", "cloth": "201a3a", "plate": "2c2450", "trim": "e070c0", "cape": "382e60", "glow": "7ad0ff", "gem": "ff9ae0", "steel": "5a5480", "glove": "443c6a", "boot": "121020"},
+		{"skin": "1e2c20", "hair": "3a5a3c", "cloth": "18241a", "plate": "223426", "trim": "a8c030", "cape": "2a4030", "glow": "8aff5a", "gem": "f0ff60", "steel": "4a5c4c", "glove": "344a38", "boot": "0e160f"}],
 	"filomena": [
 		{"skin": "f4eae0", "hair": "17151b", "cloth": "2b2932", "plate": "2b2932", "trim": "8a8694", "cape": "8a8694", "glow": "d8d0f0", "gem": "ffffff", "steel": "6a5a50", "glove": "55515f", "boot": "17151b"},
 		{"skin": "f6dcc4", "hair": "b86a34", "cloth": "7aa86a", "plate": "7aa86a", "trim": "e890b0", "cape": "e890b0", "glow": "ffb8d0", "gem": "fff4c0", "steel": "c8a070", "glove": "fffaf0", "boot": "6a4a34"},
@@ -58,12 +74,15 @@ const EXTRA := {
 
 static func add(c: CharacterData) -> void:
 	var all: Array = c.rig.palettes
+	if not EXTRA.has(c.key):
+		return
 	for d: Dictionary in EXTRA[c.key]:
 		all.append(_full(d))
 	all.append(_silent(all[0]))
+	all.append(_gold(all[0]))
 	if c.doll:
 		var his: Array = c.doll.rig.palettes
-		for i in range(2, COUNT - 1):
+		for i in range(2, SILENT):
 			# El muñeco va a juego con su dueña: su chaqueta es del color de los lazos de ella
 			var p: Dictionary = all[i]
 			var q: Dictionary = his[0].duplicate()
@@ -78,6 +97,7 @@ static func add(c: CharacterData) -> void:
 			q.glow = p.glow
 			his.append(q)
 		his.append(_silent(his[0]))
+		his.append(_gold(his[0]))
 
 
 static func _full(d: Dictionary) -> Dictionary:
@@ -101,11 +121,30 @@ static func _silent(d: Dictionary) -> Dictionary:
 	return p
 
 
+## De oro macizo: cada tono pasa a su brillo en un degradado dorado.
+static func _gold(d: Dictionary) -> Dictionary:
+	var ramp := [Color("3a2006"), Color("8a5a14"), Color("d29a2a"), Color("f7d560"), Color("fff6c8")]
+	var p := {}
+	for k: String in d:
+		var v := clampf(sqrt((d[k] as Color).get_luminance()) * 1.05, 0.0, 0.999) * 4.0
+		p[k] = (ramp[int(v)] as Color).lerp(ramp[int(v) + 1], v - int(v))
+	return p
+
+
+static func gold_open(key: String) -> bool:
+	return bool(Prefs.read("arcade", key, false))
+
+
+## Cuántas paletas puede elegir ya.
+static func open(key: String) -> int:
+	return COUNT if Arcade.all_open or gold_open(key) else COUNT - 1
+
+
 static func name_of(key: String, i: int) -> String:
-	return "Cine Mudo" if i == COUNT - 1 else NAMES[key][i]
+	return "Oro" if i == GOLD else ("Cine Mudo" if i == SILENT else NAMES[key][i])
 
 
 ## Los dos tonos con los que se reconoce una paleta en el menú.
 static func swatch(c: CharacterData, i: int) -> Array:
 	var p: Dictionary = c.rig.palettes[i]
-	return [p[{"toki": "skin", "flambe": "hair", "kaze": "plate", "morvane": "cape", "aurelio": "cape", "voltia": "cape"}.get(c.key, "cloth")], p[{"kaze": "trim", "filomena": "trim", "aurelio": "plate", "morvane": "plate", "voltia": "hair", "salitre": "plate"}.get(c.key, "glow")]]
+	return [p[{"toki": "skin", "flambe": "hair", "kaze": "plate", "morvane": "cape", "aurelio": "cape", "voltia": "cape", "fortuna": "plate"}.get(c.key, "cloth")], p[{"kaze": "trim", "filomena": "trim", "aurelio": "plate", "morvane": "plate", "voltia": "hair", "salitre": "plate", "lumen": "trim"}.get(c.key, "glow")]]

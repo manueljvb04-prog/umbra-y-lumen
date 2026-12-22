@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 0.8.0. No hay nada hecho que esté sin publicar.
+Publicado en GitHub: 0.9.0. No hay nada hecho que esté sin publicar.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -37,6 +37,10 @@ Versiones:
          No es compatible online con las anteriores.
 - 0.8.0  Retos de combos con demostración, una canción por escenario y seis colores por
          personaje. No es compatible online con las anteriores.
+- 0.9.0  Modo Arcade con El Proyeccionista, finales y cierre de película; Doña Fortuna y
+         su casino; El Proyeccionista jugable; Modo Caos; dashes nuevos de Kaze. Sale en dos
+         versiones, normal y con todo desbloqueado, compatibles entre sí. No es compatible
+         online con las anteriores.
 
 
 3. PENDIENTE
@@ -107,6 +111,8 @@ SENSEI KAZE - Pétalos - Fundamentos y footsies - 900
   Único: Tai Sabaki. Esquiva hacia atrás; si esquiva un ataque de verdad, el siguiente
   golpe lleva Kime a cualquier distancia. Esquivar al aire no da nada.
   Contrapeso: tiene poca vida, y fallar una patada larga la deja vendida.
+  Dashes: arranque explosivo que se apaga si se alarga, frenada seca, y golpes que se
+  deslizan si salen de la carrera. Desde el paso atrás puede golpear o volver a entrar.
 
 MADAME FILOMENA Y DON ASTILLA - Hilos - Puppet - 1000
   Ventrílocua seria y elegante con un muñeco de madera deslenguado. Son dos cuerpos: ella
@@ -136,15 +142,58 @@ ESCENARIOS (uno por personaje, en scripts/view/stages/)
   elige: los dos PCs deducen el mismo a partir de los personajes.
 
 
+EL PROYECCIONISTA - Jefe del Arcade (scripts/characters/proyeccionista.gd)
+  El dueño de la película en la que viven todos; su cabeza es un proyector y la lente, su ojo.
+  Dos actos en un solo asalto. Lumen (760): bobinas, focos que caen del techo, cono de luz y
+  saltos de montaje (aparece atrás, delante o a la espalda). Al caer se levanta como Umbra
+  (880): enorme, con coraza, y el jugador recupera un 45 % de la vida.
+  DOS VERSIONES: el empaquetado crea la normal y otra con todo desbloqueado, también los
+  colores Oro. Solo se diferencian en el archivo todo-desbloqueado.txt de la carpeta; crear
+  ese archivo en el proyecto también lo abre todo. Comparten ajustes y progreso.
+  JUGABLE (casilla once, Proyeccionista.playable): se abre al terminar el Arcade con nueve
+  luchadores distintos (Arcade.NEED); hasta entonces se ve su silueta con la cuenta. Mismos
+  golpes, pero 560 de vida como Lumen y 440 como Umbra, y sin curar al rival. Con abajo + U
+  cambia de acto cuando quiera y se lleva un tercio de la vida que le quede. Cada asalto
+  vuelve a empezar como Lumen. Si se acaba el tiempo, cuenta también la vida de Umbra.
+  Dificultad medida: a igual nivel, la CPU le gana 29 de 72.
+
+DOÑA FORTUNA - La Tahúr (scripts/characters/fortuna.gd), 960 de vida
+  Su suerte es de verdad, pero se ve venir. El Único roba una carta que flota sobre su cabeza
+  y se gasta con el siguiente golpe que acierte (si se lo cubren, la conserva):
+  Espadas pega más, Bastos lanza, Copas cura 90, Oros da 35 de tinta, el Comodín lo hace todo.
+  236 naipes; 214 dado (del 1 al 6: 35 a 100 de daño, y el 6 lanza); 623 patada antiaérea.
+  Super «Todo o Nada»: tragaperras. Nada 190, pareja 235, premio gordo 340 (uno de cada diez).
+  La suerte sale de Fighter.roll, que forma parte del estado: con las mismas teclas da lo
+  mismo en los dos PCs. No usar randf en las reglas.
+
+ARCADE (scripts/core/arcade.gd)
+  Ocho rivales en su casa, con el rival personal en penúltimo lugar, y el jefe. Empieza un
+  punto por debajo de la dificultad elegida y acaba uno por encima. Al perder hay diez
+  segundos para continuar. Cada personaje tiene su final (scripts/characters/finales.gd) y
+  desbloquea su color Oro. Se guarda la mejor partida, pero aún no se enseña en ningún sitio.
+
+MODO CAOS - La Ruleta de Fortuna (scripts/core/caos.gd, scripts/ui/ruleta.gd)
+  Contra la CPU o entre dos. Antes de cada asalto Fortuna gira la ruleta y sale una regla;
+  gana quien llegue a tres asaltos, y en el decisivo (2-2) salen dos a la vez. No se repiten
+  dentro de una partida. La regla empieza a mandar cuando la ruleta se para, no antes.
+  Luna (media gravedad), llamas (los dos arden), tinta infinita, gigante y diminuto, hielo,
+  por los aires (todo lanza), cambio de papeles (cada uno con el personaje del otro) y
+  cristal (doble de daño). Para añadir otra: su línea en Caos.RULES, su dibujo en
+  Ruleta.icon y preguntar game.on("nombre") donde actúe.
+  Tallas: el gigante pega menos y anda más despacio, y el diminuto al revés. Entre CPU,
+  gigante 108 y diminuto 92. No está en el online.
+
 MÚSICA (tools/make_music.py; todo compuesto por código, sin muestras de nadie)
   Almenas: marcha heroica. Catedral: órgano y campanas. Muelle: jiga marinera de acordeón.
   Metrópolis: electro-swing. Ladera: tambores y flauta. Camposanto: vals de xilófono.
   Circo: galop de calíope. Dojo: koto, flauta de bambú y taiko. Teatro: tango de caja de
   música. La Sala Blanca usa el tema de combate de siempre.
+  El jefe tiene dos: ragtime de pianola para Lumen, y lo mismo quemado, con órgano y
+  tambores, para Umbra. Los finales, un vals de caja de música.
   Al señalar un escenario en su pantalla, suena su canción.
 
 COLORES (scripts/characters/paletas.gd)
-  Seis por personaje; la última, «Cine Mudo», se calcula sola en blanco y negro. Se cambian
+  Seis por personaje, más el Oro que se gana en el Arcade. «Cine Mudo» y «Oro» se calculan solos. Se cambian
   con el golpe medio en la selección o en el menú de práctica, y se recuerdan. Dos luchadores
   iguales nunca salen del mismo color. En el online se usan siempre los de serie.
 
@@ -233,6 +282,7 @@ Para añadir un personaje hay que tocar:
 - Último equilibrio medido entre CPU: Osario gana 36 de 70 contra los demás. Entre los
   otros cinco, de 40 (medido antes de llegar Flambé, que gana 29 de 72, y
   Kaze, que gana 43 de 84, y Filomena, 40 de 96): Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
+  Lo último: Kaze con sus dashes nuevos, 48 de 84; Fortuna, 35 de 72; El Proyeccionista jugable, 41 de 80.
 - Voltia puede rendir bastante más en manos de una persona que en las de la CPU.
 
 

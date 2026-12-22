@@ -30,12 +30,27 @@ var bar := Vector2.ZERO          # de dónde cuelga su trapecio; cero = no hay
 var zap := 0                     # frames electrocutado
 
 
+var girth := 1.0                 # talla dibujada: crece y encoge poco a poco
+
+
 func setup(fighter: Fighter, palette: int) -> void:
 	f = fighter
 	puppet = Puppet.new(self, f.data, palette)
 	pose = f.data.anims.idle.keys[0][1].duplicate()
 	from_pose = pose
 	last_pos = f.pos
+
+
+## El jefe cambia de cuerpo: se rehace el dibujo con su nueva ficha.
+func reform(palette := 0) -> void:
+	puppet = Puppet.new(self, f.data, palette)
+	pose = f.data.anims.intro.keys[0][1].duplicate()
+	from_pose = pose
+	anim_id = ""
+	serial = -1
+	cape.clear()
+	trail.clear()
+	ghosts.clear()
 
 
 func release() -> void:
@@ -137,6 +152,7 @@ static func _unwrapped(p: Dictionary, target: Dictionary) -> Dictionary:
 ## Se llama una vez por frame de juego, después de Match.tick().
 func step(frozen: bool) -> void:
 	clock += 1
+	girth = lerpf(girth, f.size, 0.12) if absf(girth - f.size) > 0.004 else f.size
 	var id := _anim_for()
 	var looping: bool = f.data.anims[id].has("loop")
 	if id == anim_id and looping:
@@ -162,7 +178,7 @@ func step(frozen: bool) -> void:
 		for g in ghosts:
 			g[2] += 1
 		ghosts = ghosts.filter(func(g: Array) -> bool: return g[2] < 12)
-		var fast: bool = f.state == Fighter.St.AIRDASH or (f.data.key == "voltia" and f.state == Fighter.St.RUN and f.frame > 6) or (f.state == Fighter.St.ATTACK and f.move.kind != "normal" and f.move.swing.is_empty() and absf(f.vel.x) + absf(f.vel.y) > 11.0)
+		var fast: bool = f.state == Fighter.St.AIRDASH or (f.data.key == "voltia" and f.state == Fighter.St.RUN and f.frame > 6) or (f.data.key == "kaze" and (f.state == Fighter.St.RUN or (f.state == Fighter.St.BACKDASH and f.frame < 11))) or (f.state == Fighter.St.ATTACK and f.move.kind != "normal" and f.move.swing.is_empty() and absf(f.vel.x) + absf(f.vel.y) > 11.0)
 		if fast and f.frame % 3 == 1:
 			ghosts.append([pose, xform(), 0])
 	tint = maxf(0.0, tint - 0.12)
@@ -181,7 +197,7 @@ func xform() -> Transform2D:
 		# Cargando: tiembla cada vez más
 		var amp := minf(5.0, 1.0 + f.hold_time * 0.1)
 		shake = Vector2((amp if clock % 4 < 2 else -amp), 0)
-	return puppet.body_xform(pose, f.pos + shift + shake, f.facing)
+	return puppet.body_xform(pose, f.pos + shift + shake, f.facing, girth)
 
 
 func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) -> void:
@@ -195,7 +211,7 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 			or (f.data.key == "voltia" and f.move.id.begins_with("236")):
 		return
 	var m := f.move
-	if m.id == "super" and f.data.key == "aurelio":
+	if m.id == "super" and f.data.key in ["aurelio", "lumen"]:
 		return
 	if f.data.key == "toki" and (m.kind != "normal" or m.anim in ["2M", "6H"]):
 		return
@@ -205,6 +221,10 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 		return
 	if f.data.key == "filomena" and m.anim in ["236", "214", "j214", "j236", "super"]:
 		return
+	if f.data.key == "fortuna" and m.anim in ["236", "214", "j236", "super"]:
+		return
+	if f.data.key in ["lumen", "umbra"] and m.anim in ["236", "j236", "214", "623", "super"] and not (f.data.key == "umbra" and m.anim == "623"):
+		return
 	if f.data.key == "aurelio" and m.id == "4M" and t > m.startup:
 		return
 	if t < m.startup - 2 or t > m.startup + mini(m.active, 8) + 1:
@@ -212,7 +232,7 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 	for i in 8:
 		var u := (i + 1) / 8.0
 		var p := sample(anim, lerpf(last_t, t, u))
-		var x := puppet.body_xform(p, last_pos.lerp(f.pos, u), f.facing)
+		var x := puppet.body_xform(p, last_pos.lerp(f.pos, u), f.facing, girth)
 		var b := puppet.kick(p, x) if m.id in f.data.rig.get("kicks", []) else puppet.blade(p, x)
 		trail.append([b[0], b[1], 1.0 - u])
 
@@ -225,7 +245,7 @@ func m_id_is_shoulder() -> bool:
 func _step_cape(frozen: bool) -> void:
 	if f.data.key == "osario":
 		_step_drags(frozen)
-	if f.data.key in ["salitre", "toki", "osario", "flambe", "filomena"]:
+	if f.data.key in ["salitre", "toki", "osario", "flambe", "filomena", "fortuna"]:
 		return
 	if away:
 		cape.clear()
@@ -237,6 +257,7 @@ func _step_cape(frozen: bool) -> void:
 	if f.data.key == "kaze":
 		top = x * puppet.ponytail(pose)
 		seg = 13.0
+	seg *= girth
 	if cape.is_empty():
 		for i in CAPE_NODES:
 			cape.append(top + Vector2(-f.facing * i * 5.0, i * seg))
@@ -347,7 +368,7 @@ func _draw() -> void:
 		return
 	# Sombra en el suelo
 	var k := clampf(1.0 + (f.pos.y + shift.y) / 700.0, 0.35, 1.0)
-	Ink.disc(self, Vector2(f.pos.x + shift.x, 6), Vector2(66 * k * puppet.rig.scale, 11 * k), Color(0.1, 0.07, 0.08, 0.42 * k))
+	Ink.disc(self, Vector2(f.pos.x + shift.x, 6), Vector2(66 * k * puppet.rig.scale * girth, 11 * k), Color(0.1, 0.07, 0.08, 0.42 * k))
 	var elem: Color = puppet.pal.glow
 	for g: Array in ghosts:
 		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.haze, 0.35 + 0.65 * g[2] / 12.0))
@@ -373,12 +394,26 @@ func _draw() -> void:
 		puppet.draw(pose, xform(), clock)
 	if f.plates > 0:
 		_draw_plates()
+	if f.card > 0:
+		_draw_card()
 	_draw_trail()
 	if f.trapped and f.opp.doll:
 		_draw_tangle()
 	elif f.trapped:
 		var squeeze := 1.0 + 0.04 * sin(clock * 0.9)
 		Ink.draw_net(self, f.pos + Vector2(0, -112), Vector2(78 * squeeze, 122 / squeeze), 0.0, Color("d8d2c0"), 0.16)
+
+
+## La carta robada, flotando sobre su cabeza: también el rival la ve.
+func _draw_card() -> void:
+	var at := f.pos + shift + Vector2(-f.facing * 8.0, -268.0 * girth + sin(clock * 0.09) * 5.0 + (74.0 if f.state == Fighter.St.CROUCH else 0.0))
+	var turn := sin(clock * 0.05) * 0.1
+	var x := Transform2D(turn, at)
+	var joker := f.card == 5
+	Ink.dot(self, at, 40.0, Color(1.0, 0.86, 0.5, 0.25 + 0.1 * sin(clock * 0.2)) if joker else Color(1, 0.6, 0.86, 0.2))
+	Ink.shape(self, x * PackedVector2Array([Vector2(-19, -27), Vector2(19, -27), Vector2(19, 27), Vector2(-19, 27)]), Color("fbf5e6"), 5.0)
+	draw_polyline(x * PackedVector2Array([Vector2(-14, -22), Vector2(14, -22), Vector2(14, 22), Vector2(-14, 22), Vector2(-14, -22)]), Color("d8b04c"), 1.8)
+	Puppet.suit(self, at, f.card, 0.82, turn)
 
 
 ## Enredado en los hilos de Filomena.
@@ -399,7 +434,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0, "kaze": 42.0, "filomena": 40.0}.get(f.data.key, 72.0)
+	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0, "kaze": 42.0, "filomena": 40.0, "lumen": 46.0, "umbra": 54.0, "fortuna": 40.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -429,6 +464,22 @@ func _draw_plates() -> void:
 		draw_line(Vector2(-6, -26) * s, Vector2(7, -28) * s, Color("ead9bd"), 4.0)
 		draw_polyline(PackedVector2Array([Vector2(6, -14) * s, Vector2(-2, 0) * s, Vector2(6, 9) * s, Vector2(0, 22) * s]), Ink.INK, 3.0)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## La cinta que lleva el Proyeccionista por bufanda: fotogramas al viento.
+func _draw_filmtail() -> void:
+	var pts := PackedVector2Array(cape)
+	Ink.brush(self, pts, 33.0, Ink.INK)
+	Ink.brush(self, pts, 25.0, puppet.pal.cape)
+	for i in range(1, CAPE_NODES):
+		var a := cape[i - 1]
+		var b := cape[i]
+		var d := (b - a).normalized()
+		var n := d.orthogonal()
+		for k: float in [0.28, 0.78]:
+			var m := a.lerp(b, k)
+			draw_line(m - d * 3.4, m + d * 3.4, Color(puppet.pal.glow, 0.9), 11.0)
+			for s: float in [-1.0, 1.0]: draw_line(m + n * 9.6 * s - d * 1.8, m + n * 9.6 * s + d * 1.8, Ink.PAPER, 2.8)
 
 
 ## Coleta: un mechón que se afina, con su brillo.
@@ -500,6 +551,9 @@ func _draw_cape() -> void:
 	if f.data.key == "kaze":
 		_draw_ponytail()
 		return
+	if f.data.key in ["lumen", "umbra"]:
+		_draw_filmtail()
+		return
 	var dark := f.data.key == "morvane"
 	var left := PackedVector2Array()
 	var right := PackedVector2Array()
@@ -551,9 +605,9 @@ func _draw_cape() -> void:
 func _draw_trail() -> void:
 	if trail.size() < 3:
 		return
-	var dark := f.data.key == "morvane"
+	var dark := f.data.key in ["morvane", "umbra"]
 	var glow: Color = puppet.pal.glow
-	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6"), "filomena": Color("ffe9e4")}.get(f.data.key, Color("fff7dc"))
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6"), "filomena": Color("ffe9e4"), "lumen": Color("fffbe6"), "umbra": Color("2a1236"), "fortuna": Color("fff0fa")}.get(f.data.key, Color("fff7dc"))
 	var tips := PackedVector2Array()
 	for i in trail.size():
 		var e: Array = trail[i]

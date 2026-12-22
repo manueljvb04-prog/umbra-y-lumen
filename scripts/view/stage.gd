@@ -13,6 +13,7 @@ const NAMES := {
 	"castillo": "Almenas del Alba", "catedral": "Catedral Rota", "muelle": "Muelle de la Bruma",
 	"ciudad": "Metrópolis Voltaica", "ladera": "Ladera de los Guardianes", "cementerio": "Camposanto Danzante",
 	"circo": "Gran Circo Ceniza", "dojo": "Dojo de los Cerezos", "teatro": "Teatro del Hilo Rojo",
+	"casino": "Casino La Buena Estrella", "cine": "La Última Sesión",
 	"sala": "Sala Blanca"}
 
 static var haze := WALL_C        # tono del aire: tiñe las estelas de los dashes

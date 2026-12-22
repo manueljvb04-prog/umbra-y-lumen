@@ -74,6 +74,27 @@ static func add(c: CharacterData) -> void:
 			for k in 5:
 				idle.append([10 + k * 14, {"hf": Vector2(40, -30 if k % 2 else 14), "sw": -62.0 + 360.0 * ceilf(k / 2.0), "hb": Vector2(30, 10 if k % 2 else -26), "head": -12.0 if k % 2 else 0.0, "face": "happy"}])
 			idle.append([82, {"sw": 658.0}])
+		"fortuna":
+			# Lanza una moneda, la caza al vuelo y enseña la jugada
+			var toss := {"hb": Vector2(44, -36), "head": -14.0, "lean": -6.0, "face": "happy"}
+			var show := {"hf": Vector2(56, -34), "sw": -70.0, "fan": 1.9, "lean": -8.0, "head": -4.0, "face": "happy"}
+			win = [toss, Anims.full(toss, {"hb": Vector2(46, -6), "head": -6.0}), show, Anims.full(show, {"lean": -4.0, "sq": Vector2(1.03, 0.97)})]
+			beat = 20
+			# Se tapa media cara con las cartas
+			var bluff := {"hf": Vector2(38, -36), "sw": -92.0, "fan": 1.5, "head": 6.0, "face": "smug"}
+			tease = [[12, bluff], [30, Anims.full(bluff, {"head": 12.0, "face": "happy"})], [46, bluff]]
+			# Baraja sin mirar
+			var mix_ := {"hf": Vector2(36, 12), "hb": Vector2(40, 34), "sw": -40.0, "fan": 0.3}
+			idle = [[12, mix_], [20, Anims.full(mix_, {"hb": Vector2(40, 6)})], [28, mix_], [36, Anims.full(mix_, {"hb": Vector2(40, 6)})], [44, mix_], [52, Anims.full(mix_, {"hb": Vector2(40, 6)})], [74, {}]]
+		"lumen", "umbra":
+			var bow := {"lean": 40.0, "head": 12.0, "hf": Vector2(-44, 20), "hb": Vector2(60, 16), "hip": hip + Vector2(-6, 8), "face": "happy"}
+			var arms := {"hf": Vector2(-60, -50), "hb": Vector2(70, -56), "lean": -10.0, "head": -10.0, "face": "shout"}
+			win = [arms, Anims.full(arms, {"lean": -5.0, "hip": hip + Vector2(0, 6), "sq": Vector2(1.04, 0.96)})] if c.key == "umbra" else [bow, bow, arms]
+			beat = 12 if c.key == "umbra" else 26
+			# Mira la hora: la función tenía que haber acabado
+			var clock_ := {"hb": Vector2(40, -20), "head": 14.0, "lean": 6.0}
+			tease = [[12, clock_], [26, Anims.full(clock_, {"head": 20.0})], [46, clock_]]
+			idle = [[14, clock_], [30, Anims.full(clock_, {"head": 20.0})], [44, clock_], [58, {"hf": Vector2(-30, 10), "head": -10.0}], [76, {}]]
 		"filomena":
 			# Saluda al público con el abanico mientras él hace lo propio
 			var bow := {"lean": 32.0, "head": 12.0, "hf": Vector2(-40, 30), "sw": 170.0, "fan": 1.0, "hb": Vector2(56, 10), "hip": hip + Vector2(-6, 8), "ff": Vector2(36, 0), "face": "happy"}

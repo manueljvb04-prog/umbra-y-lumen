@@ -54,7 +54,12 @@ var plates := 0                  # placas de roca: cada una absorbe un golpe
 var hold_time := 0               # frames que lleva cargando el golpe actual
 var hold_button := 0
 var zanshin := 0                 # frames con el próximo golpe garantizado en Kime
+var card := 0                    # carta robada por Fortuna (0 = ninguna)
+var luck := 1                    # semilla de la suerte: forma parte del estado, así es igual en los dos PCs
+var origin: CharacterData        # ficha del primer acto
+var act := 0                     # acto en que está (solo El Proyeccionista pasa al 1)
 var burn := 0                    # frames que me quedan ardiendo
+var size := 1.0                  # talla: solo cambia en el Modo Caos
 var swing_x := 0.0               # punto del que cuelga el trapecio
 var swung := false               # ya lo ha usado en este salto
 var puddle_x := 0.0              # charco de Salitre
@@ -89,6 +94,8 @@ func setup(i: int, d: CharacterData, m: Match) -> void:
 	index = i
 	data = d
 	game = m
+	origin = d
+	luck = 97 + i * 31
 	doll = Doll.new(self) if d.doll else null
 
 
@@ -96,7 +103,10 @@ func reset_round(x: float) -> void:
 	pos = Vector2(x, GROUND)
 	vel = Vector2.ZERO
 	facing = 1 if index == 0 else -1
+	data = origin
+	act = 0
 	hp = data.hp
+	card = 0
 	hitstop = 0
 	stun = 0
 	throw_protect = 0
@@ -228,6 +238,7 @@ func would_block(hit: HitData, from_dir: int, by_doll := false) -> bool:
 
 
 func world_rect(r: Rect2) -> Rect2:
+	if size != 1.0: r = Rect2(r.position * size, r.size * size)
 	var x := pos.x + (r.position.x if facing > 0 else -r.position.x - r.size.x)
 	return Rect2(x, pos.y + r.position.y, r.size.x, r.size.y)
 
@@ -261,12 +272,15 @@ func hitboxes() -> Array:
 		var i := move.hit_index(frame)
 		if i >= 0 and not hits_done.has(i):
 			for b: Rect2 in move.hits[i].boxes:
-				out.append(world_rect(b))
+				var q := world_rect(b)
+				# El gigante golpea hacia abajo: si no, todo le pasaría por encima al pequeño
+				if size > 1.0 and not airborne(): q.size.y = maxf(q.size.y, pos.y - 100.0 - q.position.y)
+				out.append(q)
 	return out
 
 
 func push_rect() -> Rect2:
-	var w: float = data.rig.get("push_w", 72.0)
+	var w: float = data.rig.get("push_w", 72.0) * size
 	if airborne():
 		return Rect2(pos.x - w / 2, pos.y - 190, w, 130)
 	return Rect2(pos.x - w / 2, pos.y - 190, w, 190)
@@ -281,6 +295,10 @@ func tick() -> void:
 			_try_cancels(true)
 		return
 	frame += 1
+	var before := vel.x
+	if game.chaos and not game.locked:
+		if game.on("tinta"): meter = MAX_METER
+		if game.on("fuego") and burn < 63: burn = 126
 	if throw_protect > 0:
 		throw_protect -= 1
 	if guard_flash > 0:
@@ -324,6 +342,7 @@ func tick() -> void:
 		St.GRAB: _grab()
 		St.THROWN: pass  # lo mueve quien agarra
 		St.KO: _ko()
+	if game.on("hielo"): _slide(before)
 	pos += vel
 	if pos.y >= GROUND and vel.y >= 0.0:
 		pos.y = GROUND
@@ -331,7 +350,22 @@ func tick() -> void:
 
 
 func _fall(g: float) -> void:
-	vel.y = minf(vel.y + g, 22.0)
+	vel.y = minf(vel.y + g * (0.5 if game.on("luna") else 1.0), 22.0)
+
+
+## Suelo helado: cuesta arrancar, cuesta girar y sobre todo cuesta parar.
+func _slide(before: float) -> void:
+	if airborne() or state in [St.INTRO, St.WIN, St.GRAB, St.THROWN]:
+		return
+	if signf(vel.x) * signf(before) >= 0.0 and absf(vel.x) < absf(before):
+		vel.x = signf(before) * maxf(absf(vel.x), absf(before) * 0.955)
+	elif state in [St.IDLE, St.WALK, St.CROUCH, St.RUN, St.SKID]:
+		vel.x = lerpf(before, vel.x, 0.1)
+
+
+## Los pequeños corren más; los gigantes, menos.
+func _pace() -> float:
+	return 1.0 if size == 1.0 else (0.8 if size > 1.0 else 1.25)
 
 
 func face_opponent() -> void:
@@ -379,10 +413,10 @@ func _ground_neutral() -> void:
 			game.emit({"type": "dash", "pos": pos, "dir": facing})
 		else:
 			set_state(St.BACKDASH)
-			vel = Vector2(-facing * 13.0, 0)
+			vel = Vector2(-facing * data.back_speed, 0)
 			game.emit({"type": "dash", "pos": pos, "dir": -facing})
 		return
-	if state == St.SKID and frame < 6:
+	if state == St.SKID and frame < data.skid:
 		vel.x *= 0.75
 		return
 	var x := 0 if reins else buf.rel_x(facing)
@@ -390,7 +424,7 @@ func _ground_neutral() -> void:
 		vel.x *= 0.6
 		_change(St.CROUCH)
 	elif x != 0:
-		vel.x = facing * (data.walk_f if x > 0 else -data.walk_b) * (0.45 if held or soaked() else 1.0) * (0.8 if doll and doll.broken() else 1.0)
+		vel.x = _pace() * facing * (data.walk_f if x > 0 else -data.walk_b) * (0.45 if held or soaked() else 1.0) * (0.8 if doll and doll.broken() else 1.0)
 		_change(St.WALK)
 	else:
 		vel.x *= 0.6
@@ -398,7 +432,7 @@ func _ground_neutral() -> void:
 
 
 func _run() -> void:
-	vel.x = facing * minf(data.run_speed, 6.0 + frame * data.run_accel)
+	vel.x = _pace() * facing * clampf(data.run_start + frame * data.run_accel, data.run_start * 0.68, data.run_speed)
 	var held := clutched()
 	if held or soaked():
 		vel.x *= 0.3
@@ -416,7 +450,7 @@ func _run() -> void:
 	if frame % 9 == 1:
 		game.emit({"type": "step", "pos": pos, "dir": facing})
 	var keep := buf.rel_x(facing) > 0 or buf.held(Controls.DASH)
-	if (not keep and frame >= 8) or buf.rel_x(facing) < 0 or buf.held(Controls.DOWN):
+	if (not keep and frame >= data.run_min) or buf.rel_x(facing) < 0 or buf.held(Controls.DOWN):
 		set_state(St.SKID)
 	elif signf(opp.pos.x - pos.x) != facing:
 		set_state(St.SKID)
@@ -494,7 +528,17 @@ func _airdash() -> void:
 
 func _backdash() -> void:
 	vel.x *= 0.9
-	if frame >= 20:
+	if frame >= data.back_free and not game.locked:
+		# Kaze contesta desde el paso atrás, o vuelve a entrar
+		if _try_attack("ground"):
+			return
+		if buf.dash_dir(facing) > 0:
+			buf.consume_dash()
+			face_opponent()
+			set_state(St.RUN)
+			game.emit({"type": "dash", "pos": pos, "dir": facing})
+			return
+	if frame >= data.back_time:
 		_to_neutral()
 
 
@@ -565,6 +609,13 @@ func _can_afford(id: String) -> bool:
 	return meter >= data.moves[id].cost and charge >= data.moves[id].charge
 
 
+## Tirada de 0 a n-1. Mezcla el momento exacto en que se pide, así que depende de cuándo
+## pulsa cada persona, pero con las mismas entradas da siempre lo mismo.
+func roll(n: int) -> int:
+	luck = (luck * 1103515245 + 12345 + game.tick_no * 7919) & 0x7FFFFFFF
+	return (luck >> 12) % n
+
+
 ## Pulsado para mí: con el Único mantenido, el golpe era para el muñeco.
 func _mine(b: int) -> bool:
 	return buf.pressed(b) and not (doll and buf.press_bits[b] & Controls.U)
@@ -581,6 +632,8 @@ func _wanted_move(where: String) -> String:
 		return pre + "UO"
 	if air and swung and buf.pressed(Controls.U) and not data.moves.jU.swing.is_empty():
 		buf.consume(Controls.U)    # un solo trapecio por salto
+	if not air and buf.pressed(Controls.U) and data.moves.has("2U") and buf.pressed_down(Controls.U) and data.second:
+		return "2U"
 	if buf.pressed(Controls.U) and data.moves.has(pre + "U") \
 			and not (power > 0 and not data.moves[pre + "U"].effect.is_empty()):
 		# Con el charco puesto, el mismo botón es zambullirse en él.
@@ -652,6 +705,28 @@ func _effect(type: String) -> void:
 				p.obey(move.effect)
 				game.emit({"type": "obey", "pos": p.pos, "kind": p.kind, "fighter": index})
 			return
+		"draw":
+			# 6 de 25 Espadas o Bastos, 5 de 25 Copas u Oros y 3 de 25 el Comodín
+			var r := roll(25)
+			card = 5 if r >= 22 else 1 + r % 4
+			game.emit({"type": "draw", "pos": pos + Vector2(0, -230), "fighter": index, "card": card})
+			return
+		"act":
+			game.begin_turn(index, hp / 3)
+			return
+		"cut":
+			# Salto de montaje: atrás, delante o a la espalda
+			game.emit({"type": "cut", "pos": pos + Vector2(0, -120), "fighter": index})
+			var side := 1.0 if opp.pos.x > pos.x else -1.0
+			match str(move.effect.to):
+				"back": pos.x -= side * 270.0
+				"front": pos.x = opp.pos.x - side * 125.0
+				"behind": pos.x = opp.pos.x + side * 125.0
+			pos.x = game.clamp_x(pos.x)
+			vel = Vector2.ZERO
+			face_opponent()
+			game.emit({"type": "cut", "pos": pos + Vector2(0, -120), "fighter": index})
+			return
 		"send":
 			if doll: doll.send(move.effect.id)
 			return
@@ -678,6 +753,7 @@ func start_move(id: String) -> void:
 	hold_time = 0
 	hold_button = _button_of(id)
 	var was_ground := not airborne()
+	var rushing := state == St.RUN
 	if was_ground:
 		face_opponent()
 	set_state(St.ATTACK)
@@ -695,7 +771,7 @@ func start_move(id: String) -> void:
 	move_dir = -1 if move.steer and buf.rel_x(facing) < 0 else 1
 	vel = keep_vel
 	if was_ground:
-		vel.x *= 0.55
+		vel.x *= data.slide if rushing else 0.55
 	buf.consume_attacks()
 	game.emit({"type": "move", "id": id, "pos": pos, "fighter": index, "sound": move.sound})
 
@@ -1004,8 +1080,20 @@ func receive(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector
 		hitstop = hit.hitstop()
 		game.emit({"type": "armor", "pos": at})
 		return "armor"
+	if attacker.card > 0 and hit.lucky:
+		hit = hit.with_card(attacker.card)
+		attacker.cash_in(at)
+	if game.on("aires") and hit.trap == 0 and not hit.pull: hit = hit.lofted()
 	apply_hit(hit, attacker, dir, scale, at)
 	return "hit"
+
+
+## Cobra la carta: Copas cura y Oros da tinta. Los otros palos ya van en el golpe.
+func cash_in(at: Vector2) -> void:
+	if card == 3 or card == 5: hp = mini(data.hp, hp + (90 if card == 3 else 60))
+	if card == 4 or card == 5: gain_meter(35.0 if card == 4 else 25.0)
+	game.emit({"type": "card", "pos": at, "fighter": index, "card": card})
+	card = 0
 
 
 func _apply_block(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector2) -> void:
@@ -1037,6 +1125,7 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 	# Escalado: cada golpe del combo hace un 9% menos, con suelo del 25%.
 	var prorate := maxf(0.25, (combo_prorate if combo_hits > 1 else 1.0) * _decay(combo_hits - 1))
 	var dmg := maxi(1, int(round(hit.damage * scale * prorate * (1.1 if counter else 1.0)
+		* (2.0 if game.on("cristal") else 1.0) * (1.0 if attacker.size == 1.0 else (0.88 if attacker.size > 1.0 else 1.35))
 		* (1.2 if attacker.power > 0 else 1.0) * (0.85 if attacker.doll and attacker.doll.broken() else 1.0))))
 	if attacker.power > 0:
 		attacker.hp = mini(attacker.data.hp, attacker.hp + int(dmg * 0.3))

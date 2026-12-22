@@ -25,7 +25,7 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "streak", "pos": e.pos, "size": big * 1.9, "col": col, "life": 10, "rot": (0.0 if e.dir > 0 else PI)})
 			for i in 4 + e.level * 2:
 				var a := randf_range(-1.1, 1.1) + (0.0 if e.dir > 0 else PI)
-				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp", "fire": "tongue", "petal": "petal", "wood": "chunk"}.get(e.element, "drop"), "pos": e.pos,
+				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp", "fire": "tongue", "petal": "petal", "wood": "chunk", "luck": "chip"}.get(e.element, "drop"), "pos": e.pos,
 					"vel": Vector2.from_angle(a) * randf_range(6, 15), "size": randf_range(5, 12), "life": randi_range(12, 24), "grav": 0.4, "col": col, "spin": 0.2})
 		"block", "armor":
 			add({"kind": "guard", "pos": e.pos, "size": 46.0, "life": 12, "col": Color("7fa6b8") if e.type == "block" else Ink.VIOLET})
@@ -112,6 +112,28 @@ func handle(e: Dictionary) -> void:
 		"dodge":
 			add({"kind": "ring", "pos": e.pos, "size": 150.0, "life": 20, "col": _elem("petal")})
 			_blossom(game.fighters[e.fighter].pos + Vector2(0, -110), 12, 8.0)
+		"draw":
+			add({"kind": "ring", "pos": e.pos, "size": 90.0, "life": 14, "col": Ink.GOLD if e.card == 5 else _elem("luck")})
+			for i in 6: add({"kind": "spark4", "pos": e.pos + Vector2(randf_range(-30, 30), randf_range(-34, 34)), "vel": Vector2(randf_range(-2, 2), -randf_range(1, 3)), "size": randf_range(8, 15), "life": 18, "col": Ink.GOLD, "spin": 0.1})
+		"card":
+			# La carta se cobra: sale volando con su palo
+			add({"kind": "suit", "pos": e.pos + Vector2(0, -30), "vel": Vector2(0, -4.5), "size": 1.9 if e.card != 5 else 2.6, "life": 34, "drag": 0.9, "seed": e.card})
+			add({"kind": "burst", "pos": e.pos, "size": 86.0, "col": [Color("4a78c8"), Color("5a9a48"), Color("d0464a"), Color("f0b83a"), Color("b04ac0")][e.card - 1], "life": 14})
+			_chips(e.pos, 10, 12.0)
+			if e.card in [3, 5]:
+				for i in 8: add({"kind": "spark4", "pos": game.fighters[e.fighter].pos + Vector2(randf_range(-40, 40), -randf_range(10, 190)), "vel": Vector2(0, -3), "size": randf_range(9, 16), "life": 26, "col": Color("ff7a86")})
+		"roll":
+			if e.what == "slots" and e.roll == 3: _chips(e.pos + Vector2(0, -60), 26, 22.0)
+		"cut":
+			# Fotogramas sueltos allí donde se corta y donde sigue la escena
+			for i in 7:
+				add({"kind": "frame", "pos": e.pos + Vector2(randf_range(-34, 34), randf_range(-90, 90)), "vel": Vector2(randf_range(-6, 6), randf_range(-5, 2)), "size": randf_range(13, 24), "life": randi_range(14, 26), "grav": 0.25, "col": glows[e.fighter], "spin": randf_range(-0.2, 0.2)})
+			add({"kind": "line_v", "pos": e.pos + Vector2(0, -150), "size": 300.0, "life": 9, "col": Color.WHITE})
+		"transform":
+			add({"kind": "ink", "pos": e.pos + Vector2(0, -120), "size": 420.0, "life": 46, "col": Color("1a0c22")})
+			for k in 3: add({"kind": "ring", "pos": e.pos + Vector2(0, -120), "size": 260.0 + k * 160.0, "life": 30 + k * 10, "col": Color("b066ff")})
+			for i in 30:
+				add({"kind": "frame", "pos": e.pos + Vector2(0, -110), "vel": Vector2.from_angle(TAU * i / 30.0) * randf_range(6, 20), "size": randf_range(16, 32), "life": randi_range(28, 54), "grav": 0.3, "col": Color("d9722e") if i % 3 == 0 else Color("b066ff"), "spin": randf_range(-0.3, 0.3)})
 		"wire":
 			add({"kind": "ring", "pos": e.pos, "size": 120.0, "life": 14, "col": _elem("thread")})
 			_ribbons(e.pos, 7)
@@ -164,7 +186,7 @@ func handle(e: Dictionary) -> void:
 			add({"kind": "rays", "pos": e.pos, "size": 520.0, "life": 40, "col": glows[e.fighter]})
 			add({"kind": "ring", "pos": e.pos, "size": 260.0, "life": 30, "col": glows[e.fighter]})
 		"projectile":
-			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else ("light" if e.kind in ["sun", "beam"] else ("soul" if e.kind in ["soul", "corpse", "parade"] else ("fire" if e.kind in ["flame", "hoop", "firework", "phoenix", "blast"] else ("thread" if e.kind == "strings" else "earth")))))))})
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else ("light" if e.kind in ["sun", "beam", "reel", "spot", "cone"] else ("soul" if e.kind in ["soul", "corpse", "parade"] else ("fire" if e.kind in ["flame", "hoop", "firework", "phoenix", "blast"] else ("thread" if e.kind == "strings" else ("luck" if e.kind in ["card", "dice", "slots"] else "earth"))))))))})
 
 
 ## Cabos de hilo que salen volando.
@@ -197,7 +219,7 @@ func _puff(at: Vector2, v: Vector2, size: float) -> void:
 
 
 func _elem(e: String) -> Color:
-	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5"), "earth": Color("b5703a"), "soul": Color("7fd374"), "fire": Color("ee7a2c"), "petal": Color("ee92ab"), "thread": Color("e8506a"), "wood": Color("c98f52")}.get(e, Color("d8743a"))
+	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5"), "earth": Color("b5703a"), "soul": Color("7fd374"), "fire": Color("ee7a2c"), "petal": Color("ee92ab"), "thread": Color("e8506a"), "wood": Color("c98f52"), "luck": Color("e05ab8")}.get(e, Color("d8743a"))
 
 
 func step(frozen: bool) -> void:
@@ -216,9 +238,9 @@ func step(frozen: bool) -> void:
 			# Quien arde va soltando llamitas
 			var g := game.fighters[i]
 			if g.burn > 0 and clock % 3 == 0:
-				add({"kind": "tongue", "pos": g.pos + Vector2(randf_range(-32, 32), -randf_range(10, 190)), "vel": Vector2(-g.vel.x * 0.1, -randf_range(1.5, 3.5)), "size": randf_range(12, 22) * minf(1.0, 0.4 + g.burn / 120.0), "life": 18, "col": glows[1 - i]})
+				add({"kind": "tongue", "pos": g.pos + Vector2(randf_range(-32, 32), -randf_range(10, 190)), "vel": Vector2(-g.vel.x * 0.1, -randf_range(1.5, 3.5)), "size": randf_range(12, 22) * minf(1.0, 0.4 + g.burn / 120.0), "life": 18, "col": Color("ff9a3c") if game.on("fuego") else glows[1 - i]})
 		for p in game.projectiles:
-			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm", "pillar", "colossus", "quake", "rock", "boulder", "soul", "corpse", "parade", "flame", "hoop", "firework", "phoenix", "blast", "strings"]:
+			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm", "pillar", "colossus", "quake", "rock", "boulder", "soul", "corpse", "parade", "flame", "hoop", "firework", "phoenix", "blast", "strings", "spot", "card", "dice", "slots"]:
 				var at := p.rect().get_center() if p.kind != "beam" else p.pos + Vector2(p.facing * randf_range(40, 800), randf_range(-60, 60))
 				add({"kind": "spark4" if p.kind != "wave" else "shadow", "pos": at + Vector2(randf_range(-20, 20), randf_range(-25, 25)), "vel": Vector2(-p.facing * 1.5, -1.0),
 					"size": randf_range(6, 13), "life": 20, "col": glows[p.owner.index], "spin": 0.12})
@@ -252,6 +274,12 @@ func _draw() -> void:
 			"phoenix": _phoenix(p, fade)
 			"blast": _blast(p, fade)
 			"strings": _strings(p, fade)
+			"reel": _reel(p, fade)
+			"spot": _spot(p, fade)
+			"cone": _cone(p, fade)
+			"card": _card(p, fade)
+			"dice": _dice(p, fade)
+			"slots": _slot_machine(p, fade)
 			"corpse": _corpse(p, fade)
 			"parade": _parade(p, fade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -329,6 +357,26 @@ func _part(p: Dictionary) -> void:
 					else: Ink.fill(self, pts, lay[1])
 				for i in 5:
 					Ink.ellipse(self, at + Vector2((i - 2) * w * 0.42, -h + 8.0 * sin(clock + i * 2.0)), Vector2(w * 0.36, w * 0.32), Color("d6f2ee"), 4.5)
+		"suit":
+			var z: float = p.size * (1.0 + 0.5 * maxf(0.0, 1.0 - u * 5.0)) * (1.0 if u < 0.75 else (1.0 - u) * 4.0)
+			if z > 0.1:
+				Ink.dot(self, at, 24.0 * z, Color(Ink.INK, 0.85))
+				Ink.dot(self, at, 21.0 * z, Color("fbf5e6"))
+				Puppet.suit(self, at, p.seed, z * 0.8)
+		"chip":
+			# Ficha de casino dando vueltas
+			var s: float = p.size * 1.15 * (1.0 - maxf(0.0, u - 0.65) * 2.6)
+			if s > 2.0:
+				var flat_ := 0.3 + 0.7 * absf(cos(p.age * 0.3 + p.seed))
+				var col: Color = [Color("d0464a"), Color("4a78c8"), Color("f0b83a"), Color("e05ab8")][int(p.seed) % 4]
+				Ink.ellipse(self, at, Vector2(s, s * flat_), col, 3.5)
+				Ink.disc(self, at, Vector2(s * 0.55, s * 0.55 * flat_), Color("fbf5e6"))
+		"frame":
+			var s: float = p.size * (1.0 - u * u * 0.6)
+			var dir := Vector2.from_angle(p.rot)
+			var n := dir.orthogonal() * (0.35 + 0.5 * absf(cos(p.age * 0.25 + p.seed)))
+			Ink.shape(self, PackedVector2Array([at - dir * s - n * s, at + dir * s - n * s, at + dir * s + n * s, at - dir * s + n * s]), Color("3a2e2a"), 3.0)
+			draw_line(at - dir * s * 0.5, at + dir * s * 0.5, p.col, n.length() * s * 1.1)
 		"ribbon":
 			var L: float = p.size * (1.0 - u * 0.6)
 			var dir := Vector2.from_angle(p.rot + p.seed)
@@ -691,6 +739,166 @@ func _strings(p: Projectile, fade: float) -> void:
 		Ink.ellipse(self, h, Vector2(33, 29), Color("efe6d4"), 6.0)
 		for k in 3: draw_line(h + Vector2(-14 + k * 13, 4), h + Vector2(-14 + k * 13, 22), Ink.INK, 4.0)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _chips(at: Vector2, n: int, force: float) -> void:
+	for i in n:
+		add({"kind": "chip", "pos": at + Vector2(randf_range(-20, 20), randf_range(-12, 12)), "vel": Vector2.from_angle(randf_range(-PI, 0)) * randf_range(force * 0.35, force), "size": randf_range(7, 12), "life": randi_range(26, 46), "grav": 0.7, "drag": 0.97, "col": Color.WHITE})
+
+
+## Naipes que cortan el aire; el trío va en abanico.
+func _card(p: Projectile, fade: float) -> void:
+	var s := (0.7 + 0.3 * minf(1.0, p.age / 4.0)) * fade
+	if s < 0.1:
+		return
+	var dir := p.vel.normalized() if p.vel != Vector2.ZERO else Vector2(p.facing, 0)
+	for i in 3: draw_line(p.pos - dir * (26 + i * 20) + dir.orthogonal() * (i - 1) * 14.0, p.pos - dir * (66 + i * 26) + dir.orthogonal() * (i - 1) * 14.0, Color(Ink.INK, 0.6 * fade), 3.5)
+	var n := p.hits_left if p.dying == 0 else 1
+	for i in n:
+		var spin := clock * 0.55 + i * 2.1
+		var flat_ := cos(spin)
+		var at := p.pos + dir.orthogonal() * (i - (n - 1) / 2.0) * 26.0 - dir * absf(i - (n - 1) / 2.0) * 14.0
+		var w := dir * 25.0 * s
+		var h := dir.orthogonal() * maxf(4.0, 17.0 * absf(flat_)) * s
+		Ink.shape(self, PackedVector2Array([at - w - h, at + w - h, at + w + h, at - w + h]), Color("fbf5e6") if flat_ > 0.0 else Color("a02f72"), 4.5)
+		if flat_ > 0.45: Puppet.suit(self, at, 1 + (i + p.src.length() + int(p.scale * 10)) % 4, 0.6 * s, dir.angle())
+
+
+## Dado gigante: la cara que enseña es la que vale.
+func _dice(p: Projectile, fade: float) -> void:
+	var s := (0.6 + 0.4 * minf(1.0, p.age / 5.0)) * fade
+	if s < 0.1:
+		return
+	var ang := snappedf(p.age * 0.13 * p.facing, 0.1)
+	var x := Transform2D(ang, Vector2(s, s), 0.0, p.pos)
+	var hot := p.roll == 6
+	if hot: Ink.dot(self, p.pos, 72.0 * s, Color(1.0, 0.85, 0.4, 0.3 + 0.1 * sin(clock * 0.5)))
+	var r := 36.0
+	# Canto en sombra y cara
+	Ink.shape(self, x * PackedVector2Array([Vector2(-r - 7, -r + 6), Vector2(-r, -r), Vector2(r, -r), Vector2(r, r), Vector2(r - 7, r + 7), Vector2(-r - 7, r + 7)]), Color("b9a98e"), 5.5)
+	Ink.shape(self, x * PackedVector2Array([Vector2(-r, -r), Vector2(r, -r), Vector2(r, r), Vector2(-r, r)]), Color("ffe9a8") if hot else Color("fbf5e6"), 4.0)
+	var pips: Array = [[Vector2.ZERO], [Vector2(-1, -1), Vector2(1, 1)], [Vector2(-1, -1), Vector2.ZERO, Vector2(1, 1)], [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)],
+		[Vector2(-1, -1), Vector2(1, -1), Vector2.ZERO, Vector2(-1, 1), Vector2(1, 1)], [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(-1, 1), Vector2(1, 1)]][clampi(p.roll, 1, 6) - 1]
+	for q: Vector2 in pips:
+		Ink.dot(self, x * (q * 18.0), 7.5 * s if p.roll > 1 else 13.0 * s, Color("c0304a") if p.roll in [1, 6] else Ink.INK)
+
+
+## Todo o Nada: una tragaperras cae del techo con los rodillos girando.
+func _slot_machine(p: Projectile, fade: float) -> void:
+	var u := clampf(float(p.age) / maxf(1.0, p.delay), 0.0, 1.0)
+	var down := p.age >= p.delay
+	var y := lerpf(-1000.0, 0.0, u * u)
+	if not down: Ink.disc(self, p.pos + Vector2(0, 5), Vector2(110 * u, 17 * u), Color(0.1, 0.05, 0.1, 0.55))
+	var jolt := Vector2(sin(clock * 2.1) * 4.0, 0) if down and p.age < p.delay + 14 else Vector2.ZERO
+	var o := p.pos + Vector2(0, y) + jolt
+	var win := p.roll
+	if win == 3 and down:
+		for i in 10:
+			var a := TAU * i / 10.0 + clock * 0.03
+			draw_colored_polygon(PackedVector2Array([o + Vector2(0, -190), o + Vector2(0, -190) + Vector2.from_angle(a - 0.1) * 420.0, o + Vector2(0, -190) + Vector2.from_angle(a + 0.1) * 420.0]), Color(1.0, 0.86, 0.4, 0.4 * fade))
+	var body := Color("a02f72").lerp(Color("e2b04a"), 0.5 + 0.5 * sin(clock * 0.5)) if win == 3 and down else Color("a02f72")
+	body.a = fade
+	Ink.blob(self, [o + Vector2(-98, 0), o + Vector2(-98, -250), o + Vector2(-70, -318), o + Vector2(0, -342), o + Vector2(70, -318), o + Vector2(98, -250), o + Vector2(98, 0)], body, 8.0)
+	draw_rect(Rect2(o + Vector2(-84, -98), Vector2(168, 22)), Color("e2b04a", fade))
+	draw_rect(Rect2(o + Vector2(-60, -62), Vector2(120, 42)), Ink.INK)
+	# Palanca
+	var pull := 0.0 if down else sin(minf(1.0, u * 2.0) * PI)
+	draw_line(o + Vector2(98, -150), o + Vector2(128, -230 + 70 * pull), Ink.INK, 17.0)
+	draw_line(o + Vector2(98, -150), o + Vector2(128, -230 + 70 * pull), Color("c9c2b0"), 8.0)
+	Ink.ellipse(self, o + Vector2(128, -236 + 70 * pull), Vector2(17, 17), Color("d0464a"), 5.0)
+	# Bombillas
+	for i in 9:
+		var q := o + Vector2(0, -238) + Vector2.from_angle(PI + PI * i / 8.0) * Vector2(80, 84)
+		Ink.dot(self, q, 8.0, Ink.INK)
+		Ink.dot(self, q, 5.5, Color("fff0a8") if (clock / 4 + i) % 2 == 0 else Color("e2b04a"))
+	# Rodillos: 7 7 7, pareja o nada
+	draw_rect(Rect2(o + Vector2(-84, -216), Vector2(168, 104)), Ink.INK)
+	var faces: Array = [[2, 4, 3], [0, 0, 2], [0, 0, 0]][clampi(win, 1, 3) - 1]
+	for k in 3:
+		var r := Rect2(o + Vector2(-78 + k * 53, -210), Vector2(50, 92))
+		draw_rect(r, Color("fbf5e6", fade))
+		var stop: bool = down and p.age >= p.delay + k * 3
+		draw_set_transform(r.get_center(), 0.0, Vector2(2.0, 2.0))
+		_symbol(Vector2.ZERO if stop else Vector2(0, (clock * 7 + k * 5) % 24 - 12), faces[k] if stop else (clock / 2 + k) % 5)
+		draw_set_transform(Vector2.ZERO)
+	if down and p.age > p.delay + 8:
+		Ink.text_center(self, o + Vector2(0, -34), ["NADA", "¡PAREJA!", "¡PREMIO GORDO!"][clampi(win, 1, 3) - 1], 34 if win < 3 else 46, [Ink.PAPER, Color("ffd35e"), Color("fff0a8")][clampi(win, 1, 3) - 1], 13)
+
+
+func _symbol(at: Vector2, s: int) -> void:
+	match s:
+		0: Ink.text_center(self, at + Vector2(0, 11), "7", 30, Color("d0303a"), 0)
+		1: Ink.dot(self, at, 9.0, Color("e2b04a"))
+		2:
+			for k: float in [-6.0, 6.0]: Ink.dot(self, at + Vector2(k, 5), 6.0, Color("d0303a"))
+			draw_line(at + Vector2(-6, 0), at + Vector2(3, -10), Color("4a8a48"), 3.0)
+		3: draw_colored_polygon(PackedVector2Array([at + Vector2(0, -11), at + Vector2(9, 0), at + Vector2(0, 11), at + Vector2(-9, 0)]), Color("3a9ac8"))
+		_: draw_colored_polygon(Ink.star(at, 5.0, 11.0, 5, -PI / 2), Color("e2b04a"))
+
+
+## Bobina de película rodando, con la cinta suelta detrás.
+func _reel(p: Projectile, fade: float) -> void:
+	var s := (0.6 + 0.4 * minf(1.0, p.age / 5.0)) * fade
+	if s < 0.1:
+		return
+	var dir := 1.0 if p.vel.x >= 0.0 else -1.0
+	var tail := PackedVector2Array()
+	for i in 9: tail.append(p.pos + Vector2(-dir * (24 + i * 13), 14 + sin(clock * 0.5 + i * 0.9) * (4 + i * 1.6)) * Vector2(s, s))
+	draw_polyline(tail, Ink.INK, 17.0 * s)
+	draw_polyline(tail, Color("5a4a3c"), 11.0 * s)
+	for i in range(1, 9): draw_line(tail[i].lerp(tail[i - 1], 0.3), tail[i].lerp(tail[i - 1], 0.7), Color("ffe9a0"), 6.0 * s)
+	Ink.dot(self, p.pos, 60.0 * s, Color(1.0, 0.9, 0.6, 0.2))
+	var r := 38.0 * s
+	Ink.ellipse(self, p.pos, Vector2(r, r), Color("a8a294"), 5.5)
+	Ink.dot(self, p.pos, r * 0.8, Color("5a4a3c"))
+	for k in 5:
+		var a := p.pos.x * 0.022 + TAU * k / 5.0
+		draw_line(p.pos, p.pos + Vector2.from_angle(a) * r * 0.88, Color("c9c2b0"), r * 0.2)
+		Ink.dot(self, p.pos + Vector2.from_angle(a + 0.63) * r * 0.55, r * 0.17, Color("f3e6c0"))
+	Ink.dot(self, p.pos, r * 0.24, Color("c8963a"))
+
+
+## Foco: primero un círculo de aviso en el suelo; luego la luz cae a plomo.
+func _spot(p: Projectile, fade: float) -> void:
+	var on := p.age >= p.delay
+	var u := clampf(float(p.age) / maxf(1.0, p.delay), 0.0, 1.0)
+	var w := 66.0
+	if not on:
+		var blink := 0.35 + 0.3 * sin(clock * (0.3 + u * 0.7))
+		Ink.disc(self, p.pos + Vector2(0, 4), Vector2(w * (1.5 - 0.5 * u), 15), Color(1.0, 0.9, 0.55, blink * fade))
+		draw_set_transform(p.pos + Vector2(0, 4), 0.0, Vector2(1, 0.24))
+		draw_arc(Vector2.ZERO, w * (1.5 - 0.5 * u), 0, TAU, 30, Color("c8963a"), 5.0)
+		draw_set_transform(Vector2.ZERO)
+		return
+	var k := minf(1.0, (p.age - p.delay + 2) / 3.0) * fade
+	var top := p.pos + Vector2(0, -900)
+	for lay: Array in [[1.0, Color("c8963a"), 0.95], [0.86, Color("ffe9a0"), 1.0], [0.5, Color("fffdf0"), 1.0]]:
+		var ww: float = w * lay[0] * k
+		draw_colored_polygon(PackedVector2Array([top + Vector2(-ww * 0.5, 0), top + Vector2(ww * 0.5, 0), p.pos + Vector2(ww, 4), p.pos + Vector2(-ww, 4)]), Color(lay[1], lay[2] * fade))
+	draw_line(top + Vector2(-w * 0.5 * k, 0), p.pos + Vector2(-w * k, 4), Ink.INK, 5.0 * fade)
+	draw_line(top + Vector2(w * 0.5 * k, 0), p.pos + Vector2(w * k, 4), Ink.INK, 5.0 * fade)
+	Ink.ellipse(self, p.pos + Vector2(0, 4), Vector2(w * 1.12 * k, 16 * k), Color("fff3c4"), 5.0)
+
+
+## Proyección: el cono de la lente, con una escena moviéndose dentro.
+func _cone(p: Projectile, fade: float) -> void:
+	var k := minf(1.0, p.age / 4.0) * fade
+	if k < 0.05:
+		return
+	var v := views[p.owner.index]
+	var from: Vector2 = v.xform() * (v.puppet.shoulder(v.pose) + Vector2(0, -v.puppet.rig.neck).rotated(deg_to_rad(v.pose.lean) * 0.8) + v.pose.hoff + Vector2(48, -10))
+	var f := float(p.facing)
+	var end := p.pos + Vector2(f * 335.0 * k, 0)
+	var flick := 0.86 + 0.14 * Ink.noise(clock / 2)
+	draw_colored_polygon(PackedVector2Array([from + Vector2(0, -12), end + Vector2(0, -48), end + Vector2(0, 156), from + Vector2(0, 12)]), Color(1.0, 0.92, 0.62, 0.62 * flick * fade))
+	draw_colored_polygon(PackedVector2Array([from + Vector2(0, -6), end + Vector2(0, -4), end + Vector2(0, 112), from + Vector2(0, 6)]), Color(1.0, 0.99, 0.9, 0.6 * flick * fade))
+	for q: Array in [[Vector2(0, -12), Vector2(0, -48)], [Vector2(0, 12), Vector2(0, 156)]]:
+		draw_line(from + q[0], end + q[1], Ink.INK, 4.5 * fade)
+	Ink.ellipse(self, end + Vector2(0, 54), Vector2(17, 102), Color("fff6d8"), 5.0)
+	for i in 5:
+		var u := fposmod(i * 0.21 + clock * 0.05, 1.0)
+		var m := from.lerp(end + Vector2(0, 54), u)
+		draw_line(m + Vector2(0, -60 * u), m + Vector2(0, 60 * u), Color(0.78, 0.6, 0.26, 0.35 * fade), 5.0)
 
 
 ## Fénix: pájaro de fuego con cresta, pico y dos alas que baten.

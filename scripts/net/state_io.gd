@@ -3,7 +3,7 @@ extends RefCounted
 ## Fotografía completa del combate, para rebobinar. Recorre las variables de cada
 ## objeto, así que un campo nuevo en Fighter o Match queda cubierto sin tocar esto.
 
-const SKIP := ["data", "game", "opp", "buf", "doll", "index", "fighters", "projectiles", "events"]
+const SKIP := ["data", "game", "opp", "buf", "doll", "origin", "index", "fighters", "projectiles", "events"]
 
 static var _names := {}
 
@@ -50,6 +50,9 @@ static func restore(m: Match, s: Array) -> void:
 	for i in 2:
 		_put(m.fighters[i], s[1 + i])
 		_put(m.fighters[i].buf, s[3 + i])
+		# La ficha no se guarda: sale del acto en que estaba
+		var f := m.fighters[i]
+		f.data = f.origin.second if f.act == 1 else f.origin
 		if m.fighters[i].doll:
 			_put(m.fighters[i].doll, s[6][i])
 	m.projectiles.clear()

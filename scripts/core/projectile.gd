@@ -2,8 +2,9 @@ class_name Projectile
 extends RefCounted
 ## Proyectil o zona de daño persistente (soles, olas de sombra, rayo del super).
 
-var kind := "sun"                # sun | wave | beam | maw | net | hook | storm | rock | boulder | quake | pillar | colossus | soul | corpse | parade | flame | hoop | firework | phoenix | blast | strings
+var kind := "sun"                # sun | wave | beam | maw | net | hook | storm | rock | boulder | quake | pillar | colossus | soul | corpse | parade | flame | hoop | firework | phoenix | blast | strings | reel | spot | cone | card | dice | slots
 var owner: Fighter
+var roll := 0                    # lo que ha salido: cara del dado o premio de la tragaperras
 var src := ""                    # movimiento que lo lanzó
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
@@ -98,5 +99,5 @@ func kill() -> void:
 func spend_hit() -> void:
 	hits_left -= 1
 	cooldown = hit_gap
-	if hits_left <= 0 and not attached and not kind in ["maw", "storm"]:
+	if hits_left <= 0 and not attached and not kind in ["maw", "storm", "slots"]:
 		kill()

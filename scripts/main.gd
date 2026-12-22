@@ -8,6 +8,7 @@ var iris := Iris.new()
 var mode := "cpu"
 var last_pair := ["aurelio", "morvane"]
 var last_tints := [0, 0]
+var arcade: Arcade
 var school := Training.school()   # la práctica de los retos, con sus propias condiciones
 var fresh := false               # combate recién elegido: toca presentación
 var place := "sala"              # escenario del combate en marcha
@@ -136,7 +137,7 @@ func _physics_process(_d: float) -> void:
 				menu.training = training
 				menu.picks = [Menu.ROSTER.find(last_pair[0]), Menu.ROSTER.find(last_pair[1])]
 			menu.training = school if mode == "trials" else training
-			menu.open({"online": "net_pause", "training": "train", "trials": "trial_pause"}.get(mode, "pause"))
+			menu.open({"online": "net_pause", "training": "train", "trials": "trial_pause", "arcade": "arcade_pause"}.get(mode, "pause"))
 		elif mode == "trials":
 			_trial_keys(f1, f3, lab)
 		elif battle.mode == "training":
@@ -194,13 +195,30 @@ func _on_menu(what: String, value: Variant) -> void:
 			menu.two_players = mode == "versus"
 			menu.for_training = mode == "training"
 			menu.for_trials = mode == "trials"
+			menu.for_arcade = mode == "arcade"
 			menu.picks = [0, 1]
 			iris.go(Vector2(640, 380), func() -> void: menu.open("select"))
+		"chaos":
+			# value: dos jugadores
+			_on_menu("mode", "chaos")
+			menu.two_players = value
 		"fight":
 			last_pair = value
 			last_tints = [menu.tint(0), menu.tint(1)]
 			place = menu.pick_place(place)
 			fresh = true
+			iris.go(Vector2(640, 380), start_battle)
+		"arcade_new":
+			arcade = Arcade.new(value, menu.level)
+			menu.arcade = arcade
+			iris.go(Vector2(640, 380), func() -> void: menu.open("arcade"))
+		"arcade_go":
+			# value: es una continuación
+			if value: arcade.continues += 1
+			last_pair = [arcade.who, arcade.foe()]
+			last_tints = [menu.tint(0), 1 if arcade.who == Arcade.PRIZE and arcade.at_boss() and menu.tint(0) == 0 else 0]
+			place = arcade.stage()
+			fresh = not value
 			iris.go(Vector2(640, 380), start_battle)
 		"trial":
 			# El rival es siempre el mismo: así un reto mide igual para todos
@@ -316,6 +334,26 @@ func _drop_battle() -> void:
 	film_mat.set_shader_parameter("drama", 0.0)
 
 
+## Tras un combate del Arcade: siguiente rival, final o cuenta atrás para continuar.
+func _arcade_result(w: int) -> void:
+	arcade.ticks += battle.game.tick_no
+	if w == 0:
+		arcade.win()
+	else:
+		menu.quote = "" if w < 0 else Voces.win(battle.game.fighters[1].data.key, arcade.who)
+	iris.go(Vector2(640, 380), func() -> void:
+		_drop_battle()
+		if w != 0:
+			Sfx.music("title")
+			menu.open("continue")
+		elif arcade.over():
+			Sfx.music("final")
+			menu.open("ending")
+		else:
+			Sfx.music("title")
+			menu.open("arcade"))
+
+
 func start_battle() -> void:
 	_drop_battle()
 	menu.visible = false
@@ -325,7 +363,10 @@ func start_battle() -> void:
 		training.frozen = false
 		battle.training = school if mode == "trials" else training
 	add_child(battle)
-	battle.start(last_pair[0], last_pair[1], "training" if mode == "trials" else mode, menu.level, place, fresh, last_tints)
+	if mode == "chaos":
+		battle.game.chaos = true
+		battle.game.chaos_seed = randi() & 0x7FFFFFFF
+	battle.start(last_pair[0], last_pair[1], {"trials": "training", "arcade": "cpu", "chaos": "versus" if menu.two_players else "cpu"}.get(mode, mode), arcade.level() if mode == "arcade" else menu.level, place, fresh, last_tints)
 	fresh = false
 	battle.finished.connect(_on_finished)
 	if mode == "online":
@@ -337,8 +378,14 @@ func start_battle() -> void:
 
 
 func _on_finished(w: int) -> void:
+	if mode == "arcade":
+		_arcade_result(w)
+		return
 	menu.winner_name = "EMPATE" if w < 0 else "GANA " + battle.game.fighters[w].data.display_name
 	menu.winner_key = "" if w < 0 else battle.game.fighters[w].data.key
-	menu.winner_palette = last_tints[maxi(w, 0)]
+	menu.winner_palette = battle.paint(maxi(w, 0))
+	if mode == "chaos" and w >= 0:
+		# Con los papeles cambiados, el nombre del personaje no diría quién ha ganado
+		menu.winner_name = "GANA EL JUGADOR %d" % (w + 1) if menu.two_players else ("¡HAS GANADO!" if w == 0 else "GANA LA CPU")
 	menu.quote = "" if w < 0 else Voces.win(menu.winner_key, battle.game.fighters[1 - w].data.key)
 	menu.open("result")

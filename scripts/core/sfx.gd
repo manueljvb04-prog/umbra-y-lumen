@@ -5,7 +5,8 @@ extends Node
 const VOICES := 14
 ## Tempo de cada canción: los decorados que bailan lo siguen. Va a la par de tools/make_music.py.
 const BPM := {"fight": 196.0, "title": 112.0, "castillo": 152.0, "catedral": 138.0, "muelle": 126.0, "ciudad": 208.0,
-	"ladera": 116.0, "cementerio": 188.0, "circo": 168.0, "dojo": 126.0, "teatro": 132.0}
+	"ladera": 116.0, "cementerio": 188.0, "circo": 168.0, "dojo": 126.0, "teatro": 132.0,
+	"lumen": 184.0, "umbra": 168.0, "final": 104.0, "casino": 140.0}
 var players: Array[AudioStreamPlayer] = []
 var bgm := AudioStreamPlayer.new()
 var cache := {}
@@ -66,13 +67,16 @@ func play(n: String, pitch := 1.0, db := 0.0, delay := 0.0) -> void:
 
 ## La canción de cada escenario lleva su nombre; la sala blanca usa la de siempre.
 func stage_music(id: String) -> void:
-	music("fight" if id == "sala" else id)
+	music({"sala": "fight", "cine": "lumen"}.get(id, id))
 
 
 func music(n: String) -> void:
 	if song == n:
 		return
 	song = n
+	if n == "":
+		bgm.stop()
+		return
 	var s := _get_stream("music_" + n) as AudioStreamWAV
 	if s == null:
 		return

@@ -186,6 +186,12 @@ func _follow_up() -> void:
 	if who == "filomena":
 		_filomena_follow(m, hit)
 		return
+	if who == "fortuna":
+		_fortuna_follow(m, hit)
+		return
+	if who in ["lumen", "umbra"]:
+		_boss_follow(m, hit)
+		return
 	match m.id:
 		"5L", "2L":
 			if who == "salitre" and _chance(0.2):
@@ -283,6 +289,15 @@ func _ground_plan(dist: float) -> void:
 		return
 	if who == "filomena":
 		_filomena_plan(dist, r)
+		return
+	if who == "fortuna":
+		_fortuna_plan(dist, r)
+		return
+	if who == "lumen":
+		_lumen_plan(dist, r)
+		return
+	if who == "umbra":
+		_umbra_plan(dist, r)
 		return
 	if dist > 520.0:
 		if r < 0.30: _special("236", _any())
@@ -770,3 +785,123 @@ func _filomena_follow(m: Move, hit: bool) -> void:
 			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
 		"236":
 			if hit: _press(Controls.H if me.opp.trapped else Controls.M)
+
+
+## Fortuna: robar cuando hay sitio, molestar con naipes y dados, y cobrar de cerca.
+func _fortuna_plan(dist: float, r: float) -> void:
+	if me.card == 0 and dist > 330.0 and r < 0.42:
+		_press(Controls.U)
+	elif dist > 430.0:
+		if r < 0.56: _special("236", Controls.M if _chance(0.6) else Controls.H)
+		elif r < 0.70: _special("214", Controls.H)
+		elif r < 0.86: queue = [[Controls.DASH | FWD, 2], [FWD, rng.randi_range(8, 18)]]
+		else: queue = [[FWD, rng.randi_range(10, 24)]]
+	elif dist > 200.0:
+		if r < 0.16: _special("214", Controls.L if dist < 300.0 else Controls.M)
+		elif r < 0.28: _special("236", _any())
+		elif r < 0.44: queue = [[Controls.DASH | FWD, 2], [FWD, 7], [Controls.M, 2]]
+		elif r < 0.56: _press(Controls.DOWN | FWD | Controls.H)
+		elif r < 0.68: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 2]]
+		elif r < 0.86: queue = [[FWD, rng.randi_range(5, 12)]]
+		else: queue = [[BACK, rng.randi_range(6, 14)]]
+	else:
+		if r < 0.28: _press(Controls.L)
+		elif r < 0.46: _press(Controls.DOWN | Controls.L)
+		elif r < 0.58 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.68: _press(FWD | Controls.H)
+		elif r < 0.84: _press(Controls.M)
+		elif r < 0.92: _press(Controls.H)
+		else: queue = [[Controls.DASH | BACK, 2], [0, 14]]
+
+
+func _fortuna_follow(m: Move, hit: bool) -> void:
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M":
+			if hit and _chance(0.4): _press(Controls.DOWN | Controls.H)
+			else: _press(Controls.H if _chance(0.6) else Controls.DOWN | FWD | Controls.H)
+		"5H":
+			# Bloqueada, roba a cubierto; si ha entrado, cobra
+			if hit: _special("214" if _chance(0.5) else "236", Controls.L)
+			elif me.card == 0 and _chance(0.5): _press(Controls.U)
+			else: _special("236", Controls.L)
+		"3H":
+			if me.card == 0: _press(Controls.U)
+			else: _special("214", Controls.L)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
+
+
+## Lumen: mantener la distancia con luz y desaparecer cuando se le echan encima.
+func _lumen_plan(dist: float, r: float) -> void:
+	# Casi vencido y con espacio, mejor cambiar de acto por las buenas
+	if me.data.moves.has("2U") and me.hp < 170 and dist > 300.0 and r < 0.3:
+		_press(Controls.DOWN | Controls.U)
+		return
+	if dist > 430.0:
+		if r < 0.34: _special("236", _any())
+		elif r < 0.56: _special("623", Controls.H if _chance(0.6) else Controls.M)
+		elif r < 0.66: _special("214", Controls.M)
+		elif r < 0.84: queue = [[FWD, rng.randi_range(10, 24)]]
+		else: wait = rng.randi_range(8, 24 - level * 5)
+	elif dist > 200.0:
+		if r < 0.18: _press(Controls.M)
+		elif r < 0.32: _press(Controls.DOWN | Controls.M)
+		elif r < 0.42: _press(Controls.U)
+		elif r < 0.52: _special("236", _any())
+		elif r < 0.62: _special("214", Controls.H)
+		elif r < 0.72: _press(Controls.DOWN | FWD | Controls.H)
+		elif r < 0.84: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 2]]
+		else: queue = [[BACK, rng.randi_range(8, 18)]]
+	else:
+		if r < 0.26: _press(Controls.L)
+		elif r < 0.44: _press(Controls.DOWN | Controls.L)
+		elif r < 0.56 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.66: _press(FWD | Controls.H)
+		elif r < 0.84: _special("214", Controls.L if _chance(0.6) else Controls.H)
+		else: queue = [[Controls.DASH | BACK, 2], [0, 14]]
+
+
+## Umbra: avanza sin prisa, aguanta y castiga.
+func _umbra_plan(dist: float, r: float) -> void:
+	if dist > 460.0:
+		if r < 0.24: _special("236", _any())
+		elif r < 0.42: _press(Controls.U)
+		elif r < 0.56: _special("214", Controls.H)
+		elif r < 0.90: queue = [[FWD, rng.randi_range(14, 30)]]
+		else: wait = rng.randi_range(10, 26 - level * 5)
+	elif dist > 230.0:
+		if r < 0.18: _press(Controls.M)
+		elif r < 0.32: _press(Controls.DOWN | Controls.M)
+		elif r < 0.42: _press(Controls.H)
+		elif r < 0.52: _press(Controls.DOWN | FWD | Controls.H)
+		elif r < 0.66: _special("214", _any())
+		elif r < 0.76: _special("236", Controls.M)
+		elif r < 0.86: queue = [[Controls.UP | FWD, 5], [FWD, 12], [Controls.H, 2]]
+		else: queue = [[FWD, 12]]
+	else:
+		if r < 0.24: _press(Controls.L)
+		elif r < 0.42: _press(Controls.DOWN | Controls.L)
+		elif r < 0.60 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.72: _press(FWD | Controls.H)
+		elif r < 0.86: _press(Controls.H)
+		else: wait = rng.randi_range(4, 18 - level * 4)
+
+
+func _boss_follow(m: Move, hit: bool) -> void:
+	var dark := me.data.key == "umbra"
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M":
+			if hit and me.opp.pos.distance_to(me.pos) < 170.0 and _chance(0.4): _press(Controls.DOWN | Controls.H)
+			else: _press(Controls.H if _chance(0.6) else Controls.DOWN | FWD | Controls.H)
+		"5H":
+			if dark: _special("214" if hit else "236", Controls.L)
+			elif hit: _press(Controls.U)
+			else: _special("236", Controls.H)
+		"3H":
+			if not dark: _special("623", Controls.L)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]

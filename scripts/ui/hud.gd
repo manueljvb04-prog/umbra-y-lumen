@@ -18,6 +18,7 @@ var my_side := -1                # marca "TÚ" en online
 var clock := 0
 var portraits: Array[Portrait] = []
 var lab: TrainingHud
+var _finale_out := 0
 var school: TrialHud
 var hurt_shake := [0.0, 0.0]
 var speech := {}                 # bocadillo {side, text, age, life}
@@ -128,11 +129,12 @@ func handle(e: Dictionary) -> void:
 				say(e.fighter, Voces.taunt(b.game.fighters[e.fighter].data.key), 80)
 		"round_card":
 			if not b.game.training:
-				var last: bool = b.game.wins[0] == 1 and b.game.wins[1] == 1
-				show_card("RONDA FINAL" if last else "RONDA %d" % e.round, "%s  contra  %s" % [b.game.fighters[0].data.display_name.capitalize(), b.game.fighters[1].data.display_name.capitalize()], 92)
+				var last: bool = b.game.wins[0] == b.game.need - 1 and b.game.wins[1] == b.game.need - 1
+				show_card("ÚLTIMA SESIÓN" if b.game.boss else "RONDA FINAL" if last else "RONDA %d" % e.round, Caos.title(b.game.rules) if b.game.chaos else "%s  contra  %s" % [b.game.fighters[0].data.display_name.capitalize(), b.game.fighters[1].data.display_name.capitalize()], 92)
 		"fight":
 			if not b.game.training:
 				show_card("¡EN GUARDIA!", "", 44)
+		"round_end" when b.finale > 0: pass     # habla el cierre de película
 		"round_end":
 			var t := "K.O." if e.how == "ko" else "TIEMPO"
 			if e.winner < 0: t = "DOBLE K.O." if e.how == "ko" else "EMPATE"
@@ -207,6 +209,8 @@ func _draw() -> void:
 		Ink.text_center(self, Vector2(640, 700), "Pulsa un golpe para saltar", 19, Ink.PAPER, 8, Ink.body())
 	if net_info != "":
 		_net()
+	if b.finale > 0:
+		_finale(b.finale)
 	if not card.is_empty():
 		_card()
 
@@ -246,9 +250,17 @@ func _side(i: int) -> void:
 	var name_ := f.data.display_name
 	var fw := Ink.body().get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
 	Ink.text(self, Vector2(130 if i == 0 else 1150 - fw, 96), name_, 23, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Ink.body())
-	for k in Match.ROUNDS_TO_WIN:
-		var at := Vector2(_mx(i, 548 - k * 34), 90)
-		Ink.shape(self, Ink.star(at, 6.5, 14.0, 5, -PI / 2), Ink.GOLD if b.game.wins[i] > k else Color("3a2c30"), 4.5)
+	if f.origin.second:
+		# Dos actos: dos fotogramas, que se queman al caer cada forma
+		for k in 2:
+			var o := Vector2(_mx(i, (548 if b.game.boss else 462) - k * 40), 90)
+			var first := f.data.second != null
+			var alive := (first and f.hp > 0) if k == 0 else (first or f.hp > 0)
+			Ink.shape(self, PackedVector2Array([o + Vector2(-15, -11), o + Vector2(15, -11), o + Vector2(15, 11), o + Vector2(-15, 11)]), Color("3a2c30"), 4.0)
+			draw_rect(Rect2(o + Vector2(-9, -7), Vector2(18, 14)), (Color("ffe9a0") if k == 0 else Color("b066ff")) if alive else Color("1c1417"))
+	for k in (b.game.need if not b.game.boss else 0):
+		var at := Vector2(_mx(i, 548 - k * 34) if b.game.need < 3 else _mx(i, 556 - k * 29), 90)
+		Ink.shape(self, Ink.star(at, 6.5, 14.0 if b.game.need < 3 else 12.5, 5, -PI / 2), Ink.GOLD if b.game.wins[i] > k else Color("3a2c30"), 4.5)
 	# Cargas de velocidad: tres rayos que se van llenando
 	for k in f.data.charge_max / Fighter.CHARGE:
 		var u := clampf(float(f.charge - k * Fighter.CHARGE) / Fighter.CHARGE, 0.0, 1.0)
@@ -274,6 +286,11 @@ func _side(i: int) -> void:
 		var tag := "ROTO" if fixing else "ASTILLA"
 		var dw := Ink.body().get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		Ink.text(self, Vector2(_mx(i, 322) - dw if i == 0 else 958.0, 118), tag, 16, Color("f0cf9a") if not fixing else Color("f0a090"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
+	if f.data.key == "fortuna":
+		# La carta que tiene cargada
+		var o := Vector2(_mx(i, 462), 93)
+		Ink.shape(self, PackedVector2Array([o + Vector2(-13, -18), o + Vector2(13, -18), o + Vector2(13, 18), o + Vector2(-13, 18)]), Color("fbf5e6") if f.card > 0 else Color("3a2c30"), 4.5)
+		if f.card > 0: Puppet.suit(self, o, f.card, 0.55)
 	if f.power > 0:
 		# Hambre de Sombra: lo que le queda
 		var u := float(f.power) / Fighter.HUNGER_TIME
@@ -337,7 +354,7 @@ func _speech() -> void:
 	if pop < 0.05:
 		return
 	# Sobre la cabeza de quien habla, sin salirse de la pantalla
-	var screen := (b.views[i].f.pos + Vector2(0, {"toki": -312.0, "morvane": -285.0, "salitre": -258.0}.get(f.data.key, -245.0)) - b.cam.position) * b.zoom + Vector2(640, 360)
+	var screen := (b.views[i].f.pos + Vector2(0, {"toki": -312.0, "morvane": -285.0, "salitre": -258.0, "lumen": -330.0, "umbra": -375.0, "fortuna": -250.0}.get(f.data.key, -245.0) * f.size) - b.cam.position) * b.zoom + Vector2(640, 360)
 	var w := box.x + 52.0
 	var h := box.y + 34.0
 	var x := clampf(screen.x - w * (0.35 if i == 0 else 0.65), 24.0, 1256.0 - w)
@@ -360,6 +377,32 @@ func _tilted(at: Vector2, ang: float, s: String, sz: int, col: Color) -> void:
 	draw_set_transform(at, ang)
 	Ink.text_center(self, Vector2.ZERO, s, sz, col, maxi(6, sz / 5))
 	draw_set_transform(Vector2.ZERO)
+
+
+## Cierre clásico: el iris se cierra sobre quien ha ganado, y «FIN».
+func _finale(t: int) -> void:
+	var w := b.game.fighters[maxi(0, b.game.round_winner)]
+	var at := (w.pos + Vector2(0, -150) - b.cam.position) * b.zoom + Vector2(640, 360)
+	var r := 0.0
+	if b.over:
+		_finale_out = mini(_finale_out + 1, 40)
+		r = 900.0 * _finale_out / 40.0
+	elif t < 34: return
+	elif t < 84: r = lerpf(900.0, 190.0, FighterView.ease_t("s", (t - 34) / 50.0))
+	elif t < 128: r = 190.0 + 5.0 * sin(t * 0.2)
+	elif t < 146: r = 190.0 * (1.0 - (t - 128) / 18.0)
+	for p in portraits: p.visible = r > 620.0
+	if r > 1.0:
+		draw_arc(at, r + 800.0, 0, TAU, 72, Color("120c0f"), 1600.0)
+		draw_arc(at, r, 0, TAU, 72, Ink.GOLD, 5.0)
+	else:
+		draw_rect(Rect2(0, 0, 1280, 720), Color("120c0f"))
+	if t > 154 and not b.over:
+		var k := minf(1.0, (t - 154) / 10.0)
+		draw_rect(Rect2(330, 210, 620, 300), Color(Ink.GOLD, k), false, 4.0)
+		draw_rect(Rect2(342, 222, 596, 276), Color(Ink.GOLD, k), false, 1.5)
+		Ink.text_center(self, Vector2(640, 402), "FIN", 150, Color(Ink.PAPER, k), 0)
+		Ink.text_center(self, Vector2(640, 466), w.data.display_name.capitalize() + ", en una producción Umbra & Lumen", 22, Color(Ink.GOLD, k), 0, Ink.body())
 
 
 ## Rótulo de película muda.

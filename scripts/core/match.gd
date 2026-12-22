@@ -27,7 +27,21 @@ var round_winner := -1           # -1 empate / sin decidir
 var match_winner := -1
 var perfect := false
 var training := false
+var need := ROUNDS_TO_WIN        # asaltos para ganar
+var boss := false                # el rival tiene un segundo acto
+var turning := 0                 # frames del cambio de acto del Proyeccionista
+var turner := 1                  # quién cambia
+var spare := 0                   # vida que se lleva al segundo acto
 var grand := false               # presentación con entradas y diálogo en el primer asalto
+# Modo Caos: antes de cada asalto, la ruleta reparte una regla (dos si es el decisivo)
+var chaos := false
+var chaos_seed := 1
+var bag: Array = []              # reglas que quedan por salir
+var dealt: Array = []            # las de este asalto, aunque la ruleta aún gire
+var rules: Array = []            # las que ya mandan
+var giant := 0                   # a quién le toca crecer
+var swapped := false             # cada uno lleva el personaje del otro
+var own: Array = []              # la ficha que eligió cada jugador
 var locked := false              # sin control: intro y fin de ronda
 var freeze := 0                  # pausa global (super, corte de tinta)
 var freeze_owner := -1
@@ -44,13 +58,17 @@ func setup(a: CharacterData, b: CharacterData, is_training := false) -> void:
 	fighters[1].setup(1, b, self)
 	fighters[0].opp = fighters[1]
 	fighters[1].opp = fighters[0]
+	own = [a, b]
+	if chaos: need = Caos.TO_WIN
 	start_round()
 
 
 func start_round() -> void:
 	projectiles.clear()
+	if chaos: _deal()
 	fighters[0].reset_round(-210)
 	fighters[1].reset_round(210)
+	turning = 0
 	phase = Phase.INTRO
 	phase_frame = 0
 	timer = ROUND_TIME * 60
@@ -61,6 +79,55 @@ func start_round() -> void:
 	emit({"type": "round_start", "round": round_no})
 	if training:
 		_begin_fight()
+
+
+func on(rule: String) -> bool:
+	return rules.has(rule)
+
+
+func _chance(n: int) -> int:
+	chaos_seed = (chaos_seed * 1103515245 + 12345) & 0x7FFFFFFF
+	return (chaos_seed >> 12) % n
+
+
+## Deshace lo del asalto anterior y saca la regla nueva sin repetir hasta agotar la bolsa.
+func _deal() -> void:
+	rules = []
+	dealt = []
+	if swapped: _swap()
+	for f in fighters: f.size = 1.0
+	for i in 2 if wins[0] == need - 1 and wins[1] == need - 1 else 1:
+		if bag.is_empty():
+			bag = Caos.RULES.keys().filter(func(r: String) -> bool: return not r in dealt and (r != "cambio" or own[0].key != own[1].key))
+		dealt.append(bag.pop_at(_chance(bag.size())))
+
+
+## Frames que tarda la ruleta antes de anunciar el asalto.
+func spin_frames() -> int:
+	return dealt.size() * Caos.SPIN if chaos else 0
+
+
+func _spin(t: int) -> void:
+	if t % Caos.SPIN == 1 and t / Caos.SPIN < dealt.size():
+		emit({"type": "spin", "rule": dealt[t / Caos.SPIN]})
+	while rules.size() < dealt.size() and t >= rules.size() * Caos.SPIN + Caos.STOP:
+		var r: String = dealt[rules.size()]
+		rules.append(r)
+		if r == "tallas":
+			giant = _chance(2)
+			for i in 2: fighters[i].size = Caos.BIG if i == giant else Caos.SMALL
+		if r == "cambio": _swap()
+		emit({"type": "rule", "rule": r})
+
+
+func _swap() -> void:
+	swapped = not swapped
+	for i in 2:
+		var f := fighters[i]
+		f.origin = own[1 - i if swapped else i]
+		f.data = f.origin
+		f.doll = Doll.new(f) if f.data.doll else null
+		f.reset_round(f.pos.x)
 
 
 func _begin_fight() -> void:
@@ -96,9 +163,13 @@ func tick(p1: int, p2: int) -> void:
 		return
 	phase_frame += 1
 	if phase == Phase.INTRO:
-		var lead := show_frames()
-		if lead > 0 and phase_frame > 15 and phase_frame < lead and _wants_skip():
+		var show := show_frames()
+		var lead := show + spin_frames()
+		if show > 0 and phase_frame > 15 and phase_frame < show and _wants_skip():
+			phase_frame = show + 1
+		elif chaos and phase_frame > show + 20 and phase_frame < lead and _wants_skip():
 			phase_frame = lead + 1
+		if chaos: _spin(phase_frame - show)
 		if phase_frame == lead + 1:
 			emit({"type": "round_card", "round": round_no})
 		if phase_frame >= lead + INTRO_FRAMES:
@@ -378,7 +449,7 @@ func _projectile_hits() -> void:
 		if at == null:
 			continue
 		var dir := p.facing
-		if p.kind in ["beam", "maw", "storm", "parade", "strings"]:
+		if p.kind in ["beam", "maw", "storm", "parade", "strings", "spot", "cone", "slots"]:
 			at = Vector2(o.pos.x, clampf(o.pos.y - 110.0, p.rect().position.y, p.rect().end.y))
 		var data := p.final_hit if p.final_hit and p.hits_left == 1 else p.hit
 		p.owner.source = p.src
@@ -404,7 +475,7 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 	p.facing = f.facing
 	p.scale = f.damage_scale
 	var off: Vector2 = d.get("offset", Vector2(90, -120))
-	p.pos = Vector2(f.pos.x + off.x * f.facing, f.pos.y + off.y)
+	p.pos = Vector2(f.pos.x + off.x * f.facing * f.size, f.pos.y + off.y)
 	if d.get("track", false):
 		p.pos.x = f.opp.pos.x   # nace bajo los pies del rival
 		if d.has("reach"):
@@ -416,9 +487,12 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 	p.hit = HitData.make(d.hit)
 	if d.has("final"):
 		p.final_hit = HitData.make(d.final)
+	if d.has("luck"):
+		_gamble(p, f, d)
 	for k in ["kind", "box", "hits_left", "hit_gap", "life", "delay", "attached", "clashes", "grav", "tether", "undead", "chase"]:
 		if d.has(k):
 			p.set(k, d[k])
+	if on("luna"): p.grav *= 0.5
 	if p.kind == "corpse" and not f.opp.state in [Fighter.St.DOWN, Fighter.St.WAKEUP, Fighter.St.AIR_HIT, Fighter.St.THROWN]:
 		p.hits_left = mini(p.hits_left, 2)   # solo se ceba con quien ha caído
 	projectiles.append(p)
@@ -469,17 +543,24 @@ func _measure_advantage() -> void:
 func _rounds() -> void:
 	match phase:
 		Phase.FIGHT:
+			if turning > 0:
+				_turn()
+				return
 			if training:
 				_training_regen()
 				return
 			timer -= 1
 			var a := fighters[0]
 			var b := fighters[1]
-			if a.hp <= 0 or b.hp <= 0:
+			if b.hp <= 0 and a.hp > 0 and b.data.second:
+				begin_turn(1)
+			elif a.hp <= 0 and b.hp > 0 and a.data.second:
+				begin_turn(0)
+			elif a.hp <= 0 or b.hp <= 0:
 				_end_round(-1 if a.hp <= 0 and b.hp <= 0 else (0 if b.hp <= 0 else 1), "ko")
 			elif timer <= 0:
-				var ra := float(a.hp) / a.data.hp
-				var rb := float(b.hp) / b.data.hp
+				var ra := _left(a)
+				var rb := _left(b)
 				_end_round(-1 if is_equal_approx(ra, rb) else (0 if ra > rb else 1), "time")
 		Phase.ROUND_END:
 			if phase_frame == 70 and round_winner >= 0:
@@ -487,13 +568,81 @@ func _rounds() -> void:
 				if not w.airborne() and w.state != Fighter.St.KO:
 					w.set_state(Fighter.St.WIN)
 			if phase_frame >= 215:
-				if match_winner >= 0 or wins[0] >= ROUNDS_TO_WIN or wins[1] >= ROUNDS_TO_WIN:
+				if match_winner >= 0 or wins[0] >= need or wins[1] >= need:
 					phase = Phase.MATCH_END
 					phase_frame = 0
 					emit({"type": "match_end", "winner": match_winner})
 				else:
 					round_no += 1
 					start_round()
+
+
+## El dado y la tragaperras deciden su resultado al salir.
+func _gamble(p: Projectile, f: Fighter, d: Dictionary) -> void:
+	var h: Dictionary = d.hit.duplicate()
+	if d.luck == "dice":
+		p.roll = 1 + f.roll(6)
+		h.damage = 22 + p.roll * 13
+		h.level = [2, 2, 3, 3, 4, 5][p.roll - 1]
+		if p.roll == 6: h.merge({"launch": Vector2(5, -17), "untech_bonus": 14}, true)
+	else:
+		# 1 nada, 2 pareja, 3 premio gordo (uno de cada diez)
+		var r := f.roll(20)
+		p.roll = 3 if r < 2 else (2 if r < 11 else 1)
+		h.damage = [190, 235, 340][p.roll - 1]
+	p.hit = HitData.make(h)
+	emit({"type": "roll", "what": d.luck, "roll": p.roll, "fighter": f.index, "pos": p.pos})
+
+
+# Cambio de acto. El del jefe es más teatral y le da un respiro al jugador.
+const TURN_AT := 100
+const TURN_END := 215
+const QUICK_AT := 52
+const QUICK_END := 104
+
+
+func begin_turn(i: int, keep := 0) -> void:
+	turning = 1
+	turner = i
+	spare = keep
+	locked = true
+	emit({"type": "boss_down", "pos": fighters[i].pos, "fighter": i, "boss": boss and i == 1})
+
+
+## Vida que le queda, de 0 a 1, contando el acto que aún no ha salido.
+func _left(f: Fighter) -> float:
+	if f.origin.second and f.origin.second_hp > 0:
+		return float(f.hp + (f.origin.second_hp if f.act == 0 else 0)) / (f.origin.hp + f.origin.second_hp)
+	return float(f.hp) / f.data.hp
+
+
+func _turn() -> void:
+	var big := boss and turner == 1
+	turning += 1
+	var b := fighters[turner]
+	var a := b.opp
+	if turning == (TURN_AT if big else QUICK_AT):
+		projectiles.clear()
+		b.act = 1
+		b.data = b.origin.second
+		b.hp = b.data.hp if b.origin.second_hp == 0 else mini(b.data.hp, b.origin.second_hp + spare)
+		b.burn = 0
+		b.pos.y = 0.0
+		b.vel = Vector2.ZERO
+		b.clear_combo()
+		b.set_state(Fighter.St.INTRO)
+		if big:
+			b.meter = 50.0
+			a.hp = mini(a.data.hp, a.hp + int(a.data.hp * 0.45))
+			a.burn = 0
+			timer = ROUND_TIME * 60
+		emit({"type": "transform", "pos": b.pos, "fighter": turner, "boss": big})
+	elif turning >= (TURN_END if big else QUICK_END):
+		turning = 0
+		locked = false
+		b.set_state(Fighter.St.IDLE)
+		b.face_opponent()
+		if big: emit({"type": "fight"})
 
 
 func _end_round(w: int, how: String) -> void:
@@ -506,11 +655,11 @@ func _end_round(w: int, how: String) -> void:
 		perfect = fighters[w].hp == fighters[w].data.hp
 	else:
 		# Doble K.O.: ambos suman, salvo que eso decidiera un empate final.
-		if wins[0] < ROUNDS_TO_WIN - 1 or wins[1] < ROUNDS_TO_WIN - 1:
-			wins[0] = mini(wins[0] + 1, ROUNDS_TO_WIN - 1)
-			wins[1] = mini(wins[1] + 1, ROUNDS_TO_WIN - 1)
-	if wins[0] >= ROUNDS_TO_WIN: match_winner = 0
-	if wins[1] >= ROUNDS_TO_WIN: match_winner = 1
+		if wins[0] < need - 1 or wins[1] < need - 1:
+			wins[0] = mini(wins[0] + 1, need - 1)
+			wins[1] = mini(wins[1] + 1, need - 1)
+	if wins[0] >= need: match_winner = 0
+	if wins[1] >= need: match_winner = 1
 	emit({"type": "round_end", "winner": w, "how": how, "perfect": perfect})
 
 

@@ -175,6 +175,47 @@ func _flambe(v: FighterView, t: float, i: int) -> void:
 		Sfx.play("cast_fire", 1.0)
 
 
+func _fortuna(v: FighterView, t: float, i: int) -> void:
+	# Una lluvia de naipes se arremolina, y cuando cae la última carta ella está debajo
+	var at := v.f.pos
+	v.away = t < 26
+	if t < 34 and int(t) % 2 == 0:
+		var a := t * 0.5
+		fx.add({"kind": "frame", "pos": at + Vector2(cos(a) * 80, -110 + sin(a) * 110), "vel": Vector2(-sin(a), cos(a)) * 8.0, "size": randf_range(16, 24), "life": 24, "col": Color("fbf5e6"), "spin": 0.2})
+	if _cue(i, t, 26):
+		fx.add({"kind": "burst", "pos": at + Vector2(0, -110), "size": 120.0, "col": v.puppet.pal.glow, "life": 14})
+		fx._chips(at + Vector2(0, -90), 14, 13.0)
+	var toss := _p(v, {"hb": Vector2(44, -36), "head": -14.0, "lean": -6.0, "face": "happy"})
+	_play(v, [[26, _p(v, {"hf": Vector2(40, -30), "sw": -90.0, "fan": 1.9, "sq": Vector2(0.92, 1.1)}), "h"], [38, _p(v, {"hf": Vector2(46, -10), "fan": 1.8}), "o"], [50, toss, "o"], [68, toss, "s"], [74, _p(v, {"hb": Vector2(46, -2), "face": "smug"}), "i"], [98, _p(v, {}), "s"]], t)
+	# La moneda
+	if t > 50 and t < 74:
+		var u := (t - 50.0) / 24.0
+		fx.add({"kind": "chip", "pos": at + Vector2(v.f.facing * 46, -176 - 480.0 * u * (1.0 - u)), "size": 12.0, "life": 2, "drag": 1.0, "seed": 2, "col": Color.WHITE})
+	if _cue(i, t, 4): Sfx.play("shuffle", 0.9)
+	if _cue(i, t, 50): Sfx.play("zap_light", 1.3, -6.0)
+	if _cue(i, t, 74): Sfx.play("card")
+
+
+func _lumen(v: FighterView, t: float, i: int) -> void:
+	# Un rectángulo de luz se abre en el aire y él sale andando de la película
+	var at := v.f.pos
+	v.away = t < 22
+	if _cue(i, t, 2): Sfx.play("cast_light", 0.7)
+	if t < 60 and int(t) % 4 == 0:
+		fx.add({"kind": "frame", "pos": at + Vector2(randf_range(-90, 90), -randf_range(20, 260)), "vel": Vector2(0, -2.5), "size": randf_range(12, 22), "life": 26, "col": v.puppet.pal.glow, "spin": 0.08})
+	if _cue(i, t, 14):
+		fx.add({"kind": "rays", "pos": at + Vector2(0, -140), "size": 330.0, "life": 44, "col": v.puppet.pal.glow})
+	var thin := _p(v, {"sq": Vector2(0.05, 1.2), "face": "smug"})
+	var bow := _p(v, {"lean": 40.0, "head": 12.0, "hf": Vector2(-44, 20), "hb": Vector2(60, 16), "hip": Vector2(-6, -76), "face": "happy"})
+	_play(v, [[22, thin, "h"], [32, _p(v, {"sq": Vector2(1.12, 0.95), "face": "smug"}), "o"], [40, _p(v, {}), "s"], [56, bow, "o"], [70, bow, "s"], [84, _p(v, {"face": "smug"}), "s"], [98, _p(v, {}), "s"]], t)
+	if _cue(i, t, 28): Sfx.play("cut", 0.8)
+
+
+## Umbra no entra: se levanta a mitad del combate.
+func _umbra(v: FighterView, _t: float, _i: int) -> void:
+	v.away = false
+
+
 func _filomena(v: FighterView, t: float, i: int) -> void:
 	# Entra arrastrando al muñeco inerte; un tirón y él despierta, saluda y se queja
 	var dv: DollView = battle.dolls[i]

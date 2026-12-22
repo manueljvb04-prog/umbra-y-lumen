@@ -3,7 +3,7 @@ extends RefCounted
 ## Lo que dicen los personajes. Todo el texto está aquí: se puede retocar sin miedo.
 
 ## Tono del parloteo de cada uno (1 = normal, menos = más grave).
-const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22, "kaze": 1.32, "filomena": 1.12, "astilla": 1.8}
+const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22, "kaze": 1.32, "filomena": 1.12, "astilla": 1.8, "fortuna": 1.05, "lumen": 0.92, "umbra": 0.48}
 
 ## Filomena habla por dos: lo que va antes de la raya lo dice Don Astilla.
 ## Antes del combate. "a>b": empieza hablando a y responde b.
@@ -36,6 +36,27 @@ const TALK := {
 	"kaze>toki": ["Maestro Toki, ¿un consejo?", "No te muevas. Funciona."],
 	"osario>kaze": ["Tiene el pulso bajísimo. ¿Seguro que no es clienta mía?", "Se llama respirar. Pruébelo."],
 	"flambe>kaze": ["¡Una patada alta! ¡El público adora las patadas altas!", "La primera es gratis. La segunda la cobro."],
+	"lumen>aurelio": ["Mi galán. Te di un amanecer en cada escena.", "Entonces ya sabéis cómo acaba esta, señor. Con el sol saliendo."],
+	"lumen>morvane": ["Mi villano favorito. Naciste para perder en el último rollo.", "He leído ese guion. Me he comido al guionista."],
+	"lumen>salitre": ["Tú eras relleno, viejo. Un plano de barcas entre dos batallas.", "Pues el relleno viene con ancla, amigo."],
+	"lumen>voltia": ["Demasiado rápida. Me gastas la película, niña.", "¡Pues ponla a sesenta por segundo, abuelo!"],
+	"lumen>toki": ["Un decorado que habla. Qué error de montaje.", "Estaba aquí. Antes de la luz."],
+	"lumen>osario": ["Fraile, prepare nueve fosas. Hoy se acaba el reparto.", "Diez. Siempre cavo una de más."],
+	"lumen>flambe": ["¿Fuego en mi sala? El celuloide arde, insensato.", "Mon ami... ¿y por qué cree que he venido?"],
+	"lumen>kaze": ["Veinticuatro golpes por segundo. ¿Podrás seguirme?", "Me basta con ver uno."],
+	"lumen>filomena": ["Señora, aquí los hilos los muevo yo.", "¡Este tiene la cabeza llena de humo! — Por una vez, estamos de acuerdo."],
+	"fortuna>fortuna": ["Esa baraja está marcada.", "Claro. La marqué yo. ¿Y la tuya?"],
+	"fortuna>aurelio": ["Tienes cara de no haberte tirado un farol en la vida.", "La verdad gana siempre, señora. Aunque pague menos."],
+	"fortuna>morvane": ["¿Tu alma contra mi baraja?", "La mía la perdí hace siglos. Subo con la tuya."],
+	"fortuna>salitre": ["Me debes tres barcos y una pata de palo, Salitre.", "¡La pata era de mi primo! ¡Doble o nada, bruja!"],
+	"fortuna>voltia": ["¿Qué probabilidad hay de que te estés quieta?", "¡Cero coma cero! ¡Y ya la he calculado dos veces!"],
+	"fortuna>toki": ["No hay manera. Es la mejor cara de póquer que he visto.", "Es mi cara."],
+	"osario>fortuna": ["Al final, señora, la casa gana siempre. La mía.", "Entonces reparte, fraile. Pago yo la última ronda."],
+	"flambe>fortuna": ["Madame, apuesto el bigote a que gano.", "Acepto. Me hacía falta un cepillo."],
+	"kaze>fortuna": ["No creo en la suerte. Creo en la práctica.", "Yo practico la suerte ocho horas al día, cielo."],
+	"filomena>fortuna": ["¡Hace trampas! ¡Lo he visto! — Don Astilla, usted lleva un as en la manga.", "Cuatro, querida. Los he contado."],
+	"lumen>fortuna": ["En mi película no hay azar. Todo está escrito.", "Entonces ya sabrás qué carta llevo. ¿No? Qué lástima."],
+	"lumen>lumen": ["Dos proyectores y una sola pantalla.", "Uno de los dos es la copia. Y yo tengo el negativo."],
 	"filomena>filomena": ["¡Ese de ahí me ha copiado la cara! — Y esa señora, el sombrero.", "¡El original soy yo! — Qué situación tan incómoda."],
 	"filomena>aurelio": ["¡Eh, rubio! ¿Eso es pelo o un flan? — Discúlpele, caballero.", "No hay ofensa, señora. Y es pelo. Todo pelo."],
 	"morvane>filomena": ["Una dama y su juguete. ¿Cuál de los dos gritará primero?", "¡Tu sastre, cuando te vea! — Don Astilla, por favor."],
@@ -71,6 +92,10 @@ const WIN := {
 		"toki": "¡Vuelve cuando aprendas a volar, mon rocher!", "aurelio": "Bonito tupé. El mío alumbra."},
 	"kaze": {"*": ["Medio paso. Esa era toda la diferencia.", "Tú golpeaste nueve veces. Yo, una.", "Otra vez, desde el principio. Y respira."],
 		"voltia": "Correr no es llegar.", "morvane": "Espada grande, ángulo pequeño.", "flambe": "Mucho vuelo. Poco aterrizaje."},
+	"fortuna": {"*": ["La banca gana. La banca soy yo.", "No es suerte, cielo. Bueno, un poco sí.", "¿Otra mano? Tú pones la cara."],
+		"kaze": "Tanto practicar para que salga un seis.", "salitre": "Con esto son cuatro barcos, Salitre.", "toki": "Hasta las piedras parpadean si esperas lo bastante."},
+	"lumen": {"*": ["Corten. Otra toma, por favor.", "Una actuación correcta. Olvidable, pero correcta.", "No llores: en la siguiente sesión vuelves a estar vivo."]},
+	"umbra": {"*": ["Fundido a negro.", "No habrá otra sesión.", "Tu escena ha quedado en el suelo de la sala de montaje."]},
 	"filomena": {"*": ["¡Y sin despeinarme! — Si no tienes pelo, querido.", "¡Que pase el siguiente! — Gracias por asistir a nuestra función.", "¿He estado bien? — Has estado insoportable. Como siempre."],
 		"osario": "¡De pino, dice! ¡Soy de haya! — Enhorabuena, Don Astilla.", "flambe": "¡Que alguien apague a ese señor! — Con educación, por favor.", "toki": "¡He ganado a una pared! — Y qué orgulloso está."},
 	"osario": {"*": ["Descanse en paz. Pero no aquí, que está recién fregado.", "Su plaza está lista. Tiene vistas a un ciprés.", "Mis muchachos le han cogido cariño."],
@@ -78,6 +103,8 @@ const WIN := {
 }
 
 const TAUNT := {
+	"fortuna": ["¿Subes o te plantas?", "Te lo leo en la cara."],
+	"lumen": ["Se está haciendo tarde.", "Otra toma."], "umbra": ["Se acaba la cinta.", "Oscuridad."],
 	"filomena": ["¡Buuu! ¡Fuera! — Don Astilla...", "¡Más torpe y no naces! — Discúlpele."],
 	"aurelio": ["Después de vos.", "Tomaos vuestro tiempo."], "morvane": ["Acércate. Si puedes.", "Qué aburrimiento."],
 	"salitre": ["¡Huele a cena!", "¿Eso es todo, sardina?"], "voltia": ["¡Taaarde!", "¿Te mando un telegrama?"],

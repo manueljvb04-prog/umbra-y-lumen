@@ -1,4 +1,4 @@
-# Crea dist\Umbra y Lumen.zip: una copia lista para jugar en otro PC con Windows,
+# Crea los dos zip de dist\ (normal y todo desbloqueado): copias listas para jugar en otro PC con Windows,
 # sin instalar nada. Incluye el propio ejecutable de Godot.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -18,9 +18,16 @@ Copy-Item (Join-Path $root 'project.godot'), (Join-Path $root 'icon.svg'), (Join
 Copy-Item $exe.FullName (Join-Path $out 'Umbra y Lumen.exe') -Force
 Copy-Item (Join-Path $root 'tools\LEEME-online.txt') (Join-Path $out 'LEEME.txt') -Force
 Start-Process $exe.FullName -ArgumentList '--headless', '--path', "`"$root`"", '-s', 'res://tools/licencias.gd', '--', "`"$(Join-Path $out 'LICENCIAS.txt')`"" -Wait -WindowStyle Hidden
-$zip = Join-Path $dist 'Umbra y Lumen.zip'
-if (Test-Path $zip) { [IO.File]::Delete($zip) }
+# Dos versiones: la normal, y otra igual con un archivo que lo desbloquea todo
+$open = Join-Path $dist 'Umbra y Lumen (todo desbloqueado)'
+robocopy $out $open /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw 'Error al copiar la version desbloqueada' }
+Set-Content (Join-Path $open 'todo-desbloqueado.txt') 'Este archivo desbloquea a El Proyeccionista y todos los colores Oro. Si lo borras, hay que ganarselos en el Arcade.' -Encoding ascii
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, 'Fastest', $true)
-'{0}  ({1:N0} MB)' -f $zip, ((Get-Item $zip).Length / 1MB)
+foreach ($folder in $out, $open) {
+  $zip = "$folder.zip"
+  if (Test-Path $zip) { [IO.File]::Delete($zip) }
+  [IO.Compression.ZipFile]::CreateFromDirectory($folder, $zip, 'Fastest', $true)
+  '{0}  ({1:N0} MB)' -f $zip, ((Get-Item $zip).Length / 1MB)
+}
 $global:LASTEXITCODE = 0

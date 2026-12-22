@@ -287,7 +287,94 @@ def teatro():
     t.done("teatro")
 
 
-ALL = [castillo, catedral, muelle, ciudad, ladera, cementerio, circo, dojo, teatro]
+# --- El Proyeccionista: Lumen, ragtime de pianola a toda luz -------------------
+
+def piano(f, d=.3): return mix((tone(.5, f, f * .999, 6.5, (1, .5, .35, .18, .12, .06), .002), 1, 0), (tone(.45, f * 1.006, f * 1.006, 7, (1, .4, .2), .002), .5, 0), (noise(.015, 4000, 2500, 160, .5), .25, 0))
+
+
+def lumen():
+    t = Tune(184, 64)
+    A = "A5:.5 D6:.5 -:.5 A5:.5 F5:.5 A5:1 D5:.5 | E5:.5 F5:.5 G5:.5 A5:1 F5:1 -:.5 | A#5:.5 D6:.5 -:.5 A#5:.5 G5:.5 A#5:1 D5:.5 | C#5:.5 E5:.5 G5:.5 A#5:1 A5:1.5"
+    A2 = "A5:.5 D6:.5 -:.5 A5:.5 F5:.5 A5:1 D5:.5 | F6:.5 E6:.5 D6:.5 A5:1 F5:1 -:.5 | G5:.5 A5:.5 A#5:.5 E6:.5 C#6:.5 A5:1 E5:.5 | D6:.5 A5:.5 F5:.5 D5:.5 D6:2"
+    B = "F6:1.5 E6:.5 C6:1 A5:1 | A#5:.5 C6:.5 D6:1 F5:2 | E6:1.5 D6:.5 A#5:1 G5:1 | A5:.5 A#5:.5 C6:1 A5:2"
+    B2 = "D6:.5 C6:.5 A#5:.5 A5:.5 G5:1 D6:1 | C6:.5 A#5:.5 A5:.5 G5:.5 F5:1 C6:1 | A#5:.5 A5:.5 G5:.5 F5:.5 E5:.5 G5:.5 C#6:1 | E6:.5 C#6:.5 A5:.5 G5:.5 E5:.5 C#5:.5 A4:1"
+    check("lumen", 16, A, A2, B, B2)
+    for i, p in enumerate((A, A2, B, B2)):
+        t.play(piano, p, .20, i * 16, .8); t.play(piano, p, .09, i * 16, .8, -1)
+    t.play(brass, "D5:4 | A4:4 | G4:4 | A4:4 | D5:4 | F5:4 | E5:4 | D5:4", .07); t.play(theremin, B, .08, 32, .9); t.play(brass, B2, .10, 48, .8)
+    ch = {"Dm": ("D2", "A2", "F3+A3+D4"), "Gm": ("G2", "D2", "G3+A#3+D4"), "A7": ("A2", "E2", "G3+C#4+E4"), "F": ("F2", "C3", "F3+A3+C4"), "Bb": ("A#2", "F2", "F3+A#3+D4"), "C": ("C2", "G2", "G3+C4+E4")}
+    for b, c in enumerate("Dm Dm Gm A7 Dm Dm A7 Dm F Bb C F Gm F A7 A7".split()):
+        lo, fi, hi = ch[c]
+        t.play(piano, "%s:1 %s:1 %s:1 %s:1" % (lo, hi, fi, hi), .11, b * 4, .6); t.play(upright, "%s:1 -:1 %s:1 -:1" % (lo, fi), .42, b * 4)
+    t.hits(kick, "k", "x", 1, .42); t.hits(snare, "s", ".x", 1, .17); t.hits(ride, "r", "xo", .5, .11); t.hits(block(1300), "w", "..x..x.o", .5, .09)
+    for b in (0, 32): t.put(b, "cr", crash, .14)
+    t.done("lumen")
+
+
+# --- Umbra: la misma melodía, quemada: órgano, metales graves y tambores -------
+
+def umbra():
+    t = Tune(168, 64)
+    A = "D5:2 A4:1 F4:1 | G4:1 F4:1 E4:2 | A#4:2 G4:1 D4:1 | C#4:1 E4:1 A4:2"
+    A2 = "D5:2 A4:1 F5:1 | E5:1 D5:1 D#5:2 | D5:1 C#5:1 A#4:1 E4:1 | D4:4"
+    B = "D5:.5 D5:.5 D#5:.5 D5:.5 A4:2 | D5:.5 D5:.5 F5:.5 D#5:.5 D5:2 | G5:.5 G5:.5 G#5:.5 G5:.5 D5:2 | F5:.5 E5:.5 D#5:.5 C#5:.5 A4:2"
+    B2 = "A5:3 G#5:1 | F5:2 D5:2 | D#5:3 D5:1 | C#5:2 E5:2"
+    check("umbra", 16, A, A2, B, B2)
+    for i, p in enumerate((A, A2, B, B2)):
+        t.play(organ, p, .11, i * 16, .9); t.play(brass, p, .15, i * 16, .85, -1)
+    t.play(buzz, B, .05, 32, .7)
+    t.play(organ, "D3+A3+D4:4 | D3+G3+A#3:4 | G3+A#3+D4:4 | A3+C#4+E4:4 | D3+A3+D4:4 | D#3+G3+A#3:4 | A3+C#4+G4:4 | D3+A3+D4:4 | D3+A3+D4:8 | G3+A#3+D4:4 | A3+C#4+E4:4 | F3+A3+D4:4 | D3+F3+A3:4 | D#3+G3+A#3:4 | A3+C#4+G4:4", .05, 0, .95)
+    bass = "D2:.5 D2:.5 D2:.5 D2:.5 D2:.5 D2:.5 F2:.5 D2:.5 | D2:.5 D2:.5 D2:.5 D2:.5 G2:.5 F2:.5 E2:.5 C#2:.5 | G2:.5 G2:.5 G2:.5 G2:.5 G2:.5 G2:.5 A#2:.5 G2:.5 | A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 G2:.5 E2:.5 C#2:.5"
+    t.loop(sub, bass, .30, .6)
+    t.hits(taiko, "T", "x..x..x.x..x.xx.", .5, .5); t.hits(snare, "s", "..x...x...x...xo", .5, .19); t.hits(tick, "t", "xo", .5, .08); t.hits(tom(120), "a", "......xx", .5, .22)
+    for b in (0, 16, 32, 48): t.put(b, "cr", crash, .15)
+    for b in (0, 32): t.put(b, "bell", chime(147), .3)
+    t.done("umbra")
+
+
+# --- Final: vals de caja de música para los finales ----------------------------
+
+def final():
+    t = Tune(104, 48)
+    A = "F5:2 A5:1 | C6:2 A5:1 | A#5:2 G5:1 | A5:3 | G5:2 A#5:1 | D6:2 C6:1 | A5:1 G5:1 E5:1 | F5:3"
+    B = "A5:1 A#5:1 C6:1 | D6:2 C6:1 | A#5:1 A5:1 G5:1 | C6:3 | D6:1 C6:1 A#5:1 | A5:2 F5:1 | G5:1 A5:1 E5:1 | F5:3"
+    check("final", 24, A, B)
+    t.play(box, A, .22); t.play(flute, B, .17, 24, .95); t.play(box, B, .11, 24)
+    ch = {"F": ("F2", "A3+C4+F4"), "Bb": ("A#2", "A#3+D4+F4"), "Gm": ("G2", "A#3+D4+G4"), "C7": ("C2", "A#3+C4+E4"), "Dm": ("D2", "A3+D4+F4")}
+    for b, c in enumerate("F F Gm F Gm Bb C7 F F Bb Gm F Bb F C7 F".split()):
+        lo, hi = ch[c]
+        t.play(upright, lo + ":1", .42, b * 3); t.play(piano, "%s:1 %s:1" % (hi, hi), .055, b * 3 + 1, .7)
+    t.done("final")
+
+
+# --- Casino: cha-cha-chá de vibráfono y trompetas con sordina -------------------
+
+def vibes(f, d=.4): return mix((tone(.9, f, f, 3.6, (1, .02, .12, .25), .002, .006), 1, 0), (tone(.12, f * 4, f * 4, 30), .2, 0))
+def muted(f, d): return tone(d + .06, f * .99, f, 2.0 / (d + .1), (.5, 1, .9, .3, .5, .25, .2), .015, .006)
+def shaker(): return noise(.06, 6500, 5200, 48, .5)
+def conga(f): return lambda: mix((tone(.2, f * 1.15, f, 15, (1, .35, .1)), 1, 0), (noise(.02, 2500, 1200, 110, .5), .3, 0))
+
+
+def casino():
+    t = Tune(140, 64)
+    A = "G5:.5 A#5:.5 C6:1 -:.5 A#5:.5 G5:1 | F5:.5 G5:.5 D#5:1 C5:2 | G#5:.5 C6:.5 D#6:1 -:.5 D6:.5 C6:1 | B5:.5 D6:.5 G5:1 G5:2"
+    A2 = "G5:.5 A#5:.5 C6:1 -:.5 D#6:.5 D6:1 | C6:.5 A#5:.5 G5:1 D#5:2 | F5:.5 G5:.5 G#5:.5 F5:.5 D5:1 B4:1 | C5:1 -:.5 G5:.5 C6:1 -:1"
+    B = "D#6:1.5 D6:.5 C6:1 A#5:1 | G#5:1 C6:1 D#5:2 | D6:1.5 C6:.5 A#5:1 G#5:1 | G5:3 -:1"
+    B2 = "C6:.5 C6:.5 -:.5 C6:.5 A#5:1 G5:1 | G#5:.5 G#5:.5 -:.5 G#5:.5 G5:1 F5:1 | D#5:.5 F5:.5 G5:.5 G#5:.5 B5:1 D6:1 | C6:.5 G5:.5 D#5:.5 G5:.5 C5:2"
+    check("casino", 16, A, A2, B, B2)
+    t.play(vibes, A, .21); t.play(vibes, A2, .21, 16); t.play(muted, B, .15, 32, .85); t.play(vibes, B, .08, 32); t.play(muted, B2, .15, 48, .7); t.play(vibes, B2, .10, 48)
+    ch = {"Cm": ("C2", "G2", "D#4+G4+A#4"), "Fm": ("F2", "C2", "D#4+G#4+C5"), "Ab": ("G#2", "D#2", "D#4+G4+C5"), "G7": ("G2", "D2", "F4+G4+B4"), "Bb": ("A#2", "F2", "D4+F4+G#4"), "Eb": ("D#2", "A#2", "D4+G4+A#4")}
+    for b, c in enumerate("Cm Cm Ab G7 Cm Eb G7 Cm Eb Ab Bb Eb Cm Fm G7 Cm".split()):
+        lo, fi, hi = ch[c]
+        # Tumbao: el bajo se adelanta y el piano contesta
+        t.play(upright, "%s:1.5 %s:1 %s:.5 %s:1" % (lo, fi, lo, fi), .5, b * 4); t.play(stab, "-:.5 %s:.5 -:.5 %s:1 %s:.5 -:.5 %s:.5" % (hi, hi, hi, hi), .055, b * 4)
+    t.hits(kick, "k", "x..x..x.", .5, .32); t.hits(shaker, "sh", "xoxo", .25, .13); t.hits(conga(196), "c1", "......xx", .5, .3); t.hits(conga(294), "c2", "x.x..x..", .5, .16)
+    t.hits(block(1700), "cl", "..x.x...x..x..x.", .5, .13); t.hits(chime(1568), "tr", "x.......", 4, .05)
+    for b in (0, 32): t.put(b, "cr", crash, .1)
+    t.done("casino")
+
+
+ALL = [casino, lumen, umbra, final, castillo, catedral, muelle, ciudad, ladera, cementerio, circo, dojo, teatro]
 if __name__ == "__main__":
     random.seed(11)
     want = sys.argv[1:]

@@ -24,7 +24,7 @@ var proration := 1.0             # penalización si inicia el combo
 var chip := 0.0
 var burn := 0                    # frames que deja ardiendo a quien lo recibe
 var meter := 1.0               # multiplica la tinta que gana quien golpea
-var element := "steel"           # steel | light | dark | water | volt | earth | soul | fire | petal | thread | wood
+var element := "steel"           # steel | light | dark | water | volt | earth | soul | fire | petal | thread | wood | luck
 
 
 static func make(d: Dictionary) -> HitData:
@@ -32,6 +32,39 @@ static func make(d: Dictionary) -> HitData:
 	for k: String in d:
 		assert(k in h, "HitData sin campo: " + k)
 		h.set(k, d[k])
+	return h
+
+
+var lucky := true                # si gasta la carta de Fortuna
+
+
+func copy() -> HitData:
+	var h := HitData.new()
+	for k: String in ["from", "to", "boxes", "damage", "level", "guard", "push", "launch", "air_launch", "untech_bonus", "knockdown", "ground_bounce", "wall_bounce", "trap", "pull", "proration", "chip", "burn", "meter", "element"]:
+		h.set(k, get(k))
+	return h
+
+
+## Regla «Por los aires»: lo que no lanzaba, ahora levanta.
+func lofted() -> HitData:
+	var h := copy()
+	if launch == Vector2.ZERO: h.launch = Vector2(3, -14)
+	h.air_launch = Vector2(air_launch.x, minf(air_launch.y, -10.0))
+	return h
+
+
+## Este mismo golpe, con el efecto de una carta de Fortuna.
+func with_card(card: int) -> HitData:
+	var h := copy()
+	if card == 1 or card == 5:
+		h.damage = int(damage * (1.45 if card == 1 else 1.3))
+		h.level = mini(5, level + 1)
+	if card == 2 or card == 5:
+		if launch == Vector2.ZERO: h.launch = Vector2(2.5, -17)
+		h.air_launch = Vector2(2.5, -16)
+		h.untech_bonus = untech_bonus + 14
+		h.knockdown = false
+	h.element = "luck"
 	return h
 
 

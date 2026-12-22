@@ -4,7 +4,7 @@ extends RefCounted
 ##   "5M"      ese golpe             "236M*"  su versión especial (Kime, fénix, hilos)
 ##   "@L"      golpe de Don Astilla  "5H+"    cargado un nivel; "5H++", dos
 ##   "~salto"  gesto que no golpea: ~salto, ~dash, ~aire (dash aéreo) o un movimiento (~214L)
-## Opciones: gap (distancia), corner (contra la pared), meter (tinta), doll (muñeco tras el rival).
+## Opciones: gap (distancia), corner (contra la pared), meter (tinta), doll (muñeco tras el rival), card (carta ya robada).
 ## Todos tienen solución: la busca tests.gd (solve) y la guarda en demos.gd para la demostración.
 
 const LIST := {
@@ -79,5 +79,21 @@ const LIST := {
 		{"name": "Tirón", "tip": "Con el muñeco detrás, los hilos te lo traen", "gap": 300, "doll": 150, "steps": ["236M*", "5L", "5M", "5H"]},
 		{"name": "Enredo", "tip": "Enredado no puede defenderse: acércate y pega", "gap": 300, "doll": 150, "steps": ["236H*", "~dash", "5M", "5H"]},
 		{"name": "Función de Gala", "tip": "Sube el telón tras el 5H", "meter": 50, "steps": ["5L", "5M", "5H", "super"]},
+	],
+	"fortuna": [
+		{"name": "Pareja", "tip": "Tres golpes para romper el hielo", "steps": ["5L", "5M", "5H"]},
+		{"name": "Mano ganadora", "tip": "El naipe, durante el 5H", "steps": ["5L", "2M", "5H", "236L"]},
+		{"name": "Escalera al cielo", "tip": "Salta en cuanto conecte el 2H", "steps": ["2H", "~salto", "jM", "jH"]},
+		{"name": "As en la manga", "tip": "Llevas Bastos: el primer golpe lo lanza. Salta tras él", "card": 2, "steps": ["2H", "~salto", "jM", "~salto", "jM", "jH"]},
+		{"name": "Tira los dados", "tip": "Salga lo que salga, el dado cierra el combo", "steps": ["5M", "5H", "214L"]},
+		{"name": "Todo o Nada", "tip": "La tragaperras cae sola sobre el rival", "meter": 50, "steps": ["5L", "5M", "5H", "super"]},
+	],
+	"proyec": [
+		{"name": "Prueba de cámara", "tip": "Los latigazos llegan más lejos de lo que parece", "steps": ["5L", "5M", "5H"]},
+		{"name": "Primer plano", "tip": "El cono de luz corta el 5H", "steps": ["5M", "5H", "U"]},
+		{"name": "Plano aéreo", "tip": "Salta en cuanto conecte el 2H", "steps": ["2H", "~salto", "jM", "jH"]},
+		{"name": "Rodando", "tip": "La bobina, durante el 5H", "steps": ["5L", "2M", "5H", "236L"]},
+		{"name": "Luz cenital", "tip": "El 2H lo sube, el foco ligero lo caza al caer y el látigo remata", "steps": ["2H", "623L", "5M"]},
+		{"name": "Última Sesión", "tip": "El rayo entra tras el 5H", "meter": 50, "steps": ["5L", "5M", "5H", "super"]},
 	],
 }
