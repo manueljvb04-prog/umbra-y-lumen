@@ -1,0 +1,165 @@
+UMBRA & LUMEN - NOTAS DEL PROYECTO
+==================================
+Resumen de lo hablado y decidido durante el desarrollo.
+Última actualización: 22 de diciembre de 2026.
+
+Para jugar y para saber qué archivo tocar, ver README.md. Aquí está el porqué de las
+cosas, el estado actual y lo que falta.
+
+
+1. LA IDEA
+----------
+- Juego de pelea 2D estilo airdasher, hecho en Godot 4.8.
+- Aspecto de cartoon retro de los años 30 (tipo Cuphead) con gama de colores oscura.
+- El stage es provisional: la típica sala blanca con cuadrícula de los juegos de pelea.
+- "Umbra & Lumen" es un nombre provisional.
+- Todo el arte se dibuja por código y los sonidos los genera un script. No hay recursos
+  de terceros. Los rótulos usan la fuente Rockwell si el PC la tiene, y si no, otra.
+
+
+2. ESTADO ACTUAL
+----------------
+Publicado en GitHub: 0.3.0.
+
+Hecho pero TODAVÍA SIN PUBLICAR (irá en la 0.4.0):
+- Gran Toki, quinto personaje.
+- Nuevo Único de Tío Salitre: el Charco.
+- Calavera en el retrato cuando Miss Voltia electrocuta a alguien.
+
+Versiones:
+- 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
+- 0.2.0  Tío Salitre, botón Único, supersalto, ajustes, piernas corregidas.
+- 0.3.0  Miss Voltia y modo entrenamiento rehecho.
+
+
+3. PENDIENTE
+------------
+Pedido y sin empezar (en espera de que se dé el visto bueno):
+
+a) Personaje nuevo, sexto
+   - Con capucha y cadenas, y que arrastre las cadenas.
+   - Relacionado con los muertos.
+   - Categoría setplay: invoca muertos.
+   - Un especial basado en invocar a un muerto que, una vez derribado el rival, lo deje
+     en una situación comprometida al levantarse.
+
+b) Miss Voltia: que corra más rápido por el suelo (ahora run_speed = 15.5).
+
+c) Publicar la 0.4.0 con todo lo acumulado.
+
+Sin comprobar todavía:
+- Una partida online real entre dos casas, y la apertura automática del puerto.
+- Un mando de verdad.
+- Cómo suenan los efectos y la música: nadie los ha revisado de oído.
+- El equilibrio con personas. Solo está medido con la CPU.
+
+
+4. PERSONAJES
+-------------
+Cada uno tiene un elemento, un arquetipo y una mecánica propia en el botón Único.
+
+SIR AURELIO - Luz - Shoto equilibrado - 1000 de vida
+  Espadachín noble. Proyectil a toda pantalla y antiaéreo invencible.
+  Único: Égida del Alba, desvía golpes y proyectiles. Los agarres la vencen.
+  Pedido aparte: 4M, estocada con el brazo estirado; 214M derriba.
+
+LORD MORVANE - Oscuridad - Shoto agresivo - 950
+  Malvado, con una espada muy grande y ancha. Más alcance y daño, más lento.
+  Único: Hambre de Sombra, paga 50 de vida y durante 7 s pega más y roba vida.
+  Pedido aparte: 3H, barrido con la espada; 2H en el aire, espadazo hacia abajo.
+
+TÍO SALITRE - Agua - Grappler - 1050
+  Pescador con gorro de pescador, caña, red y ancla.
+  La red atrapa al rival para seguir el combo (una vez por combo).
+  Único: Charco. El rival que lo pisa anda despacio y no puede correr. Pulsado otra vez,
+  Salitre bucea y sale en géiser por el charco. Sustituyó a un paso con armadura.
+
+MISS VOLTIA - Electricidad - Rushdown - 880
+  Futurista, al estilo de los años 30. La velocidad es su rasgo principal: la más rápida
+  en todo, con dos dashes aéreos, y la más frágil.
+  Único: Destello, gasta una de sus tres cargas para cortar un golpe y seguir.
+  Al electrocutar se ven los huesos del rival, en el cuerpo y en su retrato.
+
+GRAN TOKI - Tierra - Coloso con cargas y armadura - 1100
+  Inspirado en los moái de la isla de Pascua. El más lento.
+  Mantener el botón carga el golpe: tres versiones con propiedades distintas.
+  Único: Piel de Roca, de 1 a 3 placas que absorben un golpe cada una. Los agarres y la
+  red las ignoran; los golpes de nivel 5 las arrancan todas.
+
+
+5. DECISIONES DE DISEÑO
+-----------------------
+- Botones: Ligero, Medio, Fuerte y Único, más dash, agarre y Corte de Tinta.
+- El Único va en la cruz del mando (A en Xbox) y en la I del teclado. Ahí estaban los
+  especiales directos, que se quitaron: los especiales solo salen con su movimiento.
+- Supersalto: tocar abajo y luego arriba. Más alto, a cambio de no tener doble salto.
+- Corte de Tinta: gasta 50 de tinta y cancela cualquier ataque que haya conectado.
+- Contra los infinitos: el daño y el aturdimiento bajan con cada golpe del combo.
+- La dirección y el movimiento se leen al PULSAR el botón, no cuando sale el golpe. Así
+  soltar la dirección durante el impacto no cambia el ataque.
+- Los controles se pueden cambiar (dos teclados y dos mandos) y se guardan, igual que el
+  volumen y las opciones de entrenamiento.
+- En el entrenamiento el rival se recupera en el aire por defecto: así se ve si un combo
+  es real.
+
+
+6. ONLINE
+---------
+- Conexión directa entre dos PCs, sin servidor, por el puerto UDP 45123.
+- Netcode con rollback: solo viajan los botones y cada PC simula el combate entero.
+- Los dos jugadores necesitan LA MISMA versión. El juego calcula una huella de las reglas
+  y los personajes; si no coincide, avisa y no conecta.
+- Cualquier cambio en scripts/core (combate) o scripts/characters obliga a que todos
+  actualicen. Los cambios solo visuales no.
+- Si no conecta: que cree la partida el otro, o usar una VPN como Radmin o Tailscale.
+- La dirección que se comparte es la IP de casa: pasarla solo a gente conocida, y nunca
+  escribirla en este repositorio, que es público.
+
+
+7. REGLAS TÉCNICAS QUE HAY QUE RESPETAR
+---------------------------------------
+- La lógica de combate (scripts/core) avanza a 60 ticks fijos y no sabe nada de gráficos.
+- En esa lógica no se puede usar azar, relojes, sin() ni pow(): podrían dar resultados
+  distintos en cada PC y desincronizar el online.
+- Los avisos importantes (K.O., fin de ronda) esperan a estar confirmados en el online.
+- Al dibujar, usar los pinceles de scripts/view/ink.gd. Los polígonos sueltos son caros:
+  cambiarlos por texturas y caché bajó el coste de 14 a 5 ms por frame (límite: 16,7).
+- Las piernas doblan la rodilla hacia delante y cada muslo sale del lado de su pie.
+- Fighter y Match se guardan y restauran solos para el rollback: una variable nueva queda
+  cubierta sin hacer nada más.
+
+Para añadir un personaje hay que tocar:
+  scripts/characters/<nombre>.gd      golpes, poses y lista de comandos
+  scripts/core/character_data.gd      registrarlo
+  scripts/ui/menu.gd                  ROSTER, colores y tarjetas de selección
+  scripts/view/puppet.gd              dibujo, y su calavera en skull()
+  scripts/view/fighter_view.gd, fx.gd efectos propios
+  scripts/core/cpu.gd                 cómo lo juega la CPU
+  scripts/net/online.gd               añadir su archivo a la huella
+  tests/tests.gd                      lista ALL, enfrentamientos y pruebas propias
+
+
+8. PRUEBAS Y EQUILIBRIO
+-----------------------
+- "sh tests/run.sh <ruta a godot>" lanza todas las pruebas a la vez (un minuto): reglas,
+  novedades, entrenamiento, frame data, menús, online con lag y partidas CPU contra CPU.
+- tests/capture.tscn y tests/zoom.tscn sacan capturas para revisar el arte.
+- Último equilibrio medido, de 32 partidas entre CPU cada uno:
+    Toki 18, Voltia 18, Aurelio 16, Morvane 14, Salitre 14.
+- Voltia puede rendir bastante más en manos de una persona que en las de la CPU.
+
+
+9. CÓMO PUBLICAR UNA VERSIÓN
+----------------------------
+1. Pasar todas las pruebas.
+2. Ejecutar Empaquetar.bat: crea "dist/Umbra y Lumen.zip" con el juego listo para otro PC.
+3. Guardar y subir los cambios a GitHub.
+4. Crear una versión nueva en Releases y adjuntar el zip. No meterlo dentro del
+   repositorio: pesa 75 MB y lo haría crecer con cada versión.
+5. Avisar a los amigos si la versión no es compatible online con la anterior.
+
+Enlace que siempre lleva a la última versión:
+https://github.com/manueljvb04-prog/umbra-y-lumen/releases/latest
+
+Se publica solo cuando se pide expresamente.
+El repositorio no tiene licencia: el código se puede ver, pero no reutilizar sin permiso.
