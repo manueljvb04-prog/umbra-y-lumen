@@ -1,0 +1,22 @@
+UMBRA & LUMEN
+
+Descomprime la carpeta entera y abre "Umbra y Lumen.exe". No hay que instalar nada.
+El programa no esta firmado: Windows puede avisar la primera vez
+(Mas informacion > Ejecutar de todas formas).
+
+JUGAR ONLINE
+1. Los dos necesitais la misma version del juego.
+2. Uno elige JUGAR ONLINE > CREAR PARTIDA POR INTERNET. Si Windows pregunta por el
+   cortafuegos, hay que permitirlo.
+3. Aparece una direccion: pulsa C para copiarla y enviasela a tu rival.
+4. El otro elige JUGAR ONLINE > UNIRSE, la pega con Ctrl+V y pulsa Intro.
+
+SI NO CONECTA
+- Probad a que cree la partida el otro.
+- Abrid el puerto UDP 45123 en el router de quien crea la partida.
+- O instalad los dos una VPN gratuita (Radmin VPN, Tailscale, ZeroTier), cread la
+  partida con "RED LOCAL O VPN" y usad la direccion de la VPN.
+
+CONTROLES
+WASD moverse - J K L golpes - I especial - O dash - U agarre - P corte de tinta
+En los dos PCs se usan los controles del Jugador 1, o un mando.

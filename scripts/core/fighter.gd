@@ -1,0 +1,811 @@
+class_name Fighter
+extends RefCounted
+## Estado y reglas de un luchador. No dibuja nada: las vistas leen este objeto.
+## Avanza un frame por llamada a tick() (60 por segundo).
+
+enum St { INTRO, IDLE, WALK, CROUCH, PREJUMP, AIR, RUN, SKID, BACKDASH, AIRDASH, LAND,
+	ATTACK, BLOCK, HIT, AIR_HIT, DOWN, WAKEUP, TECH, GRAB, THROWN, KO, WIN }
+
+const GROUND := 0.0
+const PREJUMP := 4
+const MAX_METER := 100.0
+const CANCEL_COST := 50.0
+const THROW_RANGE := 118.0
+const THROW_TECH := 10
+const THROW_TIME := 24
+const SIMPLE_SCALE := 0.8        # los especiales con botón directo pegan menos
+
+var index := 0
+var data: CharacterData
+var game: Match
+var opp: Fighter
+var buf := InputBuffer.new()
+
+var pos := Vector2.ZERO
+var vel := Vector2.ZERO
+var facing := 1
+var state: int = St.IDLE
+var frame := 0
+var hitstop := 0
+var hp := 1000
+var meter := 0.0
+var air_jumps := 0
+var air_dashes := 0
+var jump_dir := 0
+var jump_momentum := 0.0
+
+var move: Move
+var contact := ""                # "", "hit", "block"
+var hits_done := {}              # índice de golpe -> true
+var damage_scale := 1.0          # por entrada simplificada
+var landing_lag := 4
+
+var stun := 0
+var crouching := false
+var guard_flash := 0
+var throw_protect := 0
+var tech_bits := 0
+var bounce_ground := false
+var bounce_wall := false
+var hard_down := false
+var bounced := false
+var back_tech := 0
+
+# Combo que ESTE luchador está recibiendo
+var combo_hits := 0
+var combo_damage := 0
+var combo_prorate := 1.0
+var counter_hit := false
+var state_serial := 0            # cambia con cada set_state; lo usan las vistas
+
+
+func setup(i: int, d: CharacterData, m: Match) -> void:
+	index = i
+	data = d
+	game = m
+
+
+func reset_round(x: float) -> void:
+	pos = Vector2(x, GROUND)
+	vel = Vector2.ZERO
+	facing = 1 if index == 0 else -1
+	hp = data.hp
+	hitstop = 0
+	stun = 0
+	throw_protect = 0
+	clear_combo()
+	buf.reset()
+	set_state(St.INTRO)
+
+
+func set_state(s: int) -> void:
+	state = s
+	frame = 0
+	state_serial += 1
+	if s != St.ATTACK:
+		move = null
+
+
+func clear_combo() -> void:
+	combo_hits = 0
+	combo_damage = 0
+	combo_prorate = 1.0
+	counter_hit = false
+
+
+# --- Consultas ---------------------------------------------------------------
+
+func airborne() -> bool:
+	return pos.y < GROUND - 0.01 or (vel.y < 0.0 and state in [St.AIR, St.AIR_HIT])
+
+
+func in_hitstun() -> bool:
+	return state in [St.HIT, St.AIR_HIT, St.THROWN]
+
+
+func actionable() -> bool:
+	return state in [St.IDLE, St.WALK, St.CROUCH, St.RUN, St.SKID, St.AIR]
+
+
+func invulnerable(against_air := false) -> bool:
+	match state:
+		St.DOWN, St.WAKEUP, St.TECH, St.GRAB, St.THROWN, St.KO, St.WIN, St.INTRO:
+			return true
+		St.BACKDASH:
+			return frame <= 8
+		St.ATTACK:
+			return move.invuln_at(frame, against_air)
+	return false
+
+
+func holding_back(from_dir: int) -> bool:
+	# from_dir: lado desde el que llega el golpe (-1 izquierda, 1 derecha)
+	return buf.held(Controls.LEFT if from_dir > 0 else Controls.RIGHT)
+
+
+func can_guard_state() -> bool:
+	return state in [St.IDLE, St.WALK, St.CROUCH, St.SKID, St.LAND, St.BLOCK, St.AIR] \
+		or (state == St.AIRDASH and frame > 12)
+
+
+func would_block(hit: HitData, from_dir: int) -> bool:
+	if not can_guard_state():
+		return false
+	if state != St.BLOCK and not holding_back(from_dir):
+		return false
+	if airborne():
+		return true
+	var low_guard := buf.held(Controls.DOWN)
+	if hit.guard == "low":
+		return low_guard
+	if hit.guard == "high":
+		return not low_guard
+	return true
+
+
+func world_rect(r: Rect2) -> Rect2:
+	var x := pos.x + (r.position.x if facing > 0 else -r.position.x - r.size.x)
+	return Rect2(x, pos.y + r.position.y, r.size.x, r.size.y)
+
+
+func hurtboxes() -> Array:
+	var out: Array = []
+	var w: float = data.rig.get("hurt_w", 68.0)
+	var h: float = data.rig.get("hurt_h", 215.0)
+	var low := state == St.CROUCH or (state in [St.BLOCK, St.HIT] and crouching) \
+		or (state == St.ATTACK and move.id.begins_with("2"))
+	if state in [St.DOWN, St.KO]:
+		return out
+	if pos.y < GROUND - 0.01:
+		out.append(world_rect(Rect2(-w / 2, -h + 5, w, h - 45)))
+	elif low:
+		out.append(world_rect(Rect2(-w / 2 - 4, -h * 0.64, w + 8, h * 0.64)))
+	else:
+		out.append(world_rect(Rect2(-w / 2, -h, w, h)))
+	# Un normal extendido también expone el brazo: se puede castigar un fallo.
+	if state == St.ATTACK and move.kind == "normal" and frame >= move.startup \
+			and frame <= move.startup + move.active + 7 and not move.hits.is_empty():
+		var b: Rect2 = move.hits[0].boxes[0]
+		out.append(world_rect(Rect2(b.position.x, b.position.y + b.size.y * 0.2,
+			b.size.x * 0.55, b.size.y * 0.6)))
+	return out
+
+
+func hitboxes() -> Array:
+	var out: Array = []
+	if state == St.ATTACK:
+		var i := move.hit_index(frame)
+		if i >= 0 and not hits_done.has(i):
+			for b: Rect2 in move.hits[i].boxes:
+				out.append(world_rect(b))
+	return out
+
+
+func push_rect() -> Rect2:
+	var w: float = data.rig.get("push_w", 72.0)
+	if airborne():
+		return Rect2(pos.x - w / 2, pos.y - 190, w, 130)
+	return Rect2(pos.x - w / 2, pos.y - 190, w, 190)
+
+
+# --- Avance por frame --------------------------------------------------------
+
+func tick() -> void:
+	if hitstop > 0:
+		hitstop -= 1
+		if state == St.ATTACK:
+			_try_cancels(true)
+		return
+	frame += 1
+	if throw_protect > 0:
+		throw_protect -= 1
+	if guard_flash > 0:
+		guard_flash -= 1
+	match state:
+		St.INTRO, St.WIN:
+			vel.x *= 0.8
+			if airborne():
+				_fall(data.gravity)
+		St.IDLE, St.WALK, St.CROUCH, St.SKID: _ground_neutral()
+		St.RUN: _run()
+		St.PREJUMP: _prejump()
+		St.AIR: _air()
+		St.BACKDASH: _backdash()
+		St.AIRDASH: _airdash()
+		St.LAND: _land()
+		St.ATTACK: _attack()
+		St.BLOCK: _block()
+		St.HIT: _hit()
+		St.AIR_HIT: _air_hit()
+		St.DOWN: _down()
+		St.WAKEUP:
+			vel.x = 0
+			if frame >= 16:
+				throw_protect = 6
+				_to_neutral()
+		St.TECH: _tech()
+		St.GRAB: _grab()
+		St.THROWN: pass  # lo mueve quien agarra
+		St.KO: _ko()
+	pos += vel
+	if pos.y >= GROUND and vel.y >= 0.0:
+		pos.y = GROUND
+		_on_ground()
+
+
+func _fall(g: float) -> void:
+	vel.y = minf(vel.y + g, 22.0)
+
+
+func face_opponent() -> void:
+	if absf(opp.pos.x - pos.x) > 2.0:
+		facing = 1 if opp.pos.x > pos.x else -1
+
+
+func _to_neutral() -> void:
+	if airborne():
+		set_state(St.AIR)
+	else:
+		vel.y = 0
+		face_opponent()
+		set_state(St.CROUCH if buf.held(Controls.DOWN) else St.IDLE)
+
+
+func _change(s: int) -> void:
+	if state != s:
+		set_state(s)
+
+
+func _ground_neutral() -> void:
+	face_opponent()
+	if game.locked:
+		vel.x *= 0.7
+		_change(St.IDLE)
+		return
+	if _try_attack("ground"):
+		return
+	if buf.held(Controls.UP) :
+		_start_jump()
+		return
+	var dd := buf.dash_dir(facing)
+	if dd != 0 and not buf.held(Controls.DOWN):
+		buf.consume_dash()
+		if dd > 0:
+			set_state(St.RUN)
+			game.emit({"type": "dash", "pos": pos, "dir": facing})
+		else:
+			set_state(St.BACKDASH)
+			vel = Vector2(-facing * 13.0, 0)
+			game.emit({"type": "dash", "pos": pos, "dir": -facing})
+		return
+	if state == St.SKID and frame < 6:
+		vel.x *= 0.75
+		return
+	var x := buf.rel_x(facing)
+	if buf.held(Controls.DOWN):
+		vel.x *= 0.6
+		_change(St.CROUCH)
+	elif x != 0:
+		vel.x = facing * (data.walk_f if x > 0 else -data.walk_b)
+		_change(St.WALK)
+	else:
+		vel.x *= 0.6
+		_change(St.IDLE)
+
+
+func _run() -> void:
+	vel.x = facing * minf(data.run_speed, 6.0 + frame * 0.9)
+	if game.locked:
+		set_state(St.SKID)
+		return
+	if _try_attack("ground"):
+		return
+	if buf.held(Controls.UP):
+		_start_jump()
+		return
+	if frame % 9 == 1:
+		game.emit({"type": "step", "pos": pos, "dir": facing})
+	var keep := buf.rel_x(facing) > 0 or buf.held(Controls.DASH)
+	if (not keep and frame >= 8) or buf.rel_x(facing) < 0 or buf.held(Controls.DOWN):
+		set_state(St.SKID)
+	elif signf(opp.pos.x - pos.x) != facing:
+		set_state(St.SKID)
+
+
+func _start_jump() -> void:
+	jump_dir = buf.rel_x(facing) * facing
+	jump_momentum = vel.x if signf(vel.x) == jump_dir else 0.0
+	buf.up_age = 99
+	set_state(St.PREJUMP)
+
+
+func _prejump() -> void:
+	vel.x *= 0.7
+	if frame >= PREJUMP:
+		var vx := jump_dir * data.jump_vx
+		if absf(jump_momentum) > data.jump_vx:
+			vx = jump_momentum * 0.9
+		air_jumps = data.air_jumps
+		air_dashes = data.air_dashes
+		set_state(St.AIR)
+		vel = Vector2(vx, -data.jump_vy)
+		game.emit({"type": "jump", "pos": pos})
+
+
+func _air() -> void:
+	_fall(data.gravity)
+	if game.locked:
+		return
+	if _try_attack("air"):
+		return
+	_try_air_options()
+
+
+func _try_air_options() -> bool:
+	if buf.up_age <= 5 and air_jumps > 0 and frame > 1:
+		buf.up_age = 99
+		air_jumps -= 1
+		var jx := buf.rel_x(facing) * facing
+		face_opponent()
+		set_state(St.AIR)
+		vel = Vector2(jx * data.jump_vx, -data.jump_vy * 0.88)
+		game.emit({"type": "airjump", "pos": pos})
+		return true
+	var dd := buf.dash_dir(facing)
+	if dd != 0 and air_dashes > 0 and pos.y < -46.0:
+		buf.consume_dash()
+		air_dashes -= 1
+		set_state(St.AIRDASH)
+		jump_dir = dd
+		vel = Vector2(facing * dd * data.airdash_speed * (1.0 if dd > 0 else 0.85), 0)
+		game.emit({"type": "airdash", "pos": pos + Vector2(0, -100), "dir": facing * dd})
+		return true
+	return false
+
+
+func _airdash() -> void:
+	vel.y = 0
+	vel.x *= 0.985
+	var dur := 17 if jump_dir > 0 else 13
+	if frame >= 5 and _try_attack("air"):
+		return
+	if frame >= dur:
+		vel.x *= 0.6
+		set_state(St.AIR)
+
+
+func _backdash() -> void:
+	vel.x *= 0.9
+	if frame >= 20:
+		_to_neutral()
+
+
+func _land() -> void:
+	vel.x *= 0.6
+	if frame >= landing_lag:
+		_to_neutral()
+	elif landing_lag <= 4 and frame >= 2:
+		_try_attack("ground")
+
+
+func _on_ground() -> void:
+	match state:
+		St.AIR, St.AIRDASH:
+			vel.y = 0
+			landing_lag = 3
+			face_opponent()
+			set_state(St.LAND)
+			game.emit({"type": "land", "pos": pos})
+		St.ATTACK:
+			if vel.y > 0.0 or move.air:
+				vel.y = 0
+				if move.air or not move.motion.is_empty():
+					if move.air or frame > move.startup + move.active:
+						landing_lag = move.landing
+						set_state(St.LAND)
+						game.emit({"type": "land", "pos": pos})
+		St.BLOCK:
+			vel.y = 0
+		St.AIR_HIT:
+			if bounce_ground and not bounced:
+				bounced = true
+				bounce_ground = false
+				vel = Vector2(vel.x * 0.6, -15.0)
+				stun = maxi(stun, 24)
+				game.emit({"type": "slam", "pos": pos})
+			else:
+				vel = Vector2(vel.x * 0.4, 0)
+				if hp <= 0:
+					set_state(St.KO)
+				else:
+					set_state(St.DOWN)
+				game.emit({"type": "slam", "pos": pos})
+		St.TECH, St.INTRO, St.WIN, St.KO:
+			vel.y = 0
+
+
+# --- Ataques -----------------------------------------------------------------
+
+func _try_attack(where: String) -> bool:
+	var id := _wanted_move(where)
+	if id == "" or not _can_afford(id):
+		return false
+	start_move(id)
+	return true
+
+
+func _can_afford(id: String) -> bool:
+	return meter >= data.moves[id].cost
+
+
+var _simple := false
+
+## Traduce el buffer de entrada a un identificador de movimiento (o "").
+func _wanted_move(where: String) -> String:
+	_simple = false
+	var air := where == "air"
+	var l := buf.pressed(Controls.L)
+	var m := buf.pressed(Controls.M)
+	var h := buf.pressed(Controls.H)
+	var main: int = Controls.H if h else (Controls.M if m else Controls.L)
+	if buf.pressed(Controls.S):
+		main = Controls.S
+	var down := buf.pressed_down(main)
+	var x := buf.pressed_x(main, facing)
+	if main == Controls.S:
+		_simple = true
+		if air:
+			return "j236"
+		if down and meter >= data.moves["super"].cost:
+			_simple = false
+			return "super"
+		if x > 0: return "623M"
+		if x < 0: return "214M"
+		return "236M"
+	if not (l or m or h):
+		if not air and buf.pressed(Controls.THROW):
+			return "throw"
+		return ""
+	var strength := "H" if h else ("M" if m else "L")
+	var mot := buf.pressed_motion(main, facing)
+	if mot == "super" and not air and meter >= data.moves["super"].cost:
+		return "super"
+	if air:
+		if mot in ["236", "214", "super"]:
+			return "j236"
+		return "j" + strength
+	if l and m and not h:
+		return "throw"
+	if mot == "super":
+		mot = "236"
+	if mot != "":
+		return mot + strength
+	if down:
+		return "2" + strength
+	if strength == "H" and x > 0:
+		return "6H"
+	return "5" + strength
+
+
+func start_move(id: String) -> void:
+	var keep_vel := vel
+	damage_scale = SIMPLE_SCALE if _simple else 1.0
+	_simple = false
+	var was_ground := not airborne()
+	if was_ground:
+		face_opponent()
+	set_state(St.ATTACK)
+	move = data.moves[id]
+	contact = ""
+	hits_done = {}
+	meter -= move.cost
+	vel = keep_vel
+	if was_ground:
+		vel.x *= 0.55
+	buf.consume_attacks()
+	game.emit({"type": "move", "id": id, "pos": pos, "fighter": index, "sound": move.sound})
+
+
+func _attack() -> void:
+	var m := move
+	if m.motion.has(frame):
+		var v: Vector2 = m.motion[frame]
+		vel = Vector2(v.x * facing, v.y)
+	elif airborne() or vel.y < 0.0:
+		if frame > m.float_until:
+			_fall(data.gravity)
+	else:
+		vel.x *= m.friction
+	if m.stop_on_contact and contact != "" and not airborne():
+		vel.x *= 0.4
+	if m.flash == frame:
+		game.super_flash(self)
+	if m.projectile.get("frame", -1) == frame:
+		game.spawn_projectile(self, m.projectile)
+	if m.hit_index(frame) >= 0 and m.hit_index(frame - 1) < 0:
+		game.emit({"type": "swing", "pos": pos, "fighter": index, "sound": m.sound})
+	if m.kind == "throw":
+		if frame >= m.startup and frame < m.startup + m.active:
+			_attempt_throw()
+			if state != St.ATTACK:
+				return
+	elif m.kind == "normal" and not m.air and frame <= 3 and _wanted_throw():
+		start_move("throw")  # el segundo botón del agarre llegó un pelín tarde
+		return
+	if _try_cancels(false):
+		return
+	if frame >= m.total():
+		if airborne():
+			set_state(St.AIR)
+			frame = 6
+		else:
+			_to_neutral()
+
+
+func _wanted_throw() -> bool:
+	return (buf.held(Controls.L) and buf.held(Controls.M)
+		and (buf.age[Controls.L] <= 4 or buf.age[Controls.M] <= 4))
+
+
+func _try_cancels(in_hitstop: bool) -> bool:
+	if game.locked:
+		return false
+	# Corte de Tinta (roman cancel): cancela cualquier ataque que haya conectado.
+	var ink := buf.pressed(Controls.CANCEL) or (buf.held(Controls.M) and buf.held(Controls.H)
+		and buf.pressed(Controls.M, 3) and buf.pressed(Controls.H, 3))
+	if ink and contact != "" and meter >= CANCEL_COST and move.kind != "super":
+		meter -= CANCEL_COST
+		buf.consume_attacks()
+		hitstop = 0
+		game.ink_cancel(self)
+		if airborne():
+			air_dashes = maxi(air_dashes, 1)
+			vel = Vector2(vel.x * 0.4, -7.0)
+			set_state(St.AIR)
+		else:
+			vel.x = 0
+			_to_neutral()
+		return true
+	if in_hitstop or contact == "":
+		return false
+	var want := _wanted_move("air" if airborne() else "ground")
+	if want != "" and want != "throw" and _can_afford(want):
+		var target: Move = data.moves[want]
+		var ok := false
+		match target.kind:
+			"normal": ok = want in move.gatling
+			"special": ok = move.special_cancel
+			"super": ok = move.special_cancel or move.super_cancel
+		if ok:
+			start_move(want)
+			return true
+	if move.jump_cancel and buf.up_age <= 8:
+		if airborne():
+			return _try_air_options()
+		_start_jump()
+		return true
+	return false
+
+
+func on_contact(i: int, result: String) -> void:
+	hits_done[i] = true
+	if result == "hit" or contact == "":
+		contact = result
+
+
+# --- Agarres -----------------------------------------------------------------
+
+func _attempt_throw() -> void:
+	var o := opp
+	if absf(o.pos.x - pos.x) > THROW_RANGE or o.airborne() or airborne():
+		return
+	if o.invulnerable() or o.in_hitstun() or o.throw_protect > 0 \
+			or o.state in [St.BLOCK, St.PREJUMP, St.BACKDASH]:
+		return
+	var back := buf.rel_x(facing) < 0
+	set_state(St.GRAB)
+	vel = Vector2.ZERO
+	back_tech = -1 if back else 1
+	o.set_state(St.THROWN)
+	o.facing = -facing
+	o.vel = Vector2.ZERO
+	o.hitstop = 0
+	game.emit({"type": "grab", "pos": (pos + o.pos) / 2 + Vector2(0, -130)})
+
+
+func _grab() -> void:
+	vel.x = 0
+	var o := opp
+	if o.state != St.THROWN:
+		_to_neutral()
+		return
+	if frame <= THROW_TECH and (o.buf.pressed(Controls.THROW)
+			or (o.buf.pressed(Controls.L) and o.buf.pressed(Controls.M))):
+		o.buf.consume_attacks()
+		for f: Fighter in [self, o]:
+			f.set_state(St.TECH)
+			f.vel = Vector2(-f.facing * 11.0, 0)
+		game.emit({"type": "throw_tech", "pos": (pos + o.pos) / 2 + Vector2(0, -130)})
+		return
+	if frame == THROW_TECH + 1 and back_tech < 0:
+		facing = -facing
+		o.facing = -facing
+	if frame > THROW_TECH and frame < THROW_TIME:
+		var t := float(frame - THROW_TECH) / (THROW_TIME - THROW_TECH)
+		var target := game.clamp_x(pos.x + facing * 78.0)
+		o.pos.x = lerpf(o.pos.x, target, 0.5)
+		o.pos.y = -280.0 * t * (1.0 - t * 0.85) * 0.95
+	if frame == THROW_TIME:
+		var h := HitData.make({"damage": data.throw_damage, "level": 4, "launch": Vector2(7.5, -11),
+			"knockdown": true, "proration": 0.6, "element": data.rig.element})
+		o.pos.y = -20
+		o.set_state(St.AIR_HIT)
+		o.apply_hit(h, self, facing, 1.0, o.pos + Vector2(0, -90))
+	if frame >= THROW_TIME + 18:
+		_to_neutral()
+
+
+# --- Recibir golpes ----------------------------------------------------------
+
+## Resuelve un golpe. Devuelve "hit", "block" o "armor".
+func receive(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector2) -> String:
+	# dir: hacia dónde empuja el golpe
+	if would_block(hit, -dir):
+		_apply_block(hit, attacker, dir, scale, at)
+		return "block"
+	if state == St.ATTACK and move.armored_at(frame) and hit.level < 5:
+		var dmg := int(hit.damage * scale * 0.5)
+		hp = maxi(1, hp - dmg)
+		hitstop = hit.hitstop()
+		game.emit({"type": "armor", "pos": at})
+		return "armor"
+	apply_hit(hit, attacker, dir, scale, at)
+	return "hit"
+
+
+func _apply_block(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector2) -> void:
+	var air := airborne()
+	crouching = buf.held(Controls.DOWN) and not air
+	set_state(St.BLOCK)
+	facing = -dir
+	stun = hit.blockstun() + (4 if air else 0)
+	vel.x = dir * hit.push * (0.8 if not air else 0.6)
+	if air:
+		vel.y = minf(vel.y, -3.0)
+	hitstop = hit.hitstop()
+	guard_flash = 8
+	var chip := int(hit.damage * hit.chip * scale)
+	hp = maxi(1, hp - chip)
+	gain_meter(hit.damage * 0.05)
+	attacker.gain_meter(hit.damage * 0.06)
+	game.emit({"type": "block", "pos": at, "element": hit.element, "level": hit.level})
+
+
+func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector2) -> void:
+	var was_air := airborne() or state == St.AIR_HIT
+	var was_crouch := state == St.CROUCH or (state in [St.HIT, St.BLOCK] and crouching)
+	var counter := state == St.ATTACK
+	if combo_hits == 0:
+		counter_hit = counter
+		combo_prorate = hit.proration
+	combo_hits += 1
+	# Escalado: cada golpe del combo hace un 9% menos, con suelo del 25%.
+	var prorate := maxf(0.25, (combo_prorate if combo_hits > 1 else 1.0) * _decay(combo_hits - 1))
+	var dmg := maxi(1, int(round(hit.damage * scale * prorate * (1.1 if counter else 1.0))))
+	combo_damage += dmg
+	hp -= dmg
+	if game.training:
+		hp = maxi(hp, 1)
+	hp = maxi(hp, 0)
+	if not (attacker.state == St.ATTACK and attacker.move.kind == "super"):
+		attacker.gain_meter(hit.damage * 0.11 * attacker.data.meter_gain)
+	gain_meter(hit.damage * 0.05)
+	facing = -dir
+	hitstop = hit.hitstop() + (4 if counter else 0)
+	bounced = false if combo_hits == 1 else bounced
+	hard_down = hit.knockdown
+	var ko := hp <= 0
+	if was_air or hit.launch != Vector2.ZERO or ko:
+		var v := hit.launch if not was_air or hit.launch != Vector2.ZERO else hit.air_launch
+		if ko and v == Vector2.ZERO:
+			v = Vector2(8, -13)
+		set_state(St.AIR_HIT)
+		vel = Vector2(dir * v.x, v.y)
+		if pos.y >= GROUND:
+			pos.y = -1.0
+		# El tiempo sin recuperación mengua para que no existan infinitos.
+		var decay := clampf(1.0 - combo_hits * 0.045, 0.2, 1.0)
+		stun = int((hit.hitstun() + 14 + hit.untech_bonus + (8 if counter else 0)) * decay)
+		bounce_ground = hit.ground_bounce and not bounced
+		bounce_wall = hit.wall_bounce
+	else:
+		set_state(St.HIT)
+		crouching = was_crouch
+		stun = maxi(7, hit.hitstun() + (4 if counter else 0) - int(maxf(0, combo_hits - 6)))
+		vel.x = dir * hit.push
+	if combo_hits == 1 and counter:
+		game.emit({"type": "counter", "pos": at, "fighter": attacker.index})
+	game.emit({"type": "hit", "pos": at, "element": hit.element, "level": hit.level,
+		"dir": dir, "damage": dmg, "fighter": index, "ko": ko})
+
+
+## 0.91^n con multiplicaciones: pow() puede variar entre sistemas y rompería el online.
+static func _decay(n: int) -> float:
+	var out := 1.0
+	for i in mini(n, 40):
+		out *= 0.91
+	return out
+
+
+func gain_meter(v: float) -> void:
+	meter = clampf(meter + v, 0.0, MAX_METER)
+
+
+func _block() -> void:
+	if airborne():
+		_fall(data.gravity)
+	else:
+		vel.x *= 0.84
+		vel.y = 0
+		crouching = buf.held(Controls.DOWN)
+	if frame >= stun:
+		throw_protect = 5
+		_to_neutral()
+
+
+func _hit() -> void:
+	vel.x *= 0.84
+	if frame >= stun:
+		throw_protect = 5
+		clear_combo()
+		_to_neutral()
+
+
+func _air_hit() -> void:
+	_fall(0.92 + minf(combo_hits * 0.035, 0.5))
+	vel.x *= 0.99
+	if bounce_wall and absf(pos.x) >= Match.WALL - 42.0:
+		bounce_wall = false
+		vel = Vector2(-signf(pos.x) * 5.0, -13.0)
+		stun = maxi(stun, frame + 26)
+		game.emit({"type": "slam", "pos": pos + Vector2(0, -90), "wall": true})
+	if hp > 0 and frame >= stun and not hard_down and pos.y < -30.0:
+		var pressing := false
+		for b in [Controls.L, Controls.M, Controls.H, Controls.S, Controls.DASH]:
+			pressing = pressing or buf.held(b)
+		if pressing:
+			back_tech = buf.rel_x(facing) * facing
+			buf.consume_attacks()
+			clear_combo()
+			set_state(St.TECH)
+			vel = Vector2(back_tech * 7.0, -11.0)
+			air_jumps = 1
+			air_dashes = 1
+			game.emit({"type": "tech", "pos": pos + Vector2(0, -100)})
+
+
+func _down() -> void:
+	vel.x *= 0.8
+	if frame == 1:
+		clear_combo()
+	if frame >= (26 if hard_down else 18):
+		hard_down = false
+		face_opponent()
+		set_state(St.WAKEUP)
+
+
+func _tech() -> void:
+	if airborne():
+		_fall(data.gravity * 0.9)
+		if frame >= 14:
+			set_state(St.AIR)
+	else:
+		vel.x *= 0.88
+		if frame >= 16:
+			_to_neutral()
+
+
+func _ko() -> void:
+	vel.x *= 0.85
+	if airborne():
+		_fall(data.gravity)

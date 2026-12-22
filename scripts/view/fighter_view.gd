@@ -1,0 +1,326 @@
+class_name FighterView
+extends Node2D
+## Representa a un Fighter: elige la animación, interpola poses, simula la capa
+## y pinta la estela de la espada. Solo lee el estado del combate.
+
+const TRAIL_LIFE := 7.0
+const CAPE_NODES := 7
+
+var f: Fighter
+var puppet: Puppet
+var pose := {}
+var from_pose := {}
+var serial := -1
+var anim_id := ""
+var clock := 0
+var trail: Array = []            # [medio, punta, edad]
+var last_pos := Vector2.ZERO
+var last_t := 0.0
+var _offset := 0.0
+var cape: Array[Vector2] = []
+var cape_prev: Array[Vector2] = []
+var ghosts: Array = []           # [pose, xform, edad]
+var tint := 0.0
+var tint_col := Color.WHITE
+
+
+func setup(fighter: Fighter, palette: int) -> void:
+	f = fighter
+	puppet = Puppet.new(self, f.data, palette)
+	pose = f.data.anims.idle.keys[0][1].duplicate()
+	from_pose = pose
+	last_pos = f.pos
+
+
+func _anim_for() -> String:
+	match f.state:
+		Fighter.St.INTRO: return "intro"
+		Fighter.St.WIN: return "win"
+		Fighter.St.WALK: return "walk_f" if f.vel.x * f.facing >= 0 else "walk_b"
+		Fighter.St.CROUCH: return "crouch"
+		Fighter.St.PREJUMP: return "prejump"
+		Fighter.St.AIR: return "jump_up" if f.vel.y < -3.0 else "jump_fall"
+		Fighter.St.RUN: return "run"
+		Fighter.St.SKID: return "skid"
+		Fighter.St.BACKDASH: return "backdash"
+		Fighter.St.AIRDASH: return "airdash_f" if f.jump_dir > 0 else "airdash_b"
+		Fighter.St.LAND: return "land"
+		Fighter.St.ATTACK: return f.move.anim
+		Fighter.St.BLOCK:
+			if f.airborne(): return "block_air"
+			return "block_crouch" if f.crouching else "block_stand"
+		Fighter.St.HIT: return "hurt_low" if f.crouching else "hurt"
+		Fighter.St.AIR_HIT: return "air_hurt"
+		Fighter.St.DOWN: return "down"
+		Fighter.St.KO: return "air_hurt" if f.airborne() else "down"
+		Fighter.St.WAKEUP: return "wakeup"
+		Fighter.St.TECH: return "tech" if f.airborne() else "skid"
+		Fighter.St.GRAB: return "grab"
+		Fighter.St.THROWN: return "thrown"
+	return "idle"
+
+
+static func mix(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
+	var out := {}
+	for k: String in b:
+		if b[k] is String:
+			out[k] = b[k] if t > 0.4 else a[k]
+		else:
+			out[k] = lerp(a[k], b[k], t)
+	return out
+
+
+static func ease_t(kind: String, t: float) -> float:
+	match kind:
+		"o": return 1.0 - pow(1.0 - t, 3.0)
+		"i": return t * t
+		"h": return 1.0 if t >= 1.0 else 0.0
+	return t * t * (3.0 - 2.0 * t)
+
+
+func sample(anim: Dictionary, t: float) -> Dictionary:
+	var keys: Array = anim.keys
+	if anim.has("loop"):
+		var lt := fposmod(t, float(anim.loop))
+		var out: Dictionary = keys[-1][1]
+		for i in range(1, keys.size()):
+			if lt <= keys[i][0]:
+				var a: Array = keys[i - 1]
+				out = mix(a[1], keys[i][1], ease_t(keys[i][2], (lt - a[0]) / float(keys[i][0] - a[0])))
+				break
+		# Entrada suave al bucle desde la pose anterior
+		return mix(_unwrapped(from_pose, out), out, ease_t("o", t / 6.0)) if t < 6.0 else out
+	var pt := 0.0
+	var pp: Dictionary = _unwrapped(from_pose, keys[0][1])
+	for k: Array in keys:
+		if t < k[0]:
+			return mix(pp, k[1], ease_t(k[2], (t - pt) / (k[0] - pt)))
+		pt = k[0]
+		pp = k[1]
+	return pp
+
+
+func _unwrapped(p: Dictionary, target: Dictionary) -> Dictionary:
+	var out := p.duplicate()
+	out.sw = Anims.near(p.sw, target.sw)
+	out.rot = Anims.near(p.rot, target.rot)
+	return out
+
+
+## Se llama una vez por frame de juego, después de Match.tick().
+func step(frozen: bool) -> void:
+	clock += 1
+	var id := _anim_for()
+	var looping: bool = f.data.anims[id].has("loop")
+	if id == anim_id and looping:
+		if f.state_serial != serial:
+			_offset = f.frame - last_t - 1.0   # el bucle continúa sin saltos
+	elif id != anim_id or f.state_serial != serial:
+		if f.state == Fighter.St.TECH or anim_id == "tech":
+			pose.rot = 0.0
+		from_pose = pose
+		last_t = 0.0
+		_offset = 0.0 if f.state == Fighter.St.ATTACK else float(f.frame)
+		anim_id = id
+	serial = f.state_serial
+	var t := float(f.frame) - _offset
+	var anim: Dictionary = f.data.anims[id]
+	# La respiración va animada "a doses", como el celuloide.
+	var before := pose
+	pose = sample(anim, floorf(t / 2.0) * 2.0 if id in ["idle", "crouch"] else t)
+	_step_trail(anim, t, before, frozen)
+	_step_cape(frozen)
+	if not frozen and f.hitstop == 0:
+		for g in ghosts:
+			g[2] += 1
+		ghosts = ghosts.filter(func(g: Array) -> bool: return g[2] < 12)
+		var fast: bool = f.state == Fighter.St.AIRDASH or (f.state == Fighter.St.ATTACK and f.move.kind != "normal" and absf(f.vel.x) + absf(f.vel.y) > 11.0)
+		if fast and f.frame % 3 == 1:
+			ghosts.append([pose, xform(), 0])
+	tint = maxf(0.0, tint - 0.12)
+	self_modulate = Color.WHITE.lerp(tint_col * 2.4, tint * 0.8)
+	last_pos = f.pos
+	last_t = t
+	queue_redraw()
+
+
+func xform() -> Transform2D:
+	var shake := Vector2.ZERO
+	if f.hitstop > 0 and (f.in_hitstun() or f.state == Fighter.St.BLOCK):
+		shake = Vector2((4.0 if clock % 4 < 2 else -4.0), 0)
+	return puppet.body_xform(pose, f.pos + shake, f.facing)
+
+
+func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) -> void:
+	# Al conectar empieza el hitstop, pero falta pintar el último tramo del arco.
+	if frozen or (f.hitstop > 0 and t <= last_t):
+		return
+	for e in trail:
+		e[2] += 1.0
+	trail = trail.filter(func(e: Array) -> bool: return e[2] < TRAIL_LIFE)
+	if f.state != Fighter.St.ATTACK or f.move.id in ["5L", "2L", "jL", "throw", "214L"]:
+		return
+	var m := f.move
+	if m.id == "super" and f.data.key == "aurelio":
+		return
+	if t < m.startup - 2 or t > m.startup + mini(m.active, 8) + 1:
+		return
+	for i in 8:
+		var u := (i + 1) / 8.0
+		var p := sample(anim, lerpf(last_t, t, u))
+		var x := puppet.body_xform(p, last_pos.lerp(f.pos, u), f.facing)
+		var b := puppet.blade(p, x)
+		trail.append([b[0], b[1], 1.0 - u])
+
+
+func _step_cape(frozen: bool) -> void:
+	var x := xform()
+	var back := Vector2(-14, 6) if f.data.key == "aurelio" else Vector2(-24, 4)
+	var top := x * (puppet.shoulder(pose) + back)
+	var seg := 17.0 if f.data.key == "aurelio" else 20.0
+	if cape.is_empty():
+		for i in CAPE_NODES:
+			cape.append(top + Vector2(-f.facing * i * 5.0, i * seg))
+		cape_prev = cape.duplicate()
+	if frozen or f.hitstop > 0:
+		var shift := top - cape[0]
+		for i in CAPE_NODES:
+			cape[i] += shift
+			cape_prev[i] += shift
+		return
+	var wind := Vector2(-f.facing * (0.5 + 0.35 * sin(clock * 0.07)), 1.1)
+	for i in range(1, CAPE_NODES):
+		var v := (cape[i] - cape_prev[i]) * 0.86
+		cape_prev[i] = cape[i]
+		cape[i] += v + wind + Vector2(-f.facing * 0.25 * sin(clock * 0.16 - i * 0.8), 0)
+	cape[0] = top
+	for it in 4:
+		for i in range(1, CAPE_NODES):
+			var d := cape[i] - cape[i - 1]
+			var l := maxf(d.length(), 0.01)
+			var fix := d * ((l - seg) / l)
+			if i > 1:
+				cape[i - 1] += fix * 0.4
+				cape[i] -= fix * 0.6
+			else:
+				cape[i] -= fix
+		for i in range(1, CAPE_NODES):
+			cape[i].y = minf(cape[i].y, -4.0 - (CAPE_NODES - i) * 0.5)
+
+
+func flash(col: Color, amount := 1.0) -> void:
+	tint_col = col
+	tint = amount
+
+
+func _draw() -> void:
+	if f == null:
+		return
+	# Sombra en el suelo
+	var k := clampf(1.0 + f.pos.y / 700.0, 0.35, 1.0)
+	Ink.disc(self, Vector2(f.pos.x, 6), Vector2(66 * k * puppet.rig.scale, 11 * k), Color(0.1, 0.07, 0.08, 0.42 * k))
+	var elem: Color = puppet.pal.glow
+	for g: Array in ghosts:
+		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.WALL_C, 0.35 + 0.65 * g[2] / 12.0))
+	# Halo de invencibilidad / armadura
+	if f.state == Fighter.St.ATTACK and (f.move.armored_at(f.frame) or f.move.invuln_at(f.frame, false)):
+		_silhouette(pose, xform(), elem.lightened(0.25), 22.0)
+	_draw_cape()
+	puppet.draw(pose, xform(), clock)
+	_draw_trail()
+
+
+## Silueta simplificada para estelas de movimiento, halos y destellos.
+func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void:
+	draw_set_transform_matrix(x)
+	var sh := puppet.shoulder(p)
+	var hip: Vector2 = p.hip
+	var w: float = 48.0 if f.data.key == "aurelio" else 66.0
+	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
+	Ink.dot(self, sh, (w + grow) * 0.5, col)
+	Ink.dot(self, hip, (w + grow) * 0.5, col)
+	Ink.dot(self, sh + Vector2(0, -puppet.rig.neck).rotated(deg_to_rad(p.lean) * 0.8), 34.0 + grow * 0.5, col)
+	for q: Vector2 in [p.ff, p.fb]:
+		draw_polyline(PackedVector2Array([hip, q + Vector2(0, -8)]), col, 24.0 + grow * 0.6)
+	var h: Vector2 = sh + p.hf
+	draw_line(sh, h, col, 20.0 + grow * 0.6)
+	draw_line(h, h + Vector2.from_angle(deg_to_rad(p.sw)) * puppet.rig.blade_to * p.sl, col, (16.0 if f.data.key == "aurelio" else 44.0) + grow * 0.5)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw_cape() -> void:
+	if cape.is_empty():
+		return
+	var dark := f.data.key == "morvane"
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in CAPE_NODES:
+		var a := cape[maxi(0, i - 1)]
+		var b := cape[mini(CAPE_NODES - 1, i + 1)]
+		var n := (b - a).normalized().orthogonal() * f.facing
+		var u := float(i) / (CAPE_NODES - 1)
+		var w := lerpf(13.0, 31.0, sqrt(u)) if not dark else lerpf(20.0, 41.0, sqrt(u))
+		w += sin(clock * 0.12 + i) * 2.0 * u
+		left.append(cape[i] + n * w)
+		right.append(cape[i] - n * w)
+	var pal := puppet.pal
+	for i in CAPE_NODES - 1:
+		var q := [left[i], left[i + 1], right[i + 1], right[i]]
+		for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+			draw_primitive(PackedVector2Array([q[tri[0]], q[tri[1]], q[tri[2]]]), PackedColorArray([pal.cape, pal.cape, pal.cape]), PackedVector2Array())
+		# Pliegue interior
+		var m0 := left[i].lerp(right[i], 0.62)
+		var m1 := left[i + 1].lerp(right[i + 1], 0.62)
+		for tri2: Array in [[m0, m1, right[i + 1]], [m0, right[i + 1], right[i]]]:
+			draw_primitive(PackedVector2Array(tri2), PackedColorArray([pal.cape_in, pal.cape_in, pal.cape_in]), PackedVector2Array())
+	# Bajo: ondas nobles o jirones
+	var hem := PackedVector2Array()
+	var dir := (cape[-1] - cape[-2]).normalized()
+	var parts := 6 if dark else 4
+	for i in range(0, parts * 2 + 1):
+		var u := float(i) / (parts * 2)
+		var e := left[-1].lerp(right[-1], u)
+		var out := (22.0 + 9.0 * Ink.noise(i)) if dark else 2.0
+		hem.append(e + dir * (out if i % 2 else 0.0))
+	for i in range(1, hem.size() - 1, 2):
+		var col: Color = pal.cape if float(i) / hem.size() < 0.6 else pal.cape_in
+		draw_primitive(PackedVector2Array([hem[i - 1], hem[i], hem[i + 1]]), PackedColorArray([col, col, col]), PackedVector2Array())
+	var edge := left.duplicate()
+	edge.append_array(hem)
+	var r2 := right.duplicate()
+	r2.reverse()
+	edge.append_array(r2)
+	Ink.stroke(self, edge, 5.0, Ink.INK, false)
+	if not dark:
+		draw_polyline(PackedVector2Array([left[-1] - dir * 9, right[-1] - dir * 9]), pal.trim, 4.0)
+
+
+func _draw_trail() -> void:
+	if trail.size() < 3:
+		return
+	var dark := f.data.key == "morvane"
+	var glow: Color = puppet.pal.glow
+	var core: Color = Color("fff7dc") if not dark else Color("2a1236")
+	var tips := PackedVector2Array()
+	for i in trail.size():
+		var e: Array = trail[i]
+		var k := 1.0 - float(e[2]) / TRAIL_LIFE
+		tips.append(e[1])
+		if i == 0:
+			continue
+		var p: Array = trail[i - 1]
+		var pk := 1.0 - float(p[2]) / TRAIL_LIFE
+		if e[1].distance_to(p[1]) > 260.0:
+			continue
+		_quad((p[1] as Vector2).lerp(p[0], pk), p[1], (e[1] as Vector2).lerp(e[0], k), e[1], Color(glow, 0.88 * pk), Color(glow, 0.88 * k))
+		_quad((p[1] as Vector2).lerp(p[0], pk * 0.45), p[1], (e[1] as Vector2).lerp(e[0], k * 0.45), e[1], Color(core, 0.95 * pk), Color(core, 0.95 * k))
+	for i in range(1, tips.size()):
+		if tips[i].distance_to(tips[i - 1]) < 260.0:
+			var k := 1.0 - float(trail[i][2]) / TRAIL_LIFE
+			draw_line(tips[i - 1], tips[i], Color(Ink.INK, minf(1.0, k * 1.6)), 5.5 * k + 1.0)
+			Ink.dot(self, tips[i], (5.5 * k + 1.0) / 2.0, Color(Ink.INK, minf(1.0, k * 1.6)))
+
+
+func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, c0: Color, c1: Color) -> void:
+	draw_primitive(PackedVector2Array([a, b, d]), PackedColorArray([c0, c0, c1]), PackedVector2Array())
+	draw_primitive(PackedVector2Array([a, d, c]), PackedColorArray([c0, c1, c1]), PackedVector2Array())

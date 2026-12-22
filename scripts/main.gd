@@ -1,0 +1,238 @@
+extends Node
+## Flujo del juego: portada -> selección -> combate, con transición en iris.
+
+var menu := Menu.new()
+var battle: Battle
+var film_mat := ShaderMaterial.new()
+var iris := Iris.new()
+var mode := "cpu"
+var last_pair := ["aurelio", "morvane"]
+var net := Online.new()
+var queued: Array = []           # inicio online a la espera de que acabe la transición
+var prev := [0, 0]
+var prev_keys := {}
+
+
+class Iris extends Control:
+	## Cierre circular de los cortos animados clásicos.
+	var r := 0.0
+	var target := 800.0
+	var center := Vector2(640, 380)
+	var action := Callable()
+
+	func go(at: Vector2, a: Callable) -> void:
+		if action.is_valid():
+			return
+		center = at
+		action = a
+		target = 0.0
+
+	## Remata al instante una transición a medias.
+	func finish() -> void:
+		if action.is_valid():
+			var a := action
+			action = Callable()
+			target = 850.0
+			a.call()
+
+	func busy() -> bool:
+		return action.is_valid()
+
+	func _process(d: float) -> void:
+		r = move_toward(r, target, d * 1900.0)
+		if r <= 0.0 and action.is_valid():
+			var a := action
+			action = Callable()
+			target = 850.0
+			a.call()
+		queue_redraw()
+
+	func _draw() -> void:
+		if r < 840.0:
+			draw_arc(center, r + 800.0, 0, TAU, 72, Color("120c0f"), 1600.0)
+
+
+func _ready() -> void:
+	var ui := CanvasLayer.new()
+	ui.layer = 20
+	add_child(ui)
+	ui.add_child(menu)
+	ui.add_child(iris)
+	menu.chosen.connect(_on_menu)
+	var top := CanvasLayer.new()
+	top.layer = 50
+	add_child(top)
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	film_mat.shader = load("res://shaders/retro_film.gdshader")
+	rect.material = film_mat
+	top.add_child(rect)
+	Sfx.music("title")
+	add_child(net)
+	net.status.connect(func(t: String, good: bool) -> void:
+		menu.net_text = t
+		menu.net_good = good
+		menu.net_address = net.address)
+	net.joined.connect(_net_joined)
+	net.picked.connect(_net_picked)
+	net.start_match.connect(func(_s: int, a: int, b: int) -> void: queued = [a, b])
+	net.to_select.connect(_net_select)
+	net.voted.connect(func() -> void: menu.rival_waiting = true)
+	net.left.connect(_net_left)
+
+
+func _edge(k: Key) -> bool:
+	var on := Input.is_physical_key_pressed(k)
+	var e: bool = on and not prev_keys.get(k, false)
+	prev_keys[k] = on
+	return e
+
+
+func _physics_process(_d: float) -> void:
+	var now := [Controls.read(0), Controls.read(1)]
+	var e := [now[0] & ~prev[0], now[1] & ~prev[1]]
+	prev = now
+	var enter := _edge(KEY_ENTER)
+	var esc := _edge(KEY_ESCAPE)
+	for p in Input.get_connected_joypads():
+		var st := Input.is_joy_button_pressed(p, JOY_BUTTON_START)
+		esc = esc or (st and not prev_keys.get("start%d" % p, false))
+		prev_keys["start%d" % p] = st
+	var f1 := _edge(KEY_F1)
+	var f2 := _edge(KEY_F2)
+	var f3 := _edge(KEY_F3)
+	if _edge(KEY_F11):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if iris.busy():
+		return
+	if not queued.is_empty():
+		last_pair = [Menu.ROSTER[queued[0]], Menu.ROSTER[queued[1]]]
+		queued = []
+		iris.go(Vector2(640, 380), start_battle)
+		return
+	if menu.visible:
+		menu.input(e[0], e[1], enter, esc)
+	elif battle:
+		if esc and not battle.over:
+			# En online el combate sigue: solo se dejan de leer mis botones.
+			battle.paused = mode != "online"
+			battle.deaf = true
+			menu.list_who = Menu.ROSTER.find(last_pair[net.side() if mode == "online" else 0])
+			menu.open("pause" if mode != "online" else "net_pause")
+		elif f1:
+			battle.fx.show_boxes = not battle.fx.show_boxes
+		elif battle.mode == "training":
+			if f2: battle.cycle_dummy()
+			if f3: battle.reset_positions()
+
+
+func _on_menu(what: String, value: Variant) -> void:
+	match what:
+		"mode":
+			mode = value
+			menu.online = false
+			menu.two_players = mode == "versus"
+			menu.picks = [0, 1]
+			iris.go(Vector2(640, 380), func() -> void: menu.open("select"))
+		"fight":
+			last_pair = value
+			iris.go(Vector2(640, 380), start_battle)
+		"resume":
+			menu.visible = false
+			battle.paused = false
+			battle.deaf = false
+		"restart": iris.go(Vector2(640, 420), start_battle)
+		"select":
+			iris.go(Vector2(640, 380), func() -> void:
+				_drop_battle()
+				menu.open("select"))
+		"title":
+			iris.go(Vector2(640, 380), func() -> void:
+				_drop_battle()
+				Sfx.music("title")
+				menu.open("title"))
+		"quit": get_tree().quit()
+		"net_host":
+			menu.net_address = ""
+			menu.net_text = ""
+			menu.net_locals = Online.local_addresses()
+			menu.open("hosting")
+			net.host(value)
+		"net_join": net.join(value)
+		"net_cancel":
+			net.close()
+			menu.open("online")
+		"net_pick": net.set_pick(menu.picks[net.side()], menu.locked[net.side()])
+		"net_rematch": net.vote_rematch()
+		"net_select": net.ask_select()
+		"net_leave":
+			net.close()
+			_on_menu("title", null)
+
+
+func _net_joined() -> void:
+	mode = "online"
+	menu.online = true
+	menu.side = net.side()
+	menu.two_players = true
+	menu.picks = [0, 1]
+	_net_select()
+
+
+func _net_select() -> void:
+	queued = []
+	iris.finish()
+	iris.go(Vector2(640, 380), func() -> void:
+		_drop_battle()
+		net.roll = null
+		menu.open("select")
+		_net_picked()
+		net.set_pick(menu.picks[net.side()], false))
+
+
+func _net_picked() -> void:
+	var r := 1 - net.side()
+	menu.picks[r] = net.rival_pick
+	menu.locked[r] = net.rival_locked
+
+
+func _net_left(reason: String) -> void:
+	queued = []
+	menu.net_text = reason
+	menu.net_good = false
+	if menu.visible and menu.screen in ["joining", "hosting"]:
+		return
+	iris.finish()
+	_drop_battle()
+	Sfx.music("title")
+	menu.open("notice")
+
+
+func _drop_battle() -> void:
+	if battle:
+		battle.queue_free()
+		battle = null
+	film_mat.set_shader_parameter("drama", 0.0)
+
+
+func start_battle() -> void:
+	_drop_battle()
+	menu.visible = false
+	battle = Battle.new()
+	battle.film = film_mat
+	add_child(battle)
+	battle.start(last_pair[0], last_pair[1], mode, menu.level)
+	battle.finished.connect(_on_finished)
+	if mode == "online":
+		net.roll = battle.go_online(net.side())
+		battle.hud.my_side = net.side()
+		menu.waiting = false
+		menu.rival_waiting = false
+	Sfx.music("fight")
+
+
+func _on_finished(w: int) -> void:
+	menu.winner_name = "EMPATE" if w < 0 else "GANA " + battle.game.fighters[w].data.display_name
+	menu.open("result")

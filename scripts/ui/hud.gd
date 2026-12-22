@@ -1,0 +1,254 @@
+class_name Hud
+extends Control
+## Marcadores del combate: vida, tiempo, tinta, combos y rótulos de cine mudo.
+
+const BAR_W := 452.0
+
+var b: Battle
+var ghost := [1.0, 1.0]
+var combo_show := [0, 0]         # golpes a mostrar para cada atacante
+var combo_dmg := [0, 0]
+var combo_age := [999, 999]
+var counter_age := [999, 999]
+var card := {}                   # rótulo central {text, sub, age, life}
+var net_info := ""
+var net_wait := false
+var my_side := -1                # marca "TÚ" en online
+var clock := 0
+var portraits: Array[Portrait] = []
+var hurt_shake := [0.0, 0.0]
+
+
+class Portrait extends Node2D:
+	## Retrato animado "a cuatros": se redibuja cada 4 frames o al cambiar de cara.
+	var f: Fighter
+	var side := 0
+	var puppet: Puppet
+	var face := ""
+	var clock := 0
+
+	func setup(fighter: Fighter, i: int, palette: int) -> void:
+		f = fighter
+		side = i
+		puppet = Puppet.new(self, f.data, palette)
+		position = Vector2(66 if i == 0 else 1214, 62)
+
+	func step(t: int) -> void:
+		var now := "calm" if f.data.key == "aurelio" else "smug"
+		if f.in_hitstun(): now = "hurt"
+		elif f.state in [Fighter.St.KO, Fighter.St.DOWN]: now = "ko"
+		elif f.state == Fighter.St.WIN: now = "happy"
+		elif f.hp < f.data.hp * 0.3: now = "angry"
+		if now != face or (t + side * 2) % 4 == 0:
+			face = now
+			clock = t
+			queue_redraw()
+
+	func _draw() -> void:
+		Ink.ellipse(self, Vector2.ZERO, Vector2(53, 53), Ink.GOLD, 6.0)
+		Ink.ellipse(self, Vector2.ZERO, Vector2(44, 44), Color("3a2c30") if f.data.key == "aurelio" else Color("6b5a52"), 4.0)
+		draw_set_transform_matrix(Transform2D(0.0, Vector2(0.82 if side == 0 else -0.82, 0.82), 0.0, Vector2(0, 5)))
+		puppet.head(face, clock)
+
+
+func setup(battle: Battle) -> void:
+	b = battle
+	for i in 2:
+		var p := Portrait.new()
+		p.setup(b.game.fighters[i], i, 1 if i == 1 and b.game.fighters[0].data.key == b.game.fighters[1].data.key else 0)
+		add_child(p)
+		portraits.append(p)
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func show_card(text: String, sub: String, life: int) -> void:
+	card = {"text": text, "sub": sub, "age": 0, "life": life}
+
+
+func handle(e: Dictionary) -> void:
+	match e.type:
+		"round_start":
+			ghost = [1.0, 1.0]
+			if not b.game.training:
+				var last: bool = b.game.wins[0] == 1 and b.game.wins[1] == 1
+				show_card("RONDA FINAL" if last else "RONDA %d" % e.round, "%s  contra  %s" % [b.game.fighters[0].data.display_name.capitalize(), b.game.fighters[1].data.display_name.capitalize()], 92)
+		"fight":
+			if not b.game.training:
+				show_card("¡EN GUARDIA!", "", 44)
+		"round_end":
+			var t := "K.O." if e.how == "ko" else "TIEMPO"
+			if e.winner < 0: t = "DOBLE K.O." if e.how == "ko" else "EMPATE"
+			var s := ""
+			if e.winner >= 0:
+				s = "¡Victoria impecable!" if e.perfect else "Vence " + b.game.fighters[e.winner].data.display_name.capitalize()
+			show_card(t, s, 170)
+		"hit": hurt_shake[e.fighter] = 7.0
+		"counter": counter_age[e.fighter] = 0
+
+
+func step() -> void:
+	clock += 1
+	for i in 2:
+		var f := b.game.fighters[i]
+		var r := float(f.hp) / f.data.hp
+		if f.combo_hits == 0 or ghost[i] < r:
+			ghost[i] = move_toward(ghost[i], r, 0.012) if ghost[i] > r else r
+		hurt_shake[i] *= 0.8
+		combo_age[i] += 1
+		counter_age[i] += 1
+		var o := b.game.fighters[1 - i]
+		if o.combo_hits >= 2:
+			if combo_show[i] != o.combo_hits:
+				combo_age[i] = 0
+			combo_show[i] = o.combo_hits
+			combo_dmg[i] = o.combo_damage
+	if not card.is_empty():
+		card.age += 1
+		if card.age >= card.life:
+			card = {}
+	for p in portraits:
+		p.step(clock)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if b == null:
+		return
+	for i in 2:
+		_side(i)
+	_timer()
+	for i in 2:
+		_combo(i)
+	if b.mode == "training":
+		_training()
+	if net_info != "":
+		_net()
+	if not card.is_empty():
+		_card()
+
+
+func _mx(i: int, x: float) -> float:
+	return x if i == 0 else 1280.0 - x
+
+
+## Barra inclinada; "a" y "z" son fracciones medidas desde el centro de la pantalla.
+func _bar(i: int, x0: float, w: float, y: float, h: float, a: float, z: float, col: Color, skew := 12.0) -> PackedVector2Array:
+	var xa := x0 + w * (1.0 - z)
+	var xz := x0 + w * (1.0 - a)
+	return PackedVector2Array([Vector2(_mx(i, xa + skew), y), Vector2(_mx(i, xz + skew), y), Vector2(_mx(i, xz), y + h), Vector2(_mx(i, xa), y + h)])
+
+
+func _side(i: int) -> void:
+	var f := b.game.fighters[i]
+	var pal: Dictionary = b.views[i].puppet.pal
+	var off: Vector2 = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * float(hurt_shake[i])
+	draw_set_transform(off)
+	var hp := clampf(float(f.hp) / f.data.hp, 0.0, 1.0)
+	# Marco
+	Ink.shape(self, _bar(i, 106, BAR_W + 10, 32, 36, 0, 1, Ink.INK), Color("2b2024"), 9.0)
+	Ink.stroke(self, _bar(i, 106, BAR_W + 10, 32, 36, 0, 1, Ink.INK), 3.0, Ink.GOLD)
+	if ghost[i] > hp:
+		draw_colored_polygon(_bar(i, 111, BAR_W, 38, 24, 0, ghost[i], Ink.INK, 8.0), Color("b5432f"))
+	if hp > 0.002:
+		var col := Color("d8b04c")
+		if hp < 0.3:
+			col = Color("a8322f").lerp(Color("e0683a"), 0.5 + 0.5 * sin(clock * 0.2))
+		draw_colored_polygon(_bar(i, 111, BAR_W, 38, 24, 0, hp, Ink.INK, 8.0), col)
+		draw_colored_polygon(_bar(i, 113, BAR_W, 41, 6, 0, hp, Ink.INK, 2.0), col.lightened(0.42))
+	draw_set_transform(Vector2.ZERO)
+	# Nombre y rondas
+	var name_ := f.data.display_name
+	var fw := Ink.body().get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
+	Ink.text(self, Vector2(130 if i == 0 else 1150 - fw, 96), name_, 23, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Ink.body())
+	for k in Match.ROUNDS_TO_WIN:
+		var at := Vector2(_mx(i, 548 - k * 34), 90)
+		Ink.shape(self, Ink.star(at, 6.5, 14.0, 5, -PI / 2), Ink.GOLD if b.game.wins[i] > k else Color("3a2c30"), 4.5)
+	# Medidor de tinta: dos frascos de 50
+	var y := 668.0
+	for k in 2:
+		var x0 := 44.0 + k * 168.0
+		var fillv := clampf((f.meter - k * 50.0) / 50.0, 0.0, 1.0)
+		var full_ := fillv >= 1.0
+		Ink.shape(self, PackedVector2Array([Vector2(_mx(i, x0), y), Vector2(_mx(i, x0 + 156), y), Vector2(_mx(i, x0 + 148), y + 22), Vector2(_mx(i, x0 - 8), y + 22)]), Color("2b2024"), 7.0)
+		if fillv > 0.01:
+			var col: Color = pal.glow.darkened(0.35)
+			if full_: col = pal.glow.darkened(0.05).lerp(pal.glow.lightened(0.35), 0.5 + 0.5 * sin(clock * 0.15 + k))
+			var w := 156.0 * fillv
+			draw_colored_polygon(PackedVector2Array([Vector2(_mx(i, x0 + 1), y + 3), Vector2(_mx(i, x0 + maxf(2, w - 2)), y + 3), Vector2(_mx(i, x0 + maxf(2, w - 9)), y + 19), Vector2(_mx(i, x0 - 5), y + 19)]), col)
+	var tw := Ink.body().get_string_size("TINTA", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	Ink.text(self, Vector2(38 if i == 0 else 1242 - tw, 660), "TINTA", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Ink.body())
+
+
+func _timer() -> void:
+	var c := Vector2(640, 58)
+	Ink.shape(self, Ink.star(c, 47, 56, 16, clock * 0.004), Ink.GOLD, 6.0)
+	Ink.ellipse(self, c, Vector2(41, 41), Color("2b2024"), 5.0)
+	var s := "--" if b.game.training else str(ceili(maxf(0, b.game.timer) / 60.0))
+	var low := not b.game.training and b.game.timer < 600
+	Ink.text_center(self, c + Vector2(0, 14), s, 38, Color("e0683a") if low and clock % 30 < 15 else Ink.PAPER, 6)
+
+
+func _combo(i: int) -> void:
+	var live := b.game.fighters[1 - i].combo_hits >= 2
+	if counter_age[i] < 50:
+		var k := minf(1.0, counter_age[i] / 6.0)
+		_tilted(Vector2(_mx(i, 190), 196), -0.07 if i == 0 else 0.07, "¡CONTRA!", int(38 + 26 * (1.0 - k)), Color("e0683a"))
+	if combo_show[i] < 2 or (not live and combo_age[i] > 75):
+		if not live: combo_show[i] = 0
+		return
+	var pop := 1.0 + 0.45 * maxf(0.0, 1.0 - combo_age[i] / 7.0)
+	var at := Vector2(_mx(i, 176), 268)
+	_tilted(at, -0.09 if i == 0 else 0.09, str(combo_show[i]), int(82 * pop), b.views[i].puppet.pal.glow.lightened(0.2))
+	_tilted(at + Vector2(0, 38), -0.09 if i == 0 else 0.09, "GOLPES", 26, Ink.PAPER)
+	_tilted(at + Vector2(0, 66), -0.09 if i == 0 else 0.09, "%d daño" % combo_dmg[i], 20, Ink.PAPER.darkened(0.12))
+
+
+func _tilted(at: Vector2, ang: float, s: String, sz: int, col: Color) -> void:
+	draw_set_transform(at, ang)
+	Ink.text_center(self, Vector2.ZERO, s, sz, col, maxi(6, sz / 5))
+	draw_set_transform(Vector2.ZERO)
+
+
+## Rótulo de película muda.
+func _card() -> void:
+	var a := minf(1.0, card.age / 7.0) * minf(1.0, (card.life - card.age) / 7.0)
+	var h := (92.0 if card.sub == "" else 118.0) * a
+	var cy := 300.0
+	draw_rect(Rect2(0, cy - h, 1280, h * 2), Color(Ink.INK, 0.90))
+	for s: float in [-1.0, 1.0]:
+		draw_line(Vector2(0, cy + s * (h - 10)), Vector2(1280, cy + s * (h - 10)), Ink.GOLD, 4.0)
+		draw_line(Vector2(0, cy + s * (h - 19)), Vector2(1280, cy + s * (h - 19)), Ink.GOLD, 1.5)
+	if a < 0.6:
+		return
+	var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - (card.age - 4) / 8.0)
+	draw_set_transform(Vector2(640, cy + (30 if card.sub == "" else 16)), -0.015, Vector2(pop, pop))
+	Ink.text_center(self, Vector2.ZERO, card.text, 92, Ink.PAPER, 0)
+	draw_set_transform(Vector2.ZERO)
+	if card.sub != "":
+		Ink.text_center(self, Vector2(640, cy + 72), card.sub, 28, Ink.GOLD, 0, Ink.body())
+
+
+func _net() -> void:
+	Ink.text_center(self, Vector2(640, 700), net_info, 17, Color.WHITE, 7, Ink.body())
+	if my_side >= 0:
+		Ink.text_center(self, Vector2(66 if my_side == 0 else 1214, 142), "TÚ", 22, Ink.GOLD, 8)
+	if net_wait:
+		draw_rect(Rect2(440, 330, 400, 60), Color(Ink.INK, 0.9))
+		draw_rect(Rect2(445, 335, 390, 50), Ink.GOLD, false, 2.0)
+		Ink.text_center(self, Vector2(640, 369), "Esperando al rival…", 24, Ink.PAPER, 0, Ink.body())
+
+
+func _training() -> void:
+	var adv := b.game.advantage
+	var last := b.game.fighters[0].move
+	var lines := [
+		"Ventaja: %+d" % adv,
+		"Rival: " + Battle.DUMMY_NAMES[b.dummy],
+	]
+	draw_rect(Rect2(470, 606, 340, 100), Color(Ink.INK, 0.82))
+	draw_rect(Rect2(476, 612, 328, 88), Ink.GOLD, false, 2.0)
+	var col := Color("8fc08a") if adv > 0 else (Color("e0683a") if adv < 0 else Ink.PAPER)
+	Ink.text_center(self, Vector2(640, 638), lines[0], 21, col, 0)
+	Ink.text_center(self, Vector2(640, 662), lines[1] + ("  ·  " + last.id if last else ""), 17, Ink.PAPER, 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 688), "F1 cajas · F2 rival · F3 reiniciar", 15, Ink.PAPER.darkened(0.25), 0, Ink.body())

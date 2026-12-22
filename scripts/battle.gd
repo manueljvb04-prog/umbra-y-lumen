@@ -1,0 +1,202 @@
+class_name Battle
+extends Node2D
+## Une la simulación (Match) con cámara, vistas, HUD, CPU y sonido.
+
+signal finished(winner: int)
+
+enum Dummy { STAND, CROUCH, JUMP, GUARD, CPU }
+const DUMMY_NAMES := ["DE PIE", "AGACHADO", "SALTANDO", "BLOQUEA TODO", "CPU"]
+
+var game := Match.new()
+var views: Array[FighterView] = []
+var fx := Fx.new()
+var cam := Camera2D.new()
+var hud := Hud.new()
+var cpus: Array = [null, null]
+var mode := "cpu"                # cpu | versus | training | demo | online
+var roll: Rollback              # solo en online
+var deaf := false               # hay un menú encima: no leer mis botones
+var dummy: int = Dummy.STAND
+var film: ShaderMaterial
+var shake := 0.0
+var zoom := 1.15
+var drama := 0.0
+var paused := false
+var over := false
+var forced: Array = [-1, -1]     # entradas inyectadas (pruebas)
+
+
+func start(p1: String, p2: String, mode_: String, level := 1) -> void:
+	mode = mode_
+	var a := CharacterData.load_by_key(p1)
+	var b := CharacterData.load_by_key(p2)
+	game.setup(a, b, mode == "training")
+	add_child(Stage.new())
+	for i in 2:
+		var v := FighterView.new()
+		v.setup(game.fighters[i], 1 if i == 1 and p1 == p2 else 0)
+		add_child(v)
+		views.append(v)
+		fx.glows[i] = v.puppet.pal.glow
+	fx.game = game
+	fx.z_index = 5
+	add_child(fx)
+	cam.anchor_mode = Camera2D.ANCHOR_MODE_DRAG_CENTER
+	add_child(cam)
+	cam.make_current()
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	hud.setup(self)
+	layer.add_child(hud)
+	if mode in ["cpu", "demo", "training"]:
+		cpus[1] = CpuPlayer.new(game.fighters[1], level)
+	if mode == "demo":
+		cpus[0] = CpuPlayer.new(game.fighters[0], level)
+	_camera(true)
+
+
+## Se llama después de start(): a partir de aquí manda el rollback.
+func go_online(side: int) -> Rollback:
+	roll = Rollback.new(game, side)
+	return roll
+
+
+func _physics_process(_dt: float) -> void:
+	if not paused:
+		advance()
+
+
+func _advance_online() -> void:
+	var bits: int = 0 if deaf else (forced[roll.side] if forced[roll.side] >= 0 else Controls.read(0))
+	var moved := roll.tick(bits, Time.get_ticks_msec())
+	for e in roll.take_out():
+		_event(e)
+	hud.net_info = "%d ms" % roundi(roll.ping)
+	hud.net_wait = roll.stalled > 20
+	if moved:
+		_show()
+	else:
+		hud.queue_redraw()
+
+
+func _inputs(i: int) -> int:
+	if forced[i] >= 0:
+		return forced[i]
+	if mode == "training" and i == 1 and dummy != Dummy.CPU:
+		var f := game.fighters[1]
+		match dummy:
+			Dummy.CROUCH: return Controls.DOWN
+			Dummy.JUMP: return Controls.UP
+			Dummy.GUARD:
+				var o := f.opp
+				var away: int = Controls.RIGHT if o.pos.x < f.pos.x else Controls.LEFT
+				var threat := o.state == Fighter.St.ATTACK or not game.projectiles.is_empty()
+				var low := threat and not o.airborne()
+				if o.move:
+					for h: HitData in o.move.hits:
+						low = low and h.guard != "high"
+				return (away if threat or f.state == Fighter.St.BLOCK else 0) | (Controls.DOWN if low else 0)
+		return 0
+	if cpus[i]:
+		return cpus[i].read()
+	return Controls.read(i)
+
+
+func advance() -> void:
+	if roll:
+		_advance_online()
+		return
+	game.tick(_inputs(0), _inputs(1))
+	for e in game.take_events():
+		_event(e)
+	_show()
+
+
+## Actualiza vistas, cámara y marcadores con el estado actual.
+func _show() -> void:
+	var frozen := game.freeze > 0
+	for i in 2:
+		views[i].step(frozen and i != game.freeze_owner)
+		views[i].z_index = 1 if game.fighters[i].state in [Fighter.St.ATTACK, Fighter.St.GRAB] else 0
+	fx.step(frozen)
+	_camera(false)
+	hud.step()
+	drama = move_toward(drama, 1.0 if frozen and game.freeze > 1 and _in_super() else 0.0, 0.12)
+	if film:
+		film.set_shader_parameter("drama", drama)
+
+
+func _in_super() -> bool:
+	var f := game.fighters[maxi(0, game.freeze_owner)]
+	return f.state == Fighter.St.ATTACK and f.move.kind == "super"
+
+
+func _camera(snap: bool) -> void:
+	var a := game.fighters[0]
+	var b := game.fighters[1]
+	var gap := absf(a.pos.x - b.pos.x)
+	var target := clampf(1280.0 / (gap + 520.0), 1.0, 1.32)
+	zoom = target if snap else lerpf(zoom, target, 0.06)
+	var half := 640.0 / zoom
+	var x := clampf((a.pos.x + b.pos.x) / 2.0, -Match.WALL - 90 + half, Match.WALL + 90 - half)
+	var top := minf(a.pos.y, b.pos.y)
+	var y := -238.0 / zoom + minf(0.0, top + 150.0) * 0.72
+	var goal := Vector2(x, y)
+	cam.position = goal if snap else cam.position.lerp(goal, 0.16)
+	cam.zoom = Vector2.ONE * zoom
+	shake *= 0.86
+	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+
+
+func _event(e: Dictionary) -> void:
+	fx.handle(e)
+	hud.handle(e)
+	match e.type:
+		"hit":
+			shake = maxf(shake, 2.0 + e.level * 1.9)
+			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
+			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
+			if e.element != "steel":
+				Sfx.play("zap_light" if e.element == "light" else "zap_dark", randf_range(0.95, 1.05), -7.0)
+			if e.ko:
+				shake = 16.0
+				Sfx.play("ko")
+		"block": Sfx.play("block", randf_range(0.93, 1.07), -3.0)
+		"armor": Sfx.play("block", 0.6)
+		"clash", "throw_tech":
+			shake = maxf(shake, 5.0)
+			Sfx.play("block", 1.3)
+		"swing":
+			if e.sound in ["light", "slash", "heavy", "huge"]:
+				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
+		"move":
+			if e.sound in ["cast_light", "cast_dark"]:
+				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
+		"super_flash":
+			Sfx.play("super")
+			var snd: String = game.fighters[e.fighter].move.sound
+			Sfx.play(snd, 1.0, 0.0, 0.62)
+			views[e.fighter].flash(Color.WHITE)
+		"ink_cancel":
+			shake = 6.0
+			Sfx.play("ink")
+		"jump", "airjump": Sfx.play("jump", 1.0 if e.type == "jump" else 1.25, -9.0)
+		"dash", "airdash", "tech": Sfx.play("dash", 1.0, -7.0)
+		"land": Sfx.play("land", 1.0, -10.0)
+		"slam":
+			shake = maxf(shake, 7.0)
+			Sfx.play("land", 0.7, 0.0)
+		"grab": Sfx.play("hit1", 0.8)
+		"fight": Sfx.play("bell")
+		"match_end":
+			over = true
+			finished.emit(e.winner)
+
+
+func cycle_dummy() -> void:
+	dummy = (dummy + 1) % DUMMY_NAMES.size()
+
+
+func reset_positions() -> void:
+	game.start_round()
