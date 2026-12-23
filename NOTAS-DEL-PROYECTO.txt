@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 1.2.0.
+Publicado en GitHub: 1.2.1.
 
 Probado y descartado: voces de balbuceo hechas por ordenador en las historias. No gustaron.
 
@@ -55,6 +55,8 @@ Versiones:
          Torre; Sensei Kaze rehecha por un amigo (parry en vez de esquiva); El Reparto, con el
          trasfondo de cada luchador; y nueve encuentros especiales. No es compatible online con
          la 1.1.0, y las repeticiones de esa versión no se pueden ver.
+- 1.2.1  Ruleta para elegir luchador o escenario al azar, y botones de mando para grabar,
+         reproducir y reiniciar en la práctica. Compatible online con la 1.2.0.
 
 
 3. PENDIENTE
@@ -212,6 +214,17 @@ ENCUENTROS ESPECIALES (textos en scripts/characters/encuentros.gd)
   detalle suyo (view/atrezo.gd), y tienen diálogo, frase de victoria y titular propios.
   No salen en práctica ni en la Torre. Es solo teatro: dura lo mismo que las dos entradas
   normales, y una prueba comprueba que el combate queda idéntico.
+
+RULETA DE «AL AZAR» (scripts/ui/sorteo.gd)
+  Para luchador (abajo del todo en la selección, o con Dash) y para escenario. Doña Fortuna
+  hace girar la rueda y donde para, eso sale. Entran los luchadores desbloqueados menos el que
+  ya ha cogido el otro, y todos los escenarios, también la Sala Blanca. Un golpe la para; Esc
+  la deja. La revancha se juega en el mismo sitio.
+
+PRÁCTICA DESDE EL MANDO (LAB, en scripts/core/controls.gd)
+  Grabar al rival, reproducirlo y reiniciar: Select, R3 y L2 de fábrica. Con una dirección
+  pulsada, reinicia en esa esquina. Se cambian en Ajustes > Cambiar controles, en las tablas de
+  los mandos. El combate no los ve.
 
 RELLANOS DE LA TORRE (scripts/core/rellano.gd)
   El ascensor se para una vez cada cinco pisos, entre dos: antes del 3.º o del guardián. No

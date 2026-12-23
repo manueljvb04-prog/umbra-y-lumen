@@ -176,7 +176,7 @@ func dummy(game: Match, school: Training) -> int:
 
 ## Cambia {L} y compañía por la tecla que tenga puesta el jugador.
 static func keys(text: String) -> String:
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := not Controls.pads().is_empty()
 	for a: Array in [["{LEFT}", Controls.LEFT], ["{RIGHT}", Controls.RIGHT], ["{UP}", Controls.UP], ["{DOWN}", Controls.DOWN], ["{L}", Controls.L], ["{M}", Controls.M], ["{H}", Controls.H],
 			["{U}", Controls.U], ["{DASH}", Controls.DASH], ["{THROW}", Controls.THROW], ["{CANCEL}", Controls.CANCEL]]:
 		if text.contains(a[0]):

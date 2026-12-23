@@ -17,6 +17,7 @@ var clock := 0
 
 func step(t: int) -> void:
 	clock = t
+	if b.training: b.training.note = maxi(0, b.training.note - 1)
 	queue_redraw()
 
 
@@ -93,21 +94,30 @@ func _history(tr: Training) -> void:
 
 
 func _status(tr: Training) -> void:
-	var hint := "Esc opciones · F2 postura · F3 reiniciar · F4 grabar rival · F5 reproducir · F6 pausa"
+	var rec_ := Controls.lab_label(Controls.TAPE)
+	var play_ := Controls.lab_label(Controls.LOOP)
+	var hint := "Esc opciones · F2 postura · %s reiniciar · %s grabar rival · %s reproducir · F6 pausa" % [Controls.lab_label(Controls.RESET), rec_, play_]
 	if tr.frozen:
 		hint = "EN PAUSA · F7 avanza un frame · F6 continúa"
 	draw_rect(Rect2(392, 672, 496, 38), Color(Ink.INK, 0.8))
-	var split := hint.find(" · F4") if not tr.frozen else -1
+	var split := hint.find(" · " + rec_ + " grabar") if not tr.frozen else -1
 	if split < 0:
 		Ink.text_center(self, Vector2(640, 696), hint, 15, Ink.PAPER, 0, Ink.body())
 	else:
 		Ink.text_center(self, Vector2(640, 688), hint.left(split) + "  (con una dirección: esquina)", 14, Ink.PAPER, 0, Ink.body())
 		Ink.text_center(self, Vector2(640, 705), hint.substr(split + 3), 14, Ink.PAPER, 0, Ink.body())
 	if tr.tape_mode == Training.Tape.OFF:
+		if tr.note > 0:
+			var say := "Aún no hay nada grabado: pulsa %s para grabar" % rec_
+			var w := Ink.body().get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 36.0
+			draw_rect(Rect2(640 - w / 2, 626, w, 36), Color(Ink.INK, 0.9))
+			Ink.text_center(self, Vector2(640, 650), say, 18, Color("ffd97a"), 0, Ink.body())
 		return
 	var rec := tr.tape_mode == Training.Tape.RECORD
-	var at := Vector2(1100, 236)
-	draw_rect(Rect2(at.x - 26, at.y - 22, 190, 42), Color(Ink.INK, 0.86))
+	var how := "Manejas al rival · %s: parar" % rec_
+	var wide := maxf(190.0, Ink.body().get_string_size(how, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28.0) if rec else 190.0
+	var at := Vector2(1290 - wide, 236)
+	draw_rect(Rect2(at.x - 26, at.y - 22, wide, 64 if rec else 42), Color(Ink.INK, 0.86))
 	if rec:
 		if clock % 40 < 26:
 			Ink.dot(self, at, 9.0, Color("e0402f"))
@@ -115,4 +125,4 @@ func _status(tr: Training) -> void:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(-7, -9), at + Vector2(10, 0), at + Vector2(-7, 9)]), Color("8fc08a"))
 	Ink.text(self, at + Vector2(18, 7), "GRABANDO %.1f" % (tr.tape.size() / 60.0) if rec else "RIVAL GRABADO", 16, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 	if rec:
-		Ink.text(self, at + Vector2(-20, 36), "Manejas al rival", 15, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
+		Ink.text(self, at + Vector2(-12, 32), how, 14, Color("ffd97a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())

@@ -22,6 +22,15 @@ const ACTION_NAMES := {
 	DASH: "Dash", THROW: "Agarre", CANCEL: "Corte de Tinta",
 }
 
+## Botones de la práctica, solo en los mandos (el teclado tiene F4, F5 y F3). Van fuera de la
+## máscara de 16 bits: el combate no los ve nunca.
+const TAPE := 1 << 20
+const LOOP := 1 << 21
+const RESET := 1 << 22
+const LAB := [TAPE, LOOP, RESET]
+const LAB_NAMES := {TAPE: "Práctica: grabar al rival", LOOP: "Práctica: reproducir", RESET: "Práctica: reiniciar"}
+const LAB_SPARE := [JOY_BUTTON_BACK, JOY_BUTTON_RIGHT_STICK, 100 + JOY_AXIS_TRIGGER_LEFT, JOY_BUTTON_LEFT_STICK]
+
 const DEFAULT_KEYS := [
 	{
 		UP: [KEY_W, KEY_SPACE], DOWN: [KEY_S], LEFT: [KEY_A], RIGHT: [KEY_D],
@@ -58,10 +67,38 @@ const STICK := 0.45
 
 ## Cuatro columnas de asignaciones: teclado J1, teclado J2, mando J1, mando J2.
 var binds: Array = []
+var fake_pads: Array = []        # solo para las pruebas: mandos que hacer como que están
 
 
 func _ready() -> void:
 	load_binds()
+
+
+## Lo que se puede asignar en una columna.
+static func actions_of(col: int) -> Array:
+	return ACTIONS if col < 2 else ACTIONS + LAB
+
+
+static func name_of(action: int) -> String:
+	return ACTION_NAMES.get(action, LAB_NAMES.get(action, ""))
+
+
+func pads() -> Array:
+	return fake_pads if not fake_pads.is_empty() else Array(Input.get_connected_joypads())
+
+
+## Botones de la práctica que falten: el primero libre, sin pisar lo que el jugador ya usa.
+func _fill_lab(col: int, d: Dictionary) -> void:
+	for a: int in LAB:
+		var saved: Variant = Prefs.read("controles%d" % col, str(a), [])
+		if saved is Array and not saved.is_empty(): d[a] = saved.duplicate()
+	for a: int in LAB:
+		if d.has(a): continue
+		for code: int in LAB_SPARE:
+			if not d.values().any(func(l: Array) -> bool: return code in l):
+				d[a] = [code]
+				break
+		if not d.has(a): d[a] = [LAB_SPARE[0]]
 
 
 func load_binds() -> void:
@@ -72,6 +109,7 @@ func load_binds() -> void:
 		for a: int in ACTIONS:
 			var saved: Variant = Prefs.read("controles%d" % col, str(a), base[a])
 			d[a] = saved.duplicate() if saved is Array and not saved.is_empty() else base[a].duplicate()
+		if col >= 2: _fill_lab(col, d)
 		binds.append(d)
 
 
@@ -79,11 +117,13 @@ func reset_binds(col: int) -> void:
 	var base: Dictionary = DEFAULT_KEYS[col] if col < 2 else DEFAULT_PAD
 	for a: int in ACTIONS:
 		binds[col][a] = base[a].duplicate()
+	if col >= 2:
+		for i in LAB.size(): binds[col][LAB[i]] = [LAB_SPARE[i]]
 	_save(col)
 
 
 func _save(col: int) -> void:
-	for a: int in ACTIONS:
+	for a: int in actions_of(col):
 		Prefs.write("controles%d" % col, str(a), binds[col][a])
 
 
@@ -92,7 +132,7 @@ func rebind(col: int, action: int, code: int) -> void:
 	var old: int = binds[col][action][0]
 	var others := [0, 1] if col < 2 else [col]
 	for c: int in others:
-		for a: int in ACTIONS:
+		for a: int in actions_of(c):
 			if (c == col and a == action) or not code in binds[c][a]:
 				continue
 			binds[c][a] = binds[c][a].filter(func(k: int) -> bool: return k != code)
@@ -141,15 +181,31 @@ func read(player: int) -> int:
 		for k: int in binds[player][a]:
 			if Input.is_physical_key_pressed(k as Key):
 				bits |= a
-	var pads := Input.get_connected_joypads()
-	if player < pads.size():
-		var dev: int = pads[player]
+	var pads_ := pads()
+	if player < pads_.size():
+		var dev: int = pads_[player]
 		for a: int in ACTIONS:
 			for code: int in binds[2 + player][a]:
 				if _pad_down(dev, code):
 					bits |= a
 		bits |= _stick(dev)
 	return clean(bits)
+
+
+## Botones de la práctica pulsados ahora, en cualquiera de los dos mandos.
+func read_lab() -> int:
+	var bits := 0
+	var pads_ := pads()
+	for i in mini(2, pads_.size()):
+		for a: int in LAB:
+			for code: int in binds[2 + i][a]:
+				if _pad_down(pads_[i], code): bits |= a
+	return bits
+
+
+## Cómo se llama el botón de grabar o reproducir para quien está jugando: mando o teclado.
+func lab_label(action: int) -> String:
+	return label(2, action).get_slice(" /", 0) if not pads().is_empty() else {TAPE: "F4", LOOP: "F5", RESET: "F3"}[action]
 
 
 ## Lectura fija para los menús: funciona aunque se hayan cambiado los controles.
@@ -160,9 +216,9 @@ func read_menu(player: int, arrows: bool) -> int:
 		for p: Array in [[KEY_UP, UP], [KEY_DOWN, DOWN], [KEY_LEFT, LEFT], [KEY_RIGHT, RIGHT]]:
 			if Input.is_physical_key_pressed(p[0]):
 				bits |= p[1]
-	var pads := Input.get_connected_joypads()
-	if player < pads.size():
-		var dev: int = pads[player]
+	var pads_ := pads()
+	if player < pads_.size():
+		var dev: int = pads_[player]
 		for p: Array in [[JOY_BUTTON_DPAD_UP, UP], [JOY_BUTTON_DPAD_DOWN, DOWN], [JOY_BUTTON_DPAD_LEFT, LEFT],
 				[JOY_BUTTON_DPAD_RIGHT, RIGHT], [JOY_BUTTON_A, L], [JOY_BUTTON_B, H], [JOY_BUTTON_X, M], [JOY_BUTTON_RIGHT_SHOULDER, DASH]]:
 			if Input.is_joy_button_pressed(dev, p[0]):

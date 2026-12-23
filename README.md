@@ -30,8 +30,8 @@ recuperarse, recuperación aérea, escape de agarres y tinta). Las opciones se g
 | Tecla | Función |
 |---|---|
 | F1 / F2 | Cajas de golpe / postura del rival |
-| F3 | Reiniciar. Con izquierda o derecha pulsada, en esa esquina; con abajo, en el centro |
-| F4 / F5 | Grabar al rival (lo manejas tú) / reproducirlo en bucle |
+| F3 | Reiniciar. Con izquierda o derecha pulsada, en esa esquina; con abajo, en el centro. En el mando, **L2** |
+| F4 / F5 | Grabar al rival (lo manejas tú) / reproducirlo en bucle. En el mando, **Select** y **R3**. Los tres se cambian en Ajustes > Cambiar controles > Mando |
 | F6 / F7 | Congelar / avanzar un frame |
 
 Barra de frames: verde inicio, rojo activo, azul recuperación, amarillo golpeado, gris bloqueando, morado en el suelo.

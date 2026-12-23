@@ -1836,3 +1836,62 @@ func encuentros() -> void:
 				if bt.game.phase_frame in shots: await _shot(bt, "enc_%s_%d_%03d" % [id.replace("+", "_"), h, bt.game.phase_frame])
 			m.queue_free()
 			await get_tree().process_frame
+
+
+## Elegir al azar: el dado de la selección, el sorteo y el de escenarios.
+func azar() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	m.menu.two_players = true
+	m.menu.open("select")
+	m.menu.picks = [4, 7]
+	m.menu.dice = [true, false]
+	for i in 3: await get_tree().process_frame
+	await snap("aza_0")
+	m.menu.two_players = false
+	m.menu.dice = [false, false]
+	for i in 3: await get_tree().process_frame
+	await snap("aza_1")
+	seed(3)
+	m.menu.roll_dice(0)
+	for t: int in [40, 150, Sorteo.STOP + 24]:
+		while m.menu.wheel.t < t: await get_tree().process_frame
+		await snap("rul_f%03d" % t)
+	m.menu.open("stage")
+	for i in 10: await get_tree().process_frame
+	m.menu.roll_stage()
+	for t: int in [40, 150, Sorteo.STOP + 24]:
+		while m.menu.wheel.t < t: await get_tree().process_frame
+		await snap("rul_s%03d" % t)
+
+
+## Grabar y reproducir desde el mando: la tabla de controles y lo que se ve practicando.
+func mando() -> void:
+	Controls.fake_pads = [0]
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	m.menu.open("remap")
+	m.menu.column = 2
+	m.menu.index = 12
+	for i in 3: await get_tree().process_frame
+	await snap("man_0")
+	m.last_pair = ["aurelio", "morvane"]
+	m.mode = "training"
+	m.place = "sala"
+	m.fresh = false
+	m.start_battle()
+	var bt: Battle = m.battle
+	bt.set_physics_process(false)
+	bt.forced = [0, 0]
+	for i in 60: bt.advance()
+	bt.training.toggle_play()
+	await _shot(bt, "man_1")
+	bt.training.toggle_record()
+	for i in 90: bt.advance()
+	await _shot(bt, "man_2")
+	bt.training.toggle_play()
+	for i in 10: bt.advance()
+	await _shot(bt, "man_3")
+	Controls.fake_pads = []

@@ -4,6 +4,7 @@ extends Control
 
 signal chosen(what: String, value: Variant)
 
+const FILLS := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f"), Color("43263a"), Color("4a1f38"), Color("5a4a26"), Color("241c2c")]   # fondo de cada ficha
 const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "misiva", "proyec"]
 const PER_ROW := 6
 const DIRS := Controls.LEFT | Controls.RIGHT | Controls.UP | Controls.DOWN
@@ -18,6 +19,9 @@ var level := 1
 var clock := 0
 var picks := [0, 1]
 var locked := [false, false]
+var dice := [false, false]       # el cursor está en «Al azar»
+var wheel: Sorteo                # la ruleta, mientras está en pantalla
+var drawn := ""                  # escenario que ha salido en ella
 var two_players := false
 var for_training := false
 var for_trials := false          # se elige solo un personaje y luego su reto
@@ -141,12 +145,14 @@ func open(s: String) -> void:
 	index = 0
 	page = 0
 	page_age = 0
+	wheel = null
 	sure = false
 	climbing = false
 	if s == "tower": tower_kept = Torre.resume()
 	if s == "cast": heard = 0
 	if s == "select":
 		locked = [false, false]
+		dice = [false, false]
 	elif s == "stage":
 		index = _slot()
 	elif s == "replays":
@@ -176,7 +182,7 @@ func items() -> Array:
 		"warning": return ["SUAVIZAR DESTELLOS Y TEMBLOR", "JUGAR ASÍ"]
 		"remap":
 			var rows: Array = [COLUMNS[column]]
-			for a: int in Controls.ACTIONS: rows.append(Controls.ACTION_NAMES[a])
+			for a: int in Controls.actions_of(column): rows.append(Controls.name_of(a))
 			return rows + ["RESTAURAR ESTA TABLA", "VOLVER"]
 		"learn": return ["EL ENSAYO: TUTORIAL", "ENTRENAMIENTO", "RETOS DE COMBOS", "VOLVER"]
 		"extras": return ["SALA DE TROFEOS", "HEMEROTECA", "HISTORIAS", "EL REPARTO", "REPETICIONES", "VOLVER"]
@@ -202,6 +208,9 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 	var any := e1 | e2
 	var yes := enter or bool(any & Controls.L)
 	var no := esc or bool(any & Controls.H)
+	if wheel:
+		_wheel_input(yes, no)
+		return
 	if screen == "select":
 		_select_input(e1, e2, enter, no)
 		return
@@ -529,7 +538,7 @@ func _capture(e: InputEvent) -> void:
 		code = Controls.AXIS + e.axis
 	if code < 0:
 		return
-	Controls.rebind(column, Controls.ACTIONS[index - 1], code)
+	Controls.rebind(column, Controls.actions_of(column)[index - 1], code)
 	listening = false
 	cool = 12
 	Sfx.play("bell", 1.4, -6.0)
@@ -571,10 +580,12 @@ func _net_select_input(e: int, enter: bool, no: bool) -> void:
 			chosen.emit("net_leave", null)
 	elif not locked[side]:
 		if e & DIRS:
-			picks[side] = _roam(picks[side], e)
+			_move(side, e)
 			Sfx.play("ui_move")
 			chosen.emit("net_pick", null)
-		if (enter or e & Controls.L) and shut(picks[side]):
+		if e & Controls.DASH or (dice[side] and (enter or e & Controls.L)): roll_dice(side)
+		elif dice[side]: pass
+		elif (enter or e & Controls.L) and shut(picks[side]):
 			Sfx.play("ui_move", 0.6)
 		elif enter or e & Controls.L:
 			locked[side] = true
@@ -601,23 +612,20 @@ func _stage_input(any: int, yes: bool, no: bool) -> void:
 		Sfx.music("title")
 		open("select")
 	elif yes:
+		if index == 0:
+			roll_stage()
+			return
 		Sfx.play("ui_ok")
-		if for_training: lab_place = index
-		else: place = index
-		_remember("entrenamiento" if for_training else "combate", index)
-		chosen.emit("fight", [ROSTER[picks[0]], ROSTER[picks[1]]])
+		_go_fight()
+	elif any & Controls.DASH: roll_stage()
 	elif turn != 0:
 		index = posmod(index + turn, Stage.NAMES.size() + 1)
 		Sfx.play("ui_move")
 
 
-## Escenario elegido. Al azar nunca repite el anterior ni sale la sala de pruebas.
-func pick_place(last: String) -> String:
-	var all: Array = Stage.NAMES.keys()
-	if _slot() > 0:
-		return all[_slot() - 1]
-	var pool := all.filter(func(k: String) -> bool: return k != last and k != "sala")
-	return pool[randi() % pool.size()]
+## Escenario elegido, o el que haya salido en la ruleta.
+func pick_place() -> String:
+	return Stage.NAMES.keys()[_slot() - 1] if _slot() > 0 else drawn
 
 
 func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
@@ -637,8 +645,12 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 		if locked[p]:
 			continue
 		if t[1] & DIRS:
-			picks[p] = _roam(picks[p], t[1])
+			_move(p, t[1])
 			Sfx.play("ui_move")
+		if t[1] & Controls.DASH or (dice[p] and (t[1] & Controls.L or (enter and p == (1 if locked[0] else 0)))):
+			roll_dice(p)
+			break
+		if dice[p]: continue
 		if shut(picks[p]):
 			if enter or t[1] & Controls.L: Sfx.play("ui_move", 0.6)
 			continue
@@ -648,6 +660,63 @@ func _select_input(e1: int, e2: int, enter: bool, no: bool) -> void:
 			locked[p] = true
 			Sfx.play("ui_ok")
 			break
+	_all_picked()
+
+
+## Mueve el cursor de un jugador. Bajo la última fila está «Al azar».
+func _move(p: int, e: int) -> void:
+	var last := (ROSTER.size() - 1) / PER_ROW
+	if dice[p]:
+		if e & (Controls.UP | Controls.DOWN):
+			dice[p] = false
+			picks[p] = mini((last if e & Controls.UP else 0) * PER_ROW + picks[p] % PER_ROW, ROSTER.size() - 1)
+	elif (e & Controls.DOWN and picks[p] / PER_ROW == last) or (e & Controls.UP and picks[p] < PER_ROW): dice[p] = true
+	else: picks[p] = _roam(picks[p], e)
+
+
+## A quién puede sacar el sorteo: solo a los desbloqueados, y sin repetir al que ya ha elegido el otro.
+func dice_pool(p: int) -> Array:
+	return range(ROSTER.size()).filter(func(k: int) -> bool: return not shut(k) and not (locked[1 - p] and picks[1 - p] == k))
+
+
+## La ruleta para un jugador: se queda con el que salga.
+func roll_dice(p: int) -> void:
+	dice[p] = true
+	wheel = Sorteo.new(self, "fighter", dice_pool(p), p, func(k: int) -> void:
+		wheel = null
+		dice[p] = false
+		picks[p] = k
+		locked[p] = true
+		if online: chosen.emit("net_pick", null)
+		else: _all_picked())
+
+
+## La ruleta de escenarios: entran todos, también la sala blanca.
+func roll_stage() -> void:
+	index = 0
+	wheel = Sorteo.new(self, "stage", Stage.NAMES.keys(), 0, func(id: String) -> void:
+		drawn = id
+		_go_fight())
+
+
+func _go_fight() -> void:
+	if for_training: lab_place = index
+	else: place = index
+	_remember("entrenamiento" if for_training else "combate", index)
+	chosen.emit("fight", [ROSTER[picks[0]], ROSTER[picks[1]]])
+
+
+## Con la ruleta en pantalla solo se puede parar, seguir o dejarla.
+func _wheel_input(yes: bool, no: bool) -> void:
+	if wheel.over: return
+	if no:
+		Sfx.play("ui_move")
+		wheel = null
+	elif yes: wheel.hurry()
+
+
+## Si ya está todo elegido, a lo siguiente.
+func _all_picked() -> void:
 	if for_trials and locked[0]:
 		open("trials")
 	elif for_tower and locked[0]:
@@ -666,6 +735,7 @@ func _process(_d: float) -> void:
 		note_age += 1
 		paper.step(screen in ["result", "press", "tower_end"] or (screen == "covers" and not covers.is_empty()), Vector2(640, 344) if screen == "press" else Vector2(456, 346 if screen == "covers" else 358))
 		if screen == "scene": _scene_step()
+		if wheel: wheel.step()
 		if screen == "continue" and page_age >= 660:
 			page_age = 0
 			chosen.emit("title", null)
@@ -676,7 +746,7 @@ func _process(_d: float) -> void:
 			preview.still = true
 			if heard == 24: Sfx.stage_music(home_)
 			preview.step()
-		if screen == "stage":
+		if screen == "stage" and wheel == null:
 			preview.still = false
 			# Al azar: la vista previa va saltando de uno a otro
 			var k := index - 1 if index > 0 else (clock / 45) % ROSTER.size()
@@ -733,6 +803,7 @@ func _draw() -> void:
 		"joining": _joining()
 		"net_pause": _panel_list("PARTIDA ONLINE", 520)
 		"notice": _notice()
+	if wheel: wheel.draw()
 
 
 func _fighter(k: int, at: Vector2, facing: int, size_: float, anim: String, palette := 0, c: CanvasItem = null) -> void:
@@ -824,20 +895,21 @@ func _stage() -> void:
 		var y := 118.0 + i * 38.0
 		var on := i == index
 		var j := sin(clock * 0.12) * 3.0 if on else 0.0
-		Ink.shape(self, PackedVector2Array([Vector2(44, y - 20), Vector2(426 + j, y - 22), Vector2(420 + j, y + 16), Vector2(38, y + 14)]), Ink.BLOOD if on else Color("2b2024"), 5.0)
-		Ink.text(self, Vector2(62, y + 5), names[i], 20, Ink.PAPER if on else Ink.PAPER.darkened(0.25), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
+		Ink.shape(self, PackedVector2Array([Vector2(44, y - 20), Vector2(426 + j, y - 22), Vector2(420 + j, y + 16), Vector2(38, y + 14)]), Ink.BLOOD if on else (Color("5a4320") if i == 0 else Color("2b2024")), 5.0)
+		if i == 0: _die(Vector2(394, y - 3), 11.0, on)
+		Ink.text(self, Vector2(62, y + 5), names[i], 20, Ink.PAPER if on else (Color("ffd97a") if i == 0 else Ink.PAPER.darkened(0.25)), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
 	# Miniatura enmarcada como una pantalla de cine
 	var r := Rect2(478, 122, 760, 427.5)
 	draw_rect(r.grow(16), Ink.INK)
 	draw_rect(r.grow(11), Ink.GOLD, false, 4.0)
 	draw_texture_rect(preview.get_texture(), r, false)
 	var text: String = names[index]
-	var sub := "Uno distinto cada vez" if index == 0 else ("Para practicar sin distracciones" if index > ROSTER.size() else "La casa de " + chars[index - 1].display_name.capitalize())
+	var sub := "Lo decide la ruleta" if index == 0 else ("Para practicar sin distracciones" if index > ROSTER.size() else "La casa de " + chars[index - 1].display_name.capitalize())
 	if index == 0:
 		Ink.text_center(self, r.get_center() + Vector2(0, 10), "?", 170, Ink.PAPER, 34)
 	Ink.text_center(self, Vector2(858, 600), text, 32, Ink.PAPER, 9)
 	Ink.text_center(self, Vector2(858, 628), sub, 18, Ink.GOLD, 6, Ink.body())
-	Ink.text_center(self, Vector2(640, 690), "Arriba y abajo para verlos  ·  Golpe ligero para empezar  ·  Esc para volver", 20, Ink.PAPER, 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 690), "Arriba y abajo para verlos  ·  Dash: ruleta  ·  Golpe ligero para empezar  ·  Esc para volver", 20, Ink.PAPER, 0, Ink.body())
 
 
 func _backdrop() -> void:
@@ -889,7 +961,7 @@ func _tile(k: int) -> Rect2:
 	# La última fila, si no se llena, va centrada
 	var row := k / PER_ROW
 	var gap := maxi(0, (row + 1) * PER_ROW - ROSTER.size()) * 103.0
-	return Rect2(27 + (k % PER_ROW) * 206 + gap, 104 + row * 268, 196, 246)
+	return Rect2(27 + (k % PER_ROW) * 206 + gap, 100 + row * 255, 196, 235)
 
 
 ## Mueve el cursor por la cuadrícula; da la vuelta en los bordes.
@@ -905,13 +977,12 @@ func _roam(k: int, e: int) -> int:
 func _select() -> void:
 	_backdrop()
 	Ink.text_center(self, Vector2(640, 66), "ELIGE TU LUCHADOR", 46, Ink.PAPER, 16)
-	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f"), Color("43263a"), Color("4a1f38"), Color("5a4a26"), Color("241c2c")]
 	for k in ROSTER.size():
 		var r := _tile(k)
 		var secret := shut(k)
-		var picked := [picks[0] == k, picks[1] == k and (two_players or locked[0]) and not (for_trials or for_arcade or for_tower)]
+		var picked := [picks[0] == k and not dice[0], picks[1] == k and not dice[1] and (two_players or locked[0]) and not (for_trials or for_arcade or for_tower)]
 		draw_rect(r.grow(8), Ink.INK)
-		draw_rect(r, fills[k])
+		draw_rect(r, FILLS[k])
 		draw_rect(r.grow(-6), Ink.GOLD, false, 2.5)
 		var zoom_: float = {"toki": 0.6, "morvane": 0.6, "salitre": 0.64, "osario": 0.7, "flambe": 0.64, "kaze": 0.72, "voltia": 0.74, "filomena": 0.6, "proyec": 0.56}.get(ROSTER[k], 0.68) * 0.94
 		var foot := Vector2(r.get_center().x + [-20, 24, 2, 4, 0, 0, 0, 0, 26, -8, -8, 0][k], r.end.y - 53)
@@ -938,6 +1009,7 @@ func _select() -> void:
 			Ink.text_center(self, at + Vector2(0, 8 if tag != "RIVAL" else 6), tag, 25 if tag != "RIVAL" else 16, Ink.PAPER, 7)
 			if locked[p]:
 				Ink.text_center(self, at + Vector2(6 - 12 * p, 58), "¡LISTO!", 16, Ink.PAPER, 7)
+	_dice_bar()
 	var hint := "Cada jugador elige con sus direcciones y su golpe ligero" if two_players else ("Elige a tu rival" if locked[0] else "Elige a tu luchador")
 	if online:
 		hint = "Esperando a que elija tu rival" if locked[side] else "Elige a tu luchador  ·  Esc para salir"
@@ -945,11 +1017,33 @@ func _select() -> void:
 	if for_arcade: hint = "Elige al protagonista"
 	if for_tower: hint = "Elige quién sube"
 	if not online: hint += "  ·  Golpe medio: cambiar de color"
+	if not (online and locked[side]): hint += "  ·  Dash: ruleta"
 	var eye: int = 1 if locked[0] and not two_players else 0
-	if shut(picks[side if online else eye]) or (two_players and not online and shut(picks[1])):
+	if dice[side if online else eye]: hint = "La ruleta elige entre los que tienes desbloqueados"
+	elif shut(picks[side if online else eye]) or (two_players and not online and shut(picks[1])):
 		var left := Arcade.NEED - Arcade.crowned()
 		hint = "Termina el Arcade con %s más para desbloquearlo" % ("un luchador" if left == 1 else "%d luchadores" % left)
 	Ink.text_center(self, Vector2(640, 690), hint, 22, Ink.PAPER, 0, Ink.body())
+
+
+## «Al azar», bajo la cuadrícula.
+func _dice_bar() -> void:
+	var r := Rect2(470, 603, 340, 36)
+	draw_rect(r.grow(6), Ink.INK)
+	draw_rect(r, Color("5a4320"))
+	var any := false
+	for p in 2:
+		if not dice[p] or locked[p]: continue
+		any = true
+		draw_rect(r.grow(3 + p * 8), Color("d8b04c") if p == 0 else Color("b0503f"), false, 6.0)
+	for s: float in [-1.0, 1.0]: _die(Vector2(640 + s * 112, r.get_center().y), 12.0, any)
+	Ink.text_center(self, Vector2(640, r.get_center().y + 9), "AL AZAR", 25, Ink.PAPER if any else Color("ffd97a"), 6)
+
+
+func _die(at: Vector2, half: float, hot: bool) -> void:
+	var x := Transform2D(0.2 * sin(clock * 0.06) if hot and not Acceso.still() else 0.12, at)
+	Ink.shape(self, x * PackedVector2Array([Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)]), Color("fbf5e6"), 4.0)
+	for q: Vector2 in [Vector2(-0.45, -0.45), Vector2(0.45, -0.45), Vector2.ZERO, Vector2(-0.45, 0.45), Vector2(0.45, 0.45)]: Ink.dot(self, x * (q * half), half * 0.17, Color("c0304a"))
 
 
 ## Texto centrado que se encoge si no cabe.
@@ -1287,10 +1381,11 @@ func _remap() -> void:
 	Ink.text_center(self, Vector2(640, 80), "CAMBIAR CONTROLES", 38, Ink.PAPER, 0)
 	var it := items()
 	for i in it.size():
-		var y := 124.0 + i * 36.0
+		var y := 124.0 + i * (36.0 if column < 2 else 29.6)
 		var on := i == index
+		var k_ := 0.0 if column < 2 else 3.5
 		if on:
-			Ink.shape(self, PackedVector2Array([Vector2(238, y - 25), Vector2(1044, y - 27), Vector2(1041, y + 10), Vector2(235, y + 8)]), Ink.BLOOD, 4.0)
+			Ink.shape(self, PackedVector2Array([Vector2(238, y - 25 + k_), Vector2(1044, y - 27 + k_), Vector2(1041, y + 10 - k_), Vector2(235, y + 8 - k_)]), Ink.BLOOD, 4.0)
 		var col := Ink.PAPER if on else Ink.PAPER.darkened(0.18)
 		if i == 0:
 			Ink.text_center(self, Vector2(640, y), "‹   " + it[i] + "   ›", 23, Color("ecc05a"), 7)
@@ -1298,7 +1393,7 @@ func _remap() -> void:
 			Ink.text_center(self, Vector2(640, y), it[i], 21, col, 7)
 		else:
 			Ink.text(self, Vector2(290, y), it[i], 21, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
-			var what := Controls.label(column, Controls.ACTIONS[i - 1])
+			var what := Controls.label(column, Controls.actions_of(column)[i - 1])
 			if on and listening:
 				what = ("Pulsa una tecla…" if column < 2 else "Pulsa un botón…") if clock % 40 < 28 else ""
 			Ink.text(self, Vector2(660, y), what, 21, Color("ecc05a") if on else Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())

@@ -33,6 +33,7 @@ var spot := 0                    # -1 esquina izquierda, 0 centro, 1 derecha
 var tape: Array[int] = []        # entradas grabadas, relativas a hacia dónde mira
 var tape_mode: int = Tape.OFF
 var tape_at := 0
+var note := 0                    # frames que queda el aviso de que no hay nada grabado
 
 # Datos en pantalla
 var history: Array = []          # [bits, frames]
@@ -152,6 +153,7 @@ func toggle_record() -> void:
 
 
 func toggle_play() -> void:
+	if tape.is_empty(): note = 130
 	tape_mode = Tape.OFF if tape_mode == Tape.PLAY or tape.is_empty() else Tape.PLAY
 	tape_at = 0
 

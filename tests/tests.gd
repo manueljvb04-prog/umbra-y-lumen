@@ -727,6 +727,27 @@ func novelties() -> void:
 	ok(Controls.binds[0][Controls.U] == [KEY_X] and Controls.binds[0][Controls.M] == [KEY_J], "los cambios se recuerdan")
 	for col in 4: Controls.reset_binds(col)
 	ok(Controls.binds[0][Controls.U] == [KEY_I] and Controls.binds[2][Controls.U] == [JOY_BUTTON_A], "restaurar; Único = cruz del mando")
+	# Grabar y reproducir en el mando: sueltos de fábrica, asignables, y sin pisar lo que ya use el jugador
+	ok(Controls.binds[2][Controls.TAPE] == [JOY_BUTTON_BACK] and Controls.binds[2][Controls.LOOP] == [JOY_BUTTON_RIGHT_STICK] and not Controls.binds[0].has(Controls.TAPE), "Select y R3, solo en los mandos")
+	ok(Controls.binds[2][Controls.RESET] == [Controls.AXIS + JOY_AXIS_TRIGGER_LEFT], "L2 reinicia")
+	Controls.rebind(2, Controls.TAPE, JOY_BUTTON_LEFT_STICK)
+	Controls.rebind(2, Controls.LOOP, JOY_BUTTON_A)
+	ok(Controls.binds[2][Controls.LOOP] == [JOY_BUTTON_A] and Controls.binds[2][Controls.U] == [JOY_BUTTON_RIGHT_STICK], "si estaba en uso, se intercambian")
+	Controls.load_binds()
+	ok(Controls.binds[2][Controls.TAPE] == [JOY_BUTTON_LEFT_STICK] and Controls.binds[2][Controls.LOOP] == [JOY_BUTTON_A] and Controls.binds[3][Controls.TAPE] == [JOY_BUTTON_BACK], "se recuerdan, cada mando los suyos")
+	Controls.reset_binds(2)
+	Prefs.write("controles2", str(Controls.TAPE), [])
+	Prefs.write("controles2", str(Controls.LOOP), [])
+	Prefs.write("controles2", str(Controls.RESET), [])
+	Prefs.write("controles2", str(Controls.U), [JOY_BUTTON_BACK])
+	Controls.load_binds()
+	ok(Controls.binds[2][Controls.TAPE] == [JOY_BUTTON_RIGHT_STICK] and Controls.binds[2][Controls.LOOP] == [Controls.AXIS + JOY_AXIS_TRIGGER_LEFT], "con controles de antes, coge botones libres")
+	ok(Controls.binds[2][Controls.RESET] == [JOY_BUTTON_LEFT_STICK], "y reiniciar, el siguiente")
+	Prefs.write("controles2", str(Controls.U), [JOY_BUTTON_A])
+	Prefs.write("controles2", str(Controls.LOOP), [JOY_BUTTON_BACK])
+	Controls.load_binds()
+	ok(Controls.LAB.map(func(a: int) -> int: return Controls.binds[2][a][0]) == [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_BACK, Controls.AXIS + JOY_AXIS_TRIGGER_LEFT], "lo guardado manda, y lo demás se aparta")
+	Controls.reset_binds(2)
 	# Volumen
 	Sfx.set_level("musica", 0)
 	ok(AudioServer.is_bus_mute(AudioServer.get_bus_index("musica")), "música a cero")
@@ -1266,14 +1287,6 @@ func scenery() -> void:
 			ok(l.depth >= 0.0 and l.depth < 1.0 and l.position.is_finite(), id + ": capa en su sitio")
 		st.free()
 	var sel := Menu.new()
-	var last := "sala"
-	var seen := {}
-	for i in 200:
-		var now := sel.pick_place(last)
-		ok(now != last and now != "sala", "al azar no repite")
-		last = now
-		seen[now] = true
-	ok(seen.size() == Menu.ROSTER.size(), "al azar salen todos")
 	# Pantalla de escenarios: elegir, dar la vuelta, y cada modo recuerda el suyo
 	var got: Array = []
 	sel.chosen.connect(func(what: String, value: Variant) -> void: got.append([what, value]))
@@ -1283,16 +1296,46 @@ func scenery() -> void:
 	ok(sel.screen == "stage" and got.is_empty(), "tras los personajes, el escenario")
 	sel.input(0, Controls.DOWN, false, false)
 	sel.input(Controls.L, 0, false, false)
-	ok(sel.place == 1 and sel.pick_place("castillo") == "castillo" and got == [["fight", ["aurelio", "morvane"]]], "elegir escenario fijo")
+	ok(sel.place == 1 and sel.pick_place() == "castillo" and got == [["fight", ["aurelio", "morvane"]]], "elegir escenario fijo")
 	sel.open("stage")
 	ok(sel.index == 1, "recuerda el último")
+	# La ruleta de escenarios: salen todos, sala blanca incluida, y la aguja señala el que toca
+	var seen := {}
+	got.clear()
+	for i in 400:
+		sel.open("stage")
+		if i % 2: sel.input(Controls.DASH, 0, false, false)
+		else:
+			sel.index = 0
+			sel.input(0, 0, true, false)
+		if sel.wheel == null or not got.is_empty(): return ok(false, "la ruleta no ha salido")
+		if i == 0:
+			var turns := 0
+			while not sel.wheel.stopped():
+				sel.wheel.step()
+				turns += 1
+			ok(turns == Sorteo.STOP and got.is_empty(), "gira un rato y enseña el resultado antes de seguir")
+		else: sel.input(Controls.L, 0, false, false)
+		var here: String = sel.wheel.result()
+		if sel.wheel.pool[sel.wheel.under()] != here: ok(false, "la aguja señala %s y sale %s" % [sel.wheel.pool[sel.wheel.under()], here])
+		for t in Sorteo.HOLD + 2: sel.wheel.step()
+		if got.size() != 1 or sel.pick_place() != here: ok(false, "sale %s y se juega en %s (%s)" % [here, sel.pick_place(), got])
+		seen[here] = seen.get(here, 0) + 1
+		got.clear()
+	ok(seen.size() == Stage.NAMES.size() and seen.has("sala") and seen.values().min() >= 10, "salen todos, también la sala: %s" % [seen])
+	sel.open("stage")
+	sel.input(Controls.DASH, 0, false, false)
+	sel.input(0, 0, false, true)
+	ok(sel.wheel == null and sel.screen == "stage" and got.is_empty(), "Esc deja la ruleta sin elegir")
+	sel.place = 1
+	sel.open("stage")
 	sel.input(Controls.UP, 0, false, false)
 	sel.input(Controls.UP, 0, false, false)
 	ok(sel.index == Stage.NAMES.size(), "la lista da la vuelta")
 	sel.input(0, 0, false, true)
 	ok(sel.screen == "select" and not sel.locked[0] and sel.place == 1, "volver no cambia nada")
 	sel.for_training = true
-	ok(sel.pick_place("castillo") == "sala", "la práctica empieza en la sala blanca")
+	ok(sel.pick_place() == "sala", "la práctica empieza en la sala blanca")
 	sel.open("stage")
 	sel.input(Controls.DOWN, 0, false, false)
 	sel.input(Controls.DOWN, 0, false, false)
@@ -1351,6 +1394,111 @@ func _key(k: Key, down: bool) -> void:
 	Input.parse_input_event(e)
 
 
+func _pad(code: int, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.device = 0
+	e.button_index = code as JoyButton
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _pad_tap(code: int) -> void:
+	_pad(code, true)
+	await _wait(4)
+	_pad(code, false)
+	await _wait(3)
+
+
+func _trigger_tap() -> void:
+	for v: float in [1.0, 0.0]:
+		var e := InputEventJoypadMotion.new()
+		e.device = 0
+		e.axis = JOY_AXIS_TRIGGER_LEFT
+		e.axis_value = v
+		Input.parse_input_event(e)
+		await _wait(4)
+
+
+## Grabar y reproducir con un mando, dentro del juego de verdad.
+func _pad_tape(main: Node) -> void:
+	Controls.fake_pads = [0]
+	var tr: Training = main.battle.training
+	var foe: Fighter = main.battle.game.fighters[1]
+	var me: Fighter = main.battle.game.fighters[0]
+	await _pad_tap(JOY_BUTTON_RIGHT_STICK)
+	ok(tr.tape_mode == Training.Tape.OFF and tr.note > 0, "sin nada grabado, avisa")
+	await _pad_tap(JOY_BUTTON_BACK)
+	ok(tr.tape_mode == Training.Tape.RECORD, "Select empieza a grabar")
+	var mine := me.pos.x
+	_pad(JOY_BUTTON_DPAD_DOWN, true)
+	await _wait(20)
+	ok(foe.state == Fighter.St.CROUCH and me.state == Fighter.St.IDLE and absf(me.pos.x - mine) < 0.5, "grabando manejas al rival")
+	_pad(JOY_BUTTON_DPAD_DOWN, false)
+	await _wait(8)
+	await _pad_tap(JOY_BUTTON_BACK)
+	ok(tr.tape_mode == Training.Tape.OFF and tr.tape.size() > 25, "otra vez Select, y para")
+	await _pad_tap(JOY_BUTTON_RIGHT_STICK)
+	ok(tr.tape_mode == Training.Tape.PLAY, "R3 lo reproduce")
+	var low := 0
+	for i in tr.tape.size() * 2:
+		await _wait(1)
+		low += int(foe.state == Fighter.St.CROUCH)
+	ok(low >= 30, "y el rival repite lo grabado, en bucle: %d" % low)
+	await _pad_tap(JOY_BUTTON_RIGHT_STICK)
+	ok(tr.tape_mode == Training.Tape.OFF, "R3 otra vez, y se queda quieto")
+	# Reiniciar con el gatillo: en el sitio, en la esquina y sin perder lo grabado
+	var kept := tr.tape.size()
+	me.pos.x = 300.0
+	await _trigger_tap()
+	ok(me.pos.x < -100.0 and foe.pos.x == -me.pos.x and tr.spot == 0 and tr.tape.size() == kept, "L2 devuelve a cada uno a su sitio: %s y %s, %d, cinta %d de %d" % [me.pos.x, foe.pos.x, tr.spot, tr.tape.size(), kept])
+	_pad(JOY_BUTTON_DPAD_RIGHT, true)
+	await _trigger_tap()
+	_pad(JOY_BUTTON_DPAD_RIGHT, false)
+	ok(tr.spot == 1 and main.battle.game.fighters[1].pos.x > 800.0, "con derecha, en esa esquina")
+	_pad(JOY_BUTTON_DPAD_DOWN, true)
+	await _trigger_tap()
+	_pad(JOY_BUTTON_DPAD_DOWN, false)
+	ok(tr.spot == 0, "con abajo, otra vez al centro")
+	await _wait(10)
+	await _pad_tap(JOY_BUTTON_RIGHT_STICK)
+	await _wait(12)
+	await _trigger_tap()
+	ok(tr.tape_mode == Training.Tape.PLAY and tr.tape_at < 10, "reiniciar mientras reproduce empieza la grabación desde el principio")
+	await _pad_tap(JOY_BUTTON_RIGHT_STICK)
+	me = main.battle.game.fighters[0]
+	# Mantenerlo pulsado cuenta una sola vez, y en la pausa no hace nada
+	_pad(JOY_BUTTON_BACK, true)
+	await _wait(30)
+	ok(tr.tape_mode == Training.Tape.RECORD, "mantenido no se dispara varias veces")
+	_pad(JOY_BUTTON_BACK, false)
+	await _wait(3)
+	await _pad_tap(JOY_BUTTON_BACK)
+	await _tap(KEY_ESCAPE)
+	await _pad_tap(JOY_BUTTON_BACK)
+	ok(main.menu.visible and tr.tape_mode == Training.Tape.OFF, "en el menú no graba")
+	# Cambiarlo desde la pantalla de controles, pulsando el botón nuevo
+	main.menu.open("remap")
+	main.menu.column = 2
+	main.menu.index = Controls.actions_of(2).find(Controls.TAPE) + 1
+	await _wait(14)
+	await _tap(KEY_ENTER)
+	ok(main.menu.listening, "espera el botón nuevo")
+	await _pad_tap(JOY_BUTTON_LEFT_STICK)
+	ok(Controls.binds[2][Controls.TAPE] == [JOY_BUTTON_LEFT_STICK], "grabar pasa a L3")
+	main.menu.column = 0
+	await _wait(14)
+	main.menu.open("train")
+	await _tap(KEY_ESCAPE)
+	await _pad_tap(JOY_BUTTON_BACK)
+	ok(not main.menu.visible and tr.tape_mode == Training.Tape.OFF, "el de antes ya no graba")
+	await _pad_tap(JOY_BUTTON_LEFT_STICK)
+	ok(tr.tape_mode == Training.Tape.RECORD, "el nuevo sí")
+	await _pad_tap(JOY_BUTTON_LEFT_STICK)
+	Controls.reset_binds(2)
+	tr.tape.clear()
+	Controls.fake_pads = []
+
+
 func _tap(k: Key, frames_ := 3) -> void:
 	_key(k, true)
 	for i in frames_: await get_tree().physics_frame
@@ -1377,6 +1525,14 @@ func flow() -> void:
 	await _tap(KEY_J)
 	await _wait(70)
 	ok(main.menu.screen == "select", "entrenamiento lleva a la selección")
+	# El sorteo, jugando de verdad: gira solo, elige y pasa al rival
+	await _tap(Controls.binds[0][Controls.DASH][0])
+	ok(not main.menu.locked[0] and main.menu.wheel != null, "Dash saca la ruleta")
+	await _wait(Sorteo.STOP + Sorteo.HOLD + 20)
+	ok(main.menu.locked[0] and main.menu.screen == "select" and not main.menu.shut(main.menu.picks[0]), "sale uno y toca el rival")
+	await _tap(KEY_ESCAPE)
+	ok(not main.menu.locked[0], "y se puede deshacer")
+	main.menu.picks = [0, 1]
 	await _tap(KEY_J)
 	ok(main.menu.locked[0] and not main.menu.locked[1], "J1 confirma primero")
 	await _tap(KEY_D)
@@ -1398,6 +1554,7 @@ func flow() -> void:
 	ok(me.pos.x > x + 20, "camina con D")
 	_key(KEY_D, false)
 	await _wait(12)
+	await _pad_tape(main)
 	_key(KEY_J, true)
 	await _wait(3)
 	ok(me.state == Fighter.St.ATTACK and me.move.id == "5L", "ataca con J")
@@ -1580,9 +1737,18 @@ func flow() -> void:
 	await _tap(KEY_J)
 	main.menu.picks[1] = 6
 	await _tap(KEY_J)
+	ok(main.menu.screen == "stage" and main.menu.index == 0, "sin escenario fijo, espera en Al azar")
+	await _tap(KEY_J)
+	ok(main.menu.wheel != null and main.battle == null, "Al azar saca la ruleta de escenarios")
+	await _wait(30)
+	await _tap(KEY_J)
+	ok(main.menu.wheel.stopped() and main.battle == null, "un golpe la para y enseña lo que ha salido")
+	var lands: String = main.menu.wheel.result()
+	await _wait(12)
 	await _tap(KEY_J)
 	await _wait(75)
 	if main.battle == null: return ok(false, "el caos no empieza")
+	ok(main.place == lands and main.battle.stage.get_script().resource_path.ends_with(lands + ".gd") or lands == "sala", "se pelea donde ha caído: %s" % lands)
 	var cg: Match = main.battle.game
 	ok(cg.chaos and cg.need == 3 and cg.dealt.size() == 1 and main.battle.ruleta != null, "ruleta lista: %s" % [cg.dealt])
 	cg.dealt = ["cambio"]
@@ -2436,6 +2602,12 @@ func alive() -> void:
 		Acceso.put("movimiento", 0)
 
 
+func _finish_wheel(mn: Menu) -> void:
+	for t in 400:
+		if mn.wheel == null: return
+		mn.wheel.step()
+
+
 ## Encuentros especiales: puro teatro. El combate que viene detrás es exactamente el mismo.
 func _encounters() -> void:
 	ok(Encuentros.find("fortuna", "salitre") == "salitre+fortuna" and Encuentros.find("salitre", "fortuna") == "salitre+fortuna" and Encuentros.find("toki", "toki") == "" and Encuentros.find("aurelio", "lumen") == "", "se encuentra a la pareja en cualquier orden")
@@ -2780,6 +2952,46 @@ func gamble() -> void:
 	var got: Array = []
 	mn.chosen.connect(func(what: String, value: Variant) -> void: got.append([what, value]))
 	var last := Menu.ROSTER.size() - 1
+	# Al azar: nunca sale el bloqueado, salen todos los demás, y no repite al que ya está cogido
+	mn.two_players = true
+	var drawn := {}
+	for i in 260:
+		mn.open("select")
+		mn.picks = [3, last - 1]
+		mn.input(0, Controls.DOWN, false, false)
+		if i == 0: ok(mn.dice[1] and not mn.dice[0], "bajo la última fila está el dado")
+		mn.input(0, Controls.L, false, false)
+		if i == 0: ok(not mn.locked[1] and mn.wheel != null and mn.wheel.pool.size() == last, "sale la ruleta con los desbloqueados")
+		if mn.wheel.pool[mn.wheel.under()] != mn.wheel.result() and mn.wheel.stopped(): ok(false, "la aguja miente")
+		_finish_wheel(mn)
+		drawn[mn.picks[1]] = drawn.get(mn.picks[1], 0) + 1
+		mn.input(Controls.DASH, 0, false, false)
+		if i == 0: ok(mn.wheel.pool.size() == last - 1 and not mn.picks[1] in mn.wheel.pool, "el que ya está cogido no entra")
+		_finish_wheel(mn)
+		if mn.picks[0] == mn.picks[1] or mn.shut(mn.picks[0]) or mn.screen != "stage": ok(false, "ruleta del segundo: %s en %s" % [mn.picks, mn.screen])
+	ok(drawn.size() == last and not drawn.has(last) and drawn.values().min() >= 8, "salen todos los desbloqueados y ninguno más: %s" % [drawn])
+	mn.open("select")
+	mn.picks = [2, 1]
+	mn.input(Controls.UP, 0, false, false)
+	ok(mn.dice[0], "también subiendo desde arriba")
+	mn.input(Controls.UP, 0, false, false)
+	ok(not mn.dice[0] and mn.picks[0] == 8, "y se sale por el otro lado, en la misma columna")
+	mn.input(Controls.DASH, 0, false, false)
+	mn.input(0, 0, false, true)
+	ok(mn.wheel == null and not mn.locked[0] and mn.screen == "select", "Esc deja la ruleta")
+	Acceso.put("movimiento", 1)
+	mn.input(Controls.DASH, 0, false, false)
+	ok(mn.wheel.stopped(), "con el movimiento reducido no gira: enseña el resultado")
+	_finish_wheel(mn)
+	ok(mn.locked[0] and mn.wheel == null, "y sigue")
+	Acceso.put("movimiento", 0)
+	Prefs.write("arcade", "x", true)
+	Arcade.all_open = true
+	mn.open("select")
+	ok(last in mn.dice_pool(0) and mn.dice_pool(0).size() == Menu.ROSTER.size(), "desbloqueado, también entra en el sorteo")
+	Arcade.all_open = false
+	mn.two_players = false
+	got.clear()
 	mn.for_arcade = true
 	mn.open("select")
 	mn.picks = [last, 1]

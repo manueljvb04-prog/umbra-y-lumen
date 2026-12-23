@@ -105,6 +105,9 @@ func _input(e: InputEvent) -> void:
 	if (e is InputEventKey or e is InputEventJoypadButton or e is InputEventMouseButton) and e.is_pressed() and not e.is_echo(): stirred = true
 
 
+var prev_lab := 0
+
+
 func _edge(k: Key) -> bool:
 	var on := Input.is_physical_key_pressed(k)
 	var e: bool = on and not prev_keys.get(k, false)
@@ -128,6 +131,10 @@ func _physics_process(_d: float) -> void:
 	var f2 := _edge(KEY_F2)
 	var f3 := _edge(KEY_F3)
 	var lab := [_edge(KEY_F4), _edge(KEY_F5), _edge(KEY_F6), _edge(KEY_F7)]
+	# Lo mismo que F3, F4 y F5, desde el mando y solo practicando
+	var held_lab := Controls.read_lab()
+	var pad_lab: int = held_lab & ~prev_lab
+	prev_lab = held_lab
 	if _edge(KEY_F11):
 		_toggle_fullscreen()
 	if iris.busy():
@@ -175,7 +182,9 @@ func _physics_process(_d: float) -> void:
 			if lab[0]: battle.set_lesson(now_ - 1)
 			if lab[2]: battle.set_lesson(now_ + 1)
 		elif battle.mode == "training":
-			_training_keys(f1, f2, f3, lab)
+			lab[0] = lab[0] or bool(pad_lab & Controls.TAPE)
+			lab[1] = lab[1] or (bool(pad_lab & Controls.LOOP) and not lab[0])
+			_training_keys(f1, f2, f3 or bool(pad_lab & Controls.RESET), lab)
 		elif f1:
 			battle.fx.show_boxes = not battle.fx.show_boxes
 
@@ -345,7 +354,7 @@ func _on_menu(what: String, value: Variant) -> void:
 		"fight":
 			last_pair = value
 			last_tints = [menu.tint(0), menu.tint(1)]
-			place = menu.pick_place(place)
+			place = menu.pick_place()
 			fresh = true
 			iris.go(Vector2(640, 380), start_battle)
 		"arcade_new":
