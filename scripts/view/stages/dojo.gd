@@ -3,6 +3,7 @@ extends Stage
 
 const WOOD := Color("a98a6b")
 const PINK := Color("e6b3bd")
+var ring := 0.0                  # las campanillas, tras un golpe
 
 
 func build() -> void:
@@ -126,7 +127,7 @@ func _room(c: Layer) -> void:
 
 func _chime(c: Layer) -> void:
 	for x: float in [-508.0, 508.0]:
-		var a := sin(clock * 0.03 + x) * 0.16
+		var a := sin(clock * 0.03 + x) * 0.16 + sin(clock * 0.5 + x) * 0.6 * ring
 		var o := Vector2(x, -460)
 		c.draw_line(o, o + Vector2(0, 32), Color("7a5a48"), 3.0)
 		var b := o + Vector2(0, 46)
@@ -144,3 +145,21 @@ func _petals(c: Layer) -> void:
 		var x := fposmod(i * 131.0 - fall * 0.8 + sin(clock * 0.025 + i) * 34.0, 2300.0) - 1150.0
 		var d := Vector2.from_angle(clock * 0.04 + i * 1.3)
 		c.draw_line(Vector2(x, y) - d * 4.5, Vector2(x, y) + d * 4.5, PINK.lightened(0.15 * (i % 3)), 6.0 * absf(sin(clock * 0.05 + i)) + 1.5)
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "hit" and e.level >= 3:
+		# El golpe sacude los cerezos
+		ring = maxf(ring, jolt)
+		if bits.size() < 90:
+			for i in 4 + e.level * 4: toss({"kind": "petal", "pos": Vector2([-640, -80, 520][randi() % 3] + randf_range(-170, 170), randf_range(-430, -250)), "vel": Vector2(randf_range(-3, 3), randf_range(-1, 2)), "grav": 0.03, "life": randi_range(90, 170), "size": randf_range(5, 9), "col": PINK.lightened(randf() * 0.4), "floor": randf_range(-20, 40), "bounce": 0.0})
+	if e.type == "super_flash": ring = 1.0
+	if e.type == "hit" and e.combo >= 4 and e.combo % 2 == 0:
+		# Las carpas saltan del estanque
+		toss({"kind": "fish", "pos": Vector2(randf_range(120, 380), -50), "vel": Vector2(randf_range(-2.5, 2.5), -8), "grav": 0.34, "life": 46, "size": 14.0, "col": Color("e08a5e"), "spin": 0.0})
+
+
+func _alive() -> void:
+	ring *= 0.985
+	if party == 1: Sfx.play("bell", 0.75, -8.0)
+	if party > 0 and party < 180 and party % 2 == 0: toss({"kind": "petal", "pos": Vector2(randf_range(-800, 1000), -480), "vel": Vector2(-3.0, 2.0), "grav": 0.02, "life": 150, "size": 8.0, "col": PINK.lightened(randf() * 0.4), "floor": 30.0, "bounce": 0.0})

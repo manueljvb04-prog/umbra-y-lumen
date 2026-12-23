@@ -30,7 +30,7 @@ func handle(e: Dictionary) -> void:
 			if not again: add({"kind": "streak", "pos": e.pos, "size": big * 1.9, "col": col, "life": 10, "rot": (0.0 if e.dir > 0 else PI)})
 			for i in 4 + e.level * 2:
 				var a := randf_range(-1.1, 1.1) + (0.0 if e.dir > 0 else PI)
-				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp", "fire": "tongue", "petal": "petal", "wood": "chunk", "luck": "chip"}.get(e.element, "drop"), "pos": e.pos,
+				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp", "fire": "tongue", "petal": "petal", "wood": "chunk", "luck": "chip", "paper": "sheet"}.get(e.element, "drop"), "pos": e.pos,
 					"vel": Vector2.from_angle(a) * randf_range(6, 15), "size": randf_range(5, 12), "life": randi_range(12, 24), "grav": 0.4, "col": col, "spin": 0.2})
 		"block", "armor":
 			add({"kind": "guard", "pos": e.pos, "size": 46.0, "life": 12, "col": Color("7fa6b8") if e.type == "block" else Ink.VIOLET})
@@ -190,14 +190,37 @@ func handle(e: Dictionary) -> void:
 		"super_flash":
 			add({"kind": "rays", "pos": e.pos, "size": 520.0, "life": 40, "col": glows[e.fighter]})
 			add({"kind": "ring", "pos": e.pos, "size": 260.0, "life": 30, "col": glows[e.fighter]})
+		"returned":
+			add({"kind": "ring", "pos": e.pos, "size": 46.0, "life": 12, "col": _elem("paper")})
+		"caught":
+			for i in 5: add({"kind": "spark4", "pos": e.pos + Vector2(randf_range(-14, 14), randf_range(-14, 14)), "vel": Vector2.from_angle(randf() * TAU) * 4.0, "size": 9.0, "life": 14, "col": _elem("paper")})
+		"parcel_down":
+			for i in 4: _puff(e.pos + Vector2(i * 16 - 24, -4), Vector2(i * 2 - 3, -1), 14.0)
+		"parcel_open":
+			add({"kind": "burst", "pos": e.pos + Vector2(0, -60), "size": 78.0, "col": PARCEL[e.roll - 1], "life": 13})
+			_sheets(e.pos + Vector2(0, -50), 8 if e.roll != 3 else 18, 12.0)
+			if e.roll == 2:
+				for i in 16: add({"kind": "tongue", "pos": e.pos + Vector2(randf_range(-30, 30), -40), "vel": Vector2(randf_range(-7, 7), -randf_range(6, 17)), "size": randf_range(14, 26), "life": 26, "col": _elem("fire")})
+		"dog_bite":
+			_sheets(e.pos + Vector2(0, -60), 14, 10.0)
+			add({"kind": "burst", "pos": e.pos + Vector2(0, -50), "size": 46.0, "col": _elem("paper"), "life": 11})
 		"projectile":
-			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else ("light" if e.kind in ["sun", "beam", "reel", "spot", "cone"] else ("soul" if e.kind in ["soul", "corpse", "parade"] else ("fire" if e.kind in ["flame", "hoop", "firework", "phoenix", "blast"] else ("thread" if e.kind == "strings" else ("luck" if e.kind in ["card", "dice", "slots"] else "earth"))))))))})
+			add({"kind": "ring", "pos": e.pos + Vector2(0, -40 if e.kind in ["wave", "maw"] else 0), "size": 70.0, "life": 12, "col": _elem("dark" if e.kind in ["wave", "maw"] else ("water" if e.kind in ["net", "hook"] else ("volt" if e.kind == "storm" else ("light" if e.kind in ["sun", "beam", "reel", "spot", "cone"] else ("soul" if e.kind in ["soul", "corpse", "parade"] else ("fire" if e.kind in ["flame", "hoop", "firework", "phoenix", "blast"] else ("thread" if e.kind == "strings" else ("luck" if e.kind in ["card", "dice", "slots"] else ("paper" if e.kind in ["letter", "plane", "parcel", "bundle", "dog", "mail"] else "earth")))))))))})
 
 
 ## Cabos de hilo que salen volando.
 func _ribbons(at: Vector2, n: int) -> void:
 	for i in n:
 		add({"kind": "ribbon", "pos": at, "vel": Vector2.from_angle(randf() * TAU) * randf_range(3, 10), "size": randf_range(16, 34), "life": randi_range(14, 26), "grav": 0.3, "col": _elem("thread"), "spin": randf_range(-0.2, 0.2)})
+
+
+const PARCEL := [Color("d0464a"), Color("ee7a2c"), Color("5fae52")]   # guante, cohetes, factura
+
+
+## Cartas y papeles que salen volando.
+func _sheets(at: Vector2, n: int, force: float) -> void:
+	for i in n:
+		add({"kind": "sheet", "pos": at + Vector2(randf_range(-20, 20), randf_range(-20, 20)), "vel": Vector2(randf_range(-force, force), -randf_range(force * 0.2, force)), "size": randf_range(11, 18), "life": randi_range(26, 46), "grav": 0.3, "drag": 0.95, "col": _elem("paper"), "spin": randf_range(-0.15, 0.15)})
 
 
 ## Pétalos de cerezo al viento.
@@ -224,7 +247,7 @@ func _puff(at: Vector2, v: Vector2, size: float) -> void:
 
 
 func _elem(e: String) -> Color:
-	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5"), "earth": Color("b5703a"), "soul": Color("7fd374"), "fire": Color("ee7a2c"), "petal": Color("ee92ab"), "thread": Color("e8506a"), "wood": Color("c98f52"), "luck": Color("e05ab8")}.get(e, Color("d8743a"))
+	return {"light": Color("f2c14e"), "dark": Color("8a4fc4"), "water": Color("4fb3b8"), "volt": Color("5aa2f5"), "earth": Color("b5703a"), "soul": Color("7fd374"), "fire": Color("ee7a2c"), "petal": Color("ee92ab"), "thread": Color("e8506a"), "wood": Color("c98f52"), "luck": Color("e05ab8"), "paper": Color("f0c84a")}.get(e, Color("d8743a"))
 
 
 func step(frozen: bool) -> void:
@@ -247,7 +270,7 @@ func step(frozen: bool) -> void:
 			if g.burn > 0 and clock % 3 == 0:
 				add({"kind": "tongue", "pos": g.pos + Vector2(randf_range(-32, 32), -randf_range(10, 190)), "vel": Vector2(-g.vel.x * 0.1, -randf_range(1.5, 3.5)), "size": randf_range(12, 22) * minf(1.0, 0.4 + g.burn / 120.0), "life": 18, "col": Color("ff9a3c") if game.on("fuego") else glows[1 - i]})
 		for p in game.projectiles:
-			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm", "pillar", "colossus", "quake", "rock", "boulder", "soul", "corpse", "parade", "flame", "hoop", "firework", "phoenix", "blast", "strings", "spot", "card", "dice", "slots"]:
+			if p.dying == 0 and clock % 3 == 0 and p.kind not in ["maw", "net", "hook", "storm", "pillar", "colossus", "quake", "rock", "boulder", "soul", "corpse", "parade", "flame", "hoop", "firework", "phoenix", "blast", "strings", "spot", "card", "dice", "slots", "letter", "plane", "parcel", "bundle", "dog", "mail"]:
 				var at := p.rect().get_center() if p.kind != "beam" else p.pos + Vector2(p.facing * randf_range(40, 800), randf_range(-60, 60))
 				add({"kind": "spark4" if p.kind != "wave" else "shadow", "pos": at + Vector2(randf_range(-20, 20), randf_range(-25, 25)), "vel": Vector2(-p.facing * 1.5, -1.0),
 					"size": randf_range(6, 13), "life": 20, "col": glows[p.owner.index], "spin": 0.12})
@@ -287,6 +310,12 @@ func _draw() -> void:
 			"card": _card(p, fade)
 			"dice": _dice(p, fade)
 			"slots": _slot_machine(p, fade)
+			"letter": _letter(p, fade)
+			"plane": _plane(p, fade)
+			"parcel": _parcel(p, fade)
+			"bundle": _bundle(p, fade)
+			"dog": _dog(p, fade)
+			"mail": _mail(p, fade)
 			"corpse": _corpse(p, fade)
 			"parade": _parade(p, fade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -392,6 +421,17 @@ func _part(p: Dictionary) -> void:
 			for k in 7: line.append(at + dir * L * (k / 6.0 - 0.5) + dir.orthogonal() * sin(k * 1.4 + p.age * 0.3) * 6.0)
 			draw_polyline(line, Color(Ink.INK, 1.0 - u * u), 6.5)
 			draw_polyline(line, Color(p.col, 1.0 - u * u), 3.0)
+		"sheet":
+			# Sobre dando vueltas
+			var s: float = p.size * (1.0 - u * u)
+			if s > 2.0:
+				var d := Vector2.from_angle(p.rot + p.seed)
+				var turn_ := cos(p.age * 0.24 + p.seed)
+				var n := d.orthogonal() * maxf(0.12, absf(turn_)) * 0.68
+				Ink.shape(self, PackedVector2Array([at - d * s - n * s, at + d * s - n * s, at + d * s + n * s, at - d * s + n * s]), Color("fffaf0") if turn_ > 0.0 else Color("e6dcc6"), 3.0)
+				if turn_ > 0.35: draw_polyline(PackedVector2Array([at - d * s * 0.9 - n * s * 0.8, at + n * s * 0.15, at + d * s * 0.9 - n * s * 0.8]), Color("b9a888"), 2.0)
+		"zzz": Ink.text_center(self, at, "Z", int(p.size * (0.7 + 0.6 * u)), Color(p.col, 1.0 - u), 6)
+		"pup": pup(self, at, 1.0 if p.seed == 1 else -1.0, clock, false)
 		"petal":
 			var s: float = p.size * (1.0 - u * u)
 			if s > 2.0:
@@ -770,6 +810,192 @@ func _card(p: Projectile, fade: float) -> void:
 		var h := dir.orthogonal() * maxf(4.0, 17.0 * absf(flat_)) * s
 		Ink.shape(self, PackedVector2Array([at - w - h, at + w - h, at + w + h, at - w + h]), Color("fbf5e6") if flat_ > 0.0 else Color("a02f72"), 4.5)
 		if flat_ > 0.45: Puppet.suit(self, at, 1 + (i + p.src.length() + int(p.scale * 10)) % 4, 0.6 * s, dir.angle())
+
+
+## Sobre visto de lado, con su lacre. De vuelta trae el sello de «devuelto».
+func _letter(p: Projectile, fade: float) -> void:
+	var s := (0.7 + 0.3 * minf(1.0, p.age / 4.0)) * fade
+	if s < 0.1: return
+	var dir := float(p.facing)
+	for i in 3: draw_line(p.pos + Vector2(-dir * (34 + i * 12), (i - 1) * 13.0), p.pos + Vector2(-dir * (66 + i * 16), (i - 1) * 13.0), Color(Ink.INK, 0.6 * fade), 3.5)
+	var near := clampf(float(p.age - p.turn + 7) / 14.0, 0.0, 1.0)      # el giro, como una moneda
+	var flat_ := absf(cos(near * PI))
+	var x := Transform2D(sin(wob * 0.3) * 0.08, Vector2(maxf(0.15, flat_) * dir, 1.0) * s, 0.0, p.pos)
+	Ink.shape(self, x * PackedVector2Array([Vector2(-34, -22), Vector2(34, -22), Vector2(34, 22), Vector2(-34, 22)]), Color("fffaf0") if not p.back else Color("ffe9b8"), 5.0)
+	draw_polyline(x * PackedVector2Array([Vector2(-31, -19), Vector2(0, 5), Vector2(31, -19)]), Color("b9a888"), 3.0)
+	for y: float in [-19.0, 19.0]:
+		for k in 5: draw_line(x * Vector2(-29 + k * 13, y), x * Vector2(-22 + k * 13, y), Color("d0464a") if k % 2 else Color("3f6fb8"), 3.5)
+	Ink.ellipse(self, x * Vector2(0, 5), Vector2(8, 8) * s, Color("c03a3a"), 3.0)
+	if p.back: Ink.arc(self, x * Vector2(-17, 5), 8.0 * s, 0.4, TAU - 0.6, 10, Color("c03a3a"), 3.0)
+
+
+func _plane(p: Projectile, fade: float) -> void:
+	var s := (0.7 + 0.3 * minf(1.0, p.age / 4.0)) * fade
+	if s < 0.1: return
+	var x := Transform2D(p.vel.angle() + sin(wob * 0.22) * 0.1, Vector2(s, s), 0.0, p.pos)
+	for i in 2: draw_line(x * Vector2(-40 - i * 10, -8 + i * 16), x * Vector2(-74 - i * 14, -8 + i * 16), Color(Ink.INK, 0.55 * fade), 3.5)
+	Ink.shape(self, x * PackedVector2Array([Vector2(42, 0), Vector2(-34, -28), Vector2(-22, -4)]), Color("fffaf0"), 5.0)
+	Ink.shape(self, x * PackedVector2Array([Vector2(42, 0), Vector2(-22, -4), Vector2(-20, 14)]), Color("cfc4ae"), 4.5)
+	Ink.shape(self, x * PackedVector2Array([Vector2(42, 0), Vector2(-20, 5), Vector2(-34, 24)]), Color("eee4d0"), 4.5)
+
+
+static func _box(c: CanvasItem, x: Transform2D, r: float, ribbon: Color) -> void:
+	Ink.shape(c, x * PackedVector2Array([Vector2(-r, -r), Vector2(r, -r), Vector2(r, r), Vector2(-r, r)]), Color("c99a62"), 5.0)
+	c.draw_colored_polygon(x * PackedVector2Array([Vector2(-r + 4, r - 11), Vector2(r - 4, r - 11), Vector2(r - 4, r - 4), Vector2(-r + 4, r - 4)]), Color("a87c48"))
+	c.draw_line(x * Vector2(0, -r), x * Vector2(0, r), Ink.INK, 13.0)
+	c.draw_line(x * Vector2(-r, 0), x * Vector2(r, 0), Ink.INK, 13.0)
+	c.draw_line(x * Vector2(0, -r), x * Vector2(0, r), ribbon, 7.0)
+	c.draw_line(x * Vector2(-r, 0), x * Vector2(r, 0), ribbon, 7.0)
+	for q: float in [-1.0, 1.0]: Ink.shape(c, x * PackedVector2Array([Vector2(0, -r), Vector2(17 * q, -r - 15), Vector2(20 * q, -r - 2)]), ribbon, 4.0)
+	Ink.ellipse(c, x * Vector2(0, -r - 2), Vector2(5, 5), ribbon.lightened(0.2), 3.0)
+
+
+## Paquete: vuela dando tumbos, espera, tiembla y se abre.
+func _parcel(p: Projectile, fade: float) -> void:
+	var rib: Color = PARCEL[clampi(p.roll, 1, 3) - 1]
+	var r := 29.0
+	if not p.shut:
+		_surprise(p, fade)
+		return
+	if fade < 0.1: return
+	if p.grav > 0.0:
+		_box(self, Transform2D(p.age * 0.16 * p.facing, p.pos + Vector2(0, -r)), r * fade, rib)
+		return
+	var shake := Vector2.ZERO
+	var grow := 1.0
+	if p.fuse > 0:
+		shake = Vector2(sin(wob * 2.3) * 4.0, 0)
+		grow = 1.0 + 0.02 * p.fuse
+	elif clock % 90 < 12: shake.x = sin(clock * 1.4) * 2.0            # algo se mueve dentro
+	Ink.disc(self, p.pos + Vector2(0, 5), Vector2(40, 8), Color(0.1, 0.07, 0.08, 0.35 * fade))
+	_box(self, Transform2D(0.0, p.pos + shake + Vector2(0, -r * grow)), r * grow * fade, rib)
+	if p.fuse > 0: Ink.text_center(self, p.pos + Vector2(0, -r * 2 - 34), "!", 46, Color("ffd97a"), 10)
+
+
+func _surprise(p: Projectile, fade: float) -> void:
+	var u := clampf((p.fuse - Projectile.FUSE + p.age - (p.life - 12)) / 12.0 + p.dying / 14.0, 0.0, 1.0)
+	var pop := 1.0 - pow(1.0 - minf(1.0, u * 2.4), 3.0)
+	var at := p.pos
+	# Caja abierta
+	Ink.shape(self, PackedVector2Array([at + Vector2(-31, -34), at + Vector2(31, -34), at + Vector2(29, 0), at + Vector2(-29, 0)]), Color("c99a62"), 5.0)
+	for q: float in [-1.0, 1.0]: Ink.shape(self, PackedVector2Array([at + Vector2(31 * q, -34), at + Vector2(54 * q, -50), at + Vector2(48 * q, -28)]), Color("a87c48"), 4.5)
+	if fade < 0.15: return
+	match p.roll:
+		1:
+			# Guante de boxeo con muelle
+			var top := at + Vector2(0, -40 - 165 * pop)
+			var z := PackedVector2Array()
+			for i in 11: z.append(at.lerp(top, i / 10.0) + Vector2(0 if i in [0, 10] else (15 if i % 2 else -15), -30 * (1.0 - i / 10.0)))
+			draw_polyline(z, Ink.INK, 10.0)
+			draw_polyline(z, Color("b8c2cc"), 5.0)
+			Ink.shape(self, PackedVector2Array([top + Vector2(-20, 6), top + Vector2(20, 6), top + Vector2(22, 22), top + Vector2(-22, 22)]), Color("f6efda"), 5.0)
+			Ink.blob(self, [top + Vector2(-26, 6), top + Vector2(-32, -22), top + Vector2(-14, -48), top + Vector2(18, -48), top + Vector2(34, -24), top + Vector2(26, 6)], Color("d0464a"), 6.0)
+			Ink.blob(self, [top + Vector2(-34, -6), top + Vector2(-46, -20), top + Vector2(-36, -34), top + Vector2(-20, -22), top + Vector2(-20, -6)], Color("d0464a"), 5.0)
+			Ink.arc(self, top + Vector2(6, -26), 15.0, PI * 1.2, PI * 1.8, 6, Color("f2a0a0"), 4.0)
+		2:
+			for k in 5:
+				var a := -PI / 2 + (k - 2) * 0.32
+				var tip := at + Vector2(0, -30) + Vector2.from_angle(a) * (60.0 + 170.0 * pop)
+				draw_line(at + Vector2(0, -30), tip, Color(1.0, 0.85, 0.5, 0.7 * fade), 5.0)
+				Ink.shape(self, Ink.star(tip, 9.0, (20.0 + 26.0 * pop) * fade, 8, k, 0.2, k), [Color("ee7a2c"), Color("ffd75e"), Color("d0464a")][k % 3], 4.5)
+		3:
+			# Una factura larguísima
+			var h := 40.0 + 190.0 * pop
+			var pts: Array = []
+			for i in 9: pts.append(at + Vector2(-34 + 7.0 * sin(i * 1.1 + wob * 0.3), -26 - h * i / 8.0))
+			for i in 9: pts.append(at + Vector2(34 + 7.0 * sin((8 - i) * 1.1 + wob * 0.3), -26 - h * (8 - i) / 8.0))
+			Ink.shape(self, PackedVector2Array(pts), Color("fffaf0"), 5.0)
+			for i in 6:
+				var y := -40.0 - h * (i + 0.6) / 7.5
+				var o := 7.0 * sin((i + 0.6) * 1.2 + wob * 0.3)
+				draw_line(at + Vector2(-24 + o, y), at + Vector2((8 if i % 2 else 16) + o, y), Color("8a7a70"), 3.5)
+				draw_line(at + Vector2(20 + o, y), at + Vector2(26 + o, y), Color("c03a3a"), 3.5)
+			Ink.text_center(self, at + Vector2(4, -h + 6), "$", 30, Color("5fae52"), 6)
+
+
+func _bundle(p: Projectile, fade: float) -> void:
+	if fade < 0.1: return
+	for i in 3: draw_line(p.pos + Vector2(-22 + i * 22, -48), p.pos + Vector2(-22 + i * 22, -86 - (i % 2) * 18), Color(Ink.INK, 0.5 * fade), 4.0)
+	_box(self, Transform2D(sin(p.age * 0.3) * 0.12, p.pos), 33.0 * fade, Color("3f6fb8"))
+
+
+func _dog(p: Projectile, fade: float) -> void:
+	if fade < 0.2: return
+	Ink.disc(self, Vector2(p.pos.x, 5), Vector2(44, 8), Color(0.1, 0.07, 0.08, 0.35 * fade))
+	for i in 3: draw_line(p.pos + Vector2(-p.facing * (58 + i * 12), -14 - i * 15), p.pos + Vector2(-p.facing * (92 + i * 16), -14 - i * 15), Color(Ink.INK, 0.5 * fade), 3.5)
+	pup(self, p.pos, p.facing, clock, p.dying == 0)
+	if clock % 5 == 0 and p.dying == 0: _puff(Vector2(p.pos.x - p.facing * 40, -4), Vector2(-p.facing * 2, -1), 10.0)
+
+
+## Remite: un ratonero blanco y canela, todo dientes y alegría.
+static func pup(c: CanvasItem, at: Vector2, dir: float, t: int, bark: bool) -> void:
+	var white := Color("fbf6ea")
+	var tan_ := Color("c0793a")
+	var k := t * 0.55
+	var hop := -8.0 * absf(sin(k))
+	var o := at + Vector2(0, hop)
+	var P := func(x: float, y: float) -> Vector2: return o + Vector2(x * dir, y)
+	# Patas al galope
+	for q: Array in [[-24.0, 0.0], [-17.0, 0.7], [17.0, PI], [24.0, PI + 0.7]]:
+		var swing := sin(k + float(q[1])) * 20.0
+		var foot := at + Vector2((float(q[0]) + swing) * dir, -3.0 - 8.0 * maxf(0.0, cos(k + float(q[1]))))
+		var root: Vector2 = P.call(q[0], -26.0)
+		c.draw_line(root, foot, Ink.INK, 13.0)
+		Ink.dot(c, foot, 6.5, Ink.INK)
+		c.draw_line(root, foot, white, 7.0)
+		Ink.dot(c, foot, 3.6, white)
+	# Rabo
+	var wag := sin(t * 0.9) * 9.0
+	Ink.brush(c, PackedVector2Array([P.call(-32.0, -38.0), P.call(-44.0, -52.0 + wag * 0.3), P.call(-46.0 + wag * 0.4, -66.0)]), 12.0, Ink.INK)
+	Ink.brush(c, PackedVector2Array([P.call(-32.0, -38.0), P.call(-44.0, -52.0 + wag * 0.3), P.call(-46.0 + wag * 0.4, -66.0)]), 6.5, tan_)
+	# Cuerpo y mancha
+	Ink.blob(c, [P.call(-36.0, -34.0), P.call(-24.0, -50.0), P.call(8.0, -50.0), P.call(30.0, -46.0), P.call(34.0, -28.0), P.call(20.0, -18.0), P.call(-20.0, -20.0)], white, 5.0)
+	Ink.blob(c, [P.call(-28.0, -36.0), P.call(-20.0, -47.0), P.call(0.0, -47.0), P.call(-4.0, -34.0), P.call(-18.0, -30.0)], tan_, 0.0)
+	# Cabeza
+	var h: Vector2 = P.call(38.0, -58.0)
+	var H := func(x: float, y: float) -> Vector2: return h + Vector2(x * dir, y)
+	Ink.blob(c, [H.call(-20.0, 2.0), H.call(-14.0, -18.0), H.call(6.0, -20.0), H.call(18.0, -8.0), H.call(36.0, -4.0), H.call(36.0, 8.0), H.call(14.0, 14.0), H.call(-10.0, 15.0)], white, 5.0)
+	var open_ := 6.0 + 5.0 * absf(sin(t * 0.5)) if bark else 3.0
+	Ink.blob(c, [H.call(6.0, 11.0), H.call(33.0, 9.0), H.call(30.0, 11.0 + open_), H.call(12.0, 14.0 + open_)], Color("6a1c28"), 4.0)
+	Ink.blob(c, [H.call(14.0, 12.0 + open_ * 0.5), H.call(24.0, 12.0 + open_ * 0.5), H.call(20.0, 20.0 + open_)], Color("f08a94"), 0.0)
+	for x: float in [12.0, 20.0, 28.0]: c.draw_colored_polygon(PackedVector2Array([H.call(x - 3.0, 9.0), H.call(x + 3.0, 9.0), H.call(x, 14.0)]), Color("fffdf6"))
+	Ink.blob(c, [H.call(-17.0, -2.0), H.call(-12.0, -16.0), H.call(4.0, -18.0), H.call(8.0, -4.0), H.call(-4.0, 4.0)], tan_, 0.0)
+	Ink.disc(c, H.call(2.0, -6.0), Vector2(5.0, 6.5), Color("fffdf6"))
+	Ink.dot(c, H.call(3.5, -5.0), 3.2, Ink.INK)
+	c.draw_line(H.call(-5.0, -14.0), H.call(8.0, -11.0), Ink.INK, 3.5)
+	Ink.ellipse(c, H.call(36.0, -4.0), Vector2(5.5, 4.5), Ink.INK, 0.0)
+	# Oreja al viento y collar con su sello
+	Ink.blob(c, [H.call(-8.0, -15.0), H.call(-22.0, -28.0 + 4.0 * sin(k * 2.0)), H.call(-34.0, -20.0 + 6.0 * sin(k * 2.0)), H.call(-18.0, -6.0)], tan_, 4.5)
+	c.draw_line(H.call(-19.0, 0.0), H.call(-10.0, 15.0), Ink.INK, 10.0)
+	c.draw_line(H.call(-19.0, 1.0), H.call(-10.0, 14.0), Color("d0464a"), 5.0)
+	Ink.shape(c, PackedVector2Array([H.call(-14.0, 13.0), H.call(-4.0, 12.0), H.call(-3.0, 22.0), H.call(-13.0, 23.0)]), Color("f2c230"), 3.0)
+
+
+## Correo Urgente: una ola de sobres, con Remite haciendo surf en la cresta.
+func _mail(p: Projectile, fade: float) -> void:
+	var grow := minf(1.0, p.age / 7.0) * fade
+	if grow < 0.05: return
+	var dir := float(p.facing)
+	var top := 250.0 * grow
+	Ink.disc(self, p.pos + Vector2(0, 6), Vector2(185, 15), Color(0.1, 0.07, 0.08, 0.35 * grow))
+	# La cresta, y Remite encima
+	pup(self, p.pos + Vector2(dir * 34, -top + 4 + 5 * sin(wob * 0.3)), dir, clock, true)
+	var body: Array = []
+	for q: Array in [[-178, 0], [-150, -0.3], [-104, -0.62], [-50, -0.86], [10, -1.0], [70, -0.94], [112, -0.68], [104, -0.5], [146, -0.34], [166, 0]]:
+		body.append(p.pos + Vector2(q[0] * dir, q[1] * top + (4.0 * sin(wob * 0.4 + q[0] * 0.05) if q[1] != 0 else 0.0)))
+	Ink.blob(self, body, Color("e6dcc6"), 7.0)
+	for i in 34:
+		# Los sobres giran con la ola
+		var a := Ink.noise(i * 7)
+		var px_ := fposmod(a * 320.0 + wob * (3.0 + 3.0 * Ink.noise(i)), 320.0) - 158.0
+		var roof := 1.0 - pow(absf(px_ - 20.0) / 190.0, 2.0)
+		var at := p.pos + Vector2(px_ * dir, -top * roof * (0.08 + 0.86 * Ink.noise(i * 3 + 1)))
+		var x := Transform2D((Ink.noise(i * 5) - 0.5) * 1.6 + sin(wob * 0.12 + i) * 0.3, Vector2(grow, grow), 0.0, at)
+		Ink.shape(self, x * PackedVector2Array([Vector2(-25, -16), Vector2(25, -16), Vector2(25, 16), Vector2(-25, 16)]), [Color("fffaf0"), Color("f6ead0"), Color("dfe9f2"), Color("ffe3a8")][i % 4], 4.0)
+		draw_polyline(x * PackedVector2Array([Vector2(-22, -13), Vector2(0, 4), Vector2(22, -13)]), Color("b9a888"), 2.5)
+		if i % 3 == 0: Ink.dot(self, x * Vector2(0, 4), 5.0 * grow, Color("c03a3a"))
+	if clock % 2 == 0 and p.dying == 0:
+		add({"kind": "sheet", "pos": p.pos + Vector2(randf_range(-120, 150) * dir, -randf_range(60, 220)), "vel": Vector2(-dir * randf_range(0, 7), -randf_range(3, 10)), "size": randf_range(12, 19), "life": 34, "grav": 0.25, "col": _elem("paper"), "spin": 0.1})
 
 
 ## Dado gigante: la cara que enseña es la que vale.

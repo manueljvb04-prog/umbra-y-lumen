@@ -88,6 +88,14 @@ const LIST := {
 		{"name": "Tira los dados", "tip": "Salga lo que salga, el dado cierra el combo", "steps": ["5M", "5H", "214L"]},
 		{"name": "Todo o Nada", "tip": "La tragaperras cae sola sobre el rival", "meter": 50, "steps": ["5L", "5M", "5H", "super"]},
 	],
+	"misiva": [
+		{"name": "Primer reparto", "tip": "Sello, bolsa y bolsazo", "steps": ["5L", "5M", "5H"]},
+		{"name": "Con acuse de recibo", "tip": "La carta, durante el 5H", "steps": ["5L", "2M", "5H", "236M"]},
+		{"name": "Correo aéreo", "tip": "Salta en cuanto conecte el 2H", "steps": ["2H", "~salto", "jM", "jH"]},
+		{"name": "Doble franqueo", "tip": "El segundo salto cancela el jM", "steps": ["2H", "~salto", "jM", "~salto", "jM", "jH"]},
+		{"name": "¡Remite, trae!", "tip": "Silba, y corre hacia el rival mientras el perro se lo piensa", "gap": 330, "steps": ["U", "~dash", "5M", "5H"]},
+		{"name": "Correo Urgente", "tip": "La avalancha sale durante el 5H", "meter": 50, "steps": ["5L", "5M", "5H", "super"]},
+	],
 	"proyec": [
 		{"name": "Prueba de cámara", "tip": "Los latigazos llegan más lejos de lo que parece", "steps": ["5L", "5M", "5H"]},
 		{"name": "Primer plano", "tip": "El cono de luz corta el 5H", "steps": ["5M", "5H", "U"]},

@@ -4,6 +4,8 @@ extends Stage
 const TOMB := Color("99a493")
 const BONE := Color("ebebd0")
 const LINE := Color("4b5c50")
+var pop := 0.0                   # 0 a 1: la cabeza en el aire
+var still_at := 0.0
 const FEET := -66.0              # bailan sobre un túmulo, para asomar por encima de la verja
 
 
@@ -97,7 +99,9 @@ func _tombs(c: Layer) -> void:
 
 ## Cartoon mudo: rodillas, codos y calaveras al ritmo de la orquesta.
 func _dancers(c: Layer) -> void:
-	var t := beat() * PI
+	# Si nadie pelea, la orquesta toca y ellos ni se mueven
+	still_at = still_at if dull > BORED else beat()
+	var t := still_at * PI
 	for i in 7:
 		var x: float = [-705, -455, -205, 0, 210, 475, 720][i]
 		var lead := 1.0 if i % 2 else -1.0
@@ -118,7 +122,14 @@ func _dancers(c: Layer) -> void:
 			var y := neck.lerp(hip, 0.2 + k * 0.22)
 			c.draw_line(y + Vector2(-17 + k * 3, 0), y + Vector2(17 - k * 3, 0), LINE, 8.0)
 			c.draw_line(y + Vector2(-16 + k * 3, 0), y + Vector2(16 - k * 3, 0), BONE, 4.0)
-		var head := neck + Vector2(sway * 5, -24)
+		# Un golpe fuerte les hace perder la cabeza; la recogen al vuelo
+		var head := neck + Vector2(sway * 5 + sin(pop * PI) * 14 * lead, -24 - sin(pop * PI) * (46 + 26 * Ink.noise(i)))
+		if party > 0 and party < 215 and i in [1, 3, 5]:
+			# Jurado de ultratumba
+			var card := neck + Vector2(0, -112 - 6 * sin(clock * 0.1 + i))
+			c.draw_line(neck, card, LINE, 7.0)
+			box(c, card.x - 25, card.y - 32, 50, 46, Color("f4f0da"), 4, 0.6)
+			Ink.text_center(c, card + Vector2(0, 6), ["9", "10", "7"][i / 2], 34, Color("4b5c50"), 0)
 		Ink.disc(c, head, Vector2(23, 21), LINE)
 		Ink.disc(c, head + Vector2(0, 16), Vector2(14, 10 + hop * 3), LINE)
 		Ink.disc(c, head + Vector2(0, 16), Vector2(11, 7 + hop * 3), BONE)
@@ -175,3 +186,15 @@ func _wisps(c: Layer) -> void:
 		var at := Vector2(-820 + i * 270 + sin(t) * 60, -150 - 60 * absf(sin(t * 1.4)))
 		glow(c, at, Vector2(44, 44), Color(0.72, 1.0, 0.58, 0.45))
 		Ink.disc(c, at, Vector2(4.5, 7 + sin(clock * 0.3 + i) * 1.5), Color("efffd4"))
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "hit" and (e.level >= 4 or e.ko) and pop == 0.0:
+		pop = 0.01
+		Sfx.play("bones", 1.4, -12.0)
+
+
+func _alive() -> void:
+	if pop > 0.0:
+		pop += 0.03
+		if pop >= 1.0: pop = 0.0

@@ -47,14 +47,15 @@ func _decide() -> int:
 	if me.game.locked:
 		queue.clear()
 		return 0
+	if me.data.key == "kaze" and me.zanshin > 0 and me.actionable() and not me.airborne() \
+			and o.state == Fighter.St.ATTACK and o.hitstop > 8 and absf(o.pos.x - me.pos.x) < 250.0:
+		# Parry con premio: el rival está congelado y vendido, así que se contesta en vez de cubrirse
+		queue.clear()
+		return Controls.H if me.frame % 4 < 2 else 0
 	var guard := _guard()
 	if guard != 0:
 		queue.clear()
 		return guard
-	if me.data.key == "kaze" and me.zanshin > 0 and me.state == Fighter.St.ATTACK and me.move.dodge and queue.is_empty():
-		# Esquiva con premio: contestar con el golpe que llegue
-		var d := absf(o.pos.x - me.pos.x)
-		_press(Controls.H if d < 250.0 else FWD | Controls.M)
 	if me.state == Fighter.St.ATTACK and me.contact != "" and combo_serial != me.state_serial:
 		combo_serial = me.state_serial
 		_follow_up()
@@ -92,7 +93,7 @@ func _guard() -> int:
 		how = last.guard if o.frame >= REACTION[level] or last.guard == "mid" else ("low" if guard_serial % 2 else "mid")
 	for p in me.game.projectiles:
 		if p.owner == o and p.dying == 0 and p.age > REACTION[level] - 8 \
-				and absf(p.pos.x - me.pos.x) < 230.0 + absf(p.vel.x) * 6.0:
+				and absf(p.pos.x - me.pos.x) < 230.0 + absf(p.vel.x) * 6.0 and not (p.shut and p.fuse < 4):
 			threat = true
 	var foe := o.doll
 	if foe and foe.state == Doll.St.ATTACK and absf(foe.pos.x - me.pos.x) < 190.0 + absf(foe.vel.x) * 8.0 and foe.frame <= int(foe.move.hits[-1].to) and (foe.frame >= REACTION[level] / 2 or me.state == Fighter.St.BLOCK):
@@ -113,10 +114,12 @@ func _guard() -> int:
 		parry_serial = o.state_serial
 		if _chance(0.05 + 0.06 * level):
 			return Controls.U      # Égida: desviar en vez de cubrirse
-	if me.data.key == "kaze" and me.actionable() and not me.airborne() and parry_serial != o.state_serial:
+	# Harai-uke: la ventana es corta, así que espera a que el golpe esté a punto de llegar
+	var eta: int = o.move.hits[0].from - o.frame if o.state == Fighter.St.ATTACK and not o.move.hits.is_empty() else 5
+	if me.data.key == "kaze" and me.actionable() and not me.airborne() and parry_serial != o.state_serial and eta >= 3 and eta <= 9:
 		parry_serial = o.state_serial
 		if _chance(0.05 + 0.05 * level):
-			return Controls.U      # Tai Sabaki: dejarlo pasar y contestar
+			return Controls.U | (Controls.DOWN if how == "low" else 0)
 	if not guard_now and me.state != Fighter.St.BLOCK:
 		return 0
 	return BACK | (Controls.DOWN if how != "high" and not o.airborne() else 0)
@@ -189,6 +192,9 @@ func _follow_up() -> void:
 	if who == "fortuna":
 		_fortuna_follow(m, hit)
 		return
+	if who == "misiva":
+		_misiva_follow(m, hit)
+		return
 	if who in ["lumen", "umbra"]:
 		_boss_follow(m, hit)
 		return
@@ -230,6 +236,8 @@ func _air_plan(dist: float) -> void:
 	elif falling and dist < 230.0 and me.pos.y > -190.0:
 		_press(_any())
 		wait = 0
+	elif me.data.key == "kaze" and dist > 110.0 and dist < 300.0 and _chance(0.25):
+		_special("214", Controls.M)
 	elif dist > 300.0 and _chance(0.02):
 		_special("236", Controls.M)
 
@@ -292,6 +300,9 @@ func _ground_plan(dist: float) -> void:
 		return
 	if who == "fortuna":
 		_fortuna_plan(dist, r)
+		return
+	if who == "misiva":
+		_misiva_plan(dist, r)
 		return
 	if who == "lumen":
 		_lumen_plan(dist, r)
@@ -652,7 +663,6 @@ func _kaze_plan(dist: float, r: float) -> void:
 		punish = dist < 330.0 and _chance(0.2 + 0.2 * level)
 	if punish:
 		if dist < 215.0: _press(Controls.H)
-		elif dist < 250.0: _press(FWD | Controls.M)
 		else: _special("236", Controls.M)
 		return
 	if dist > 480.0:
@@ -829,6 +839,60 @@ func _fortuna_follow(m: Move, hit: bool) -> void:
 		"3H":
 			if me.card == 0: _press(Controls.U)
 			else: _special("214", Controls.L)
+		"2H":
+			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
+
+
+## Misiva: cuanto más lejos, mejor. Cartas, un paquete de por medio y el perro cuando está listo.
+func _misiva_plan(dist: float, r: float) -> void:
+	var o := me.opp
+	var mine: Array = me.game.projectiles.filter(func(p: Projectile) -> bool: return p.owner == me and p.dying == 0)
+	# Que Remite no la alcance a ella: saltarlo a tiempo
+	for p: Projectile in mine:
+		if p.kind == "dog" and absf(p.pos.x - me.pos.x) < 215.0:
+			if _chance(0.3 + 0.2 * level): queue = [[Controls.UP, 4], [0, 10]]
+			return
+	var box_: bool = mine.any(func(p: Projectile) -> bool: return p.kind == "parcel")
+	var post: bool = mine.any(func(p: Projectile) -> bool: return p.kind == "letter")
+	if dist > 300.0 and me.charge >= Fighter.CHARGE and r < 0.30:
+		_press(Controls.U)
+	elif dist > 380.0:
+		if not post and r < 0.62: _special("236", Controls.H if dist > 620.0 else _any())
+		elif not box_ and r < 0.84: _special("214", Controls.H if dist > 560.0 else Controls.M)
+		elif r < 0.92: wait = rng.randi_range(6, 22 - level * 5)
+		else: queue = [[BACK, rng.randi_range(8, 18)]]
+	elif dist > 190.0:
+		if r < 0.22: _press(Controls.M)
+		elif r < 0.36: _press(Controls.DOWN | Controls.M)
+		elif r < 0.50: _special("236", Controls.L)
+		elif r < 0.62 and not box_: _special("214", Controls.L)
+		elif r < 0.74: queue = [[Controls.DASH | BACK, 2], [0, 16]]
+		elif r < 0.84: queue = [[Controls.UP | BACK, 5], [BACK, 14]] + [[Controls.DOWN, 2], [Controls.DOWN | FWD, 2], [FWD | Controls.M, 2]]
+		elif r < 0.92: _press(Controls.H)
+		else: queue = [[BACK, rng.randi_range(8, 18)]]
+	else:
+		if r < 0.28: _press(Controls.L)
+		elif r < 0.46: _press(Controls.DOWN | Controls.L)
+		elif r < 0.58 and dist < 125.0: _press(Controls.THROW)
+		elif r < 0.70: _press(Controls.M)
+		elif r < 0.76: _press(FWD | Controls.H)
+		else: queue = [[Controls.DASH | BACK, 2], [0, 14]]
+
+
+func _misiva_follow(m: Move, hit: bool) -> void:
+	match m.anim:
+		"5L", "2L":
+			_press(Controls.M | (Controls.DOWN if _chance(0.5) else 0))
+		"5M", "2M":
+			if hit and _chance(0.4): _press(Controls.DOWN | Controls.H)
+			else: _press(Controls.H if _chance(0.7) else Controls.DOWN | FWD | Controls.H)
+		"5H":
+			# Si ha entrado, carta; bloqueada, llama al perro o deja un paquete a los pies
+			if hit: _special("236", Controls.H if _chance(0.5) else Controls.M)
+			elif me.charge >= Fighter.CHARGE: _press(Controls.U)
+			else: _special("236" if _chance(0.5) else "214", Controls.L)
+		"3H":
+			_special("214", Controls.L)
 		"2H":
 			if hit: queue = [[Controls.UP | FWD, 15], [FWD, 5], [Controls.M, 2]]
 

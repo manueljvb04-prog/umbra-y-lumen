@@ -222,6 +222,7 @@ func demo() -> void:
 
 func perf() -> void:
 	# Coste real por frame: un tick y un dibujado, sin sincronización vertical.
+	if OS.get_cmdline_user_args().size() > 2: place = OS.get_cmdline_user_args()[2]
 	var b := _battle("osario", "toki", "demo", 420)
 	var logic := 0
 	var worst := 0
@@ -1617,3 +1618,221 @@ func exhibicion() -> void:
 		if m.battle == null: return print("EXH se acabó en ", i)
 	await snap("exh_1")
 	print("EXH sigue: ", m.battle.game.tick_no, " vida ", m.battle.game.fighters[0].hp, " y ", m.battle.game.fighters[1].hp)
+
+
+## Señorita Misiva: el combate.
+func mail_fight() -> void:
+	place = "correos"
+	var b := _battle("misiva", "aurelio", "versus", 560)
+	var f := b.game.fighters[0]
+	var o := b.game.fighters[1]
+	_run(b, 0, 0, 20)
+	f.start_move("236M")
+	_run(b, 0, 0, 24)
+	await _shot(b, "mis_a_carta")
+	b.game.projectiles[0].pos.x = o.pos.x + 60
+	b.game.projectiles[0].age = b.game.projectiles[0].turn - 1
+	o.pos.x -= 90
+	_run(b, 0, 0, 5)
+	await _shot(b, "mis_b_vuelve")
+	_run(b, 0, 0, 90)
+	for want in [1, 2, 3]:
+		o.hp = 1000
+		o.pos.x = 330
+		f.pos.x = -170
+		_run(b, 0, 0, 60)
+		f.start_move("214M")
+		_run(b, 0, 0, 16)
+		b.game.projectiles[-1].roll = want
+		if want == 1:
+			_run(b, 0, 0, 6)
+			await _shot(b, "mis_c_vuela")
+		_run(b, 0, 0, 34)
+		if want == 2: await _shot(b, "mis_c_espera")
+		o.pos.x = b.game.projectiles[-1].pos.x + 70
+		_run(b, 0, 0, 23)
+		await _shot(b, "mis_d_abre%d" % want)
+		_run(b, 0, 0, 120)
+	o.pos.x = 260
+	f.pos.x = -300
+	_run(b, 0, 0, 200)
+	f.start_move("U")
+	_run(b, 0, 0, 38)
+	await _shot(b, "mis_e_perro")
+	_run(b, 0, 0, 160)
+	f.meter = 100
+	f.start_move("super")
+	_run(b, 0, 0, 20)
+	await _shot(b, "mis_f_corneta")
+	_run(b, 0, 0, 52)
+	await _shot(b, "mis_g_super")
+	_run(b, 0, 0, 22)
+	await _shot(b, "mis_g_super2")
+	_run(b, 0, 0, 160)
+	f.pos.x = o.pos.x - 200
+	for id: String in ["623H", "5H", "j236", "j214"]:
+		if id[0] == "j":
+			f.pos.y = -230
+			f.set_state(Fighter.St.AIR)
+			f.pos.x = o.pos.x - 330
+		else: f.pos.x = o.pos.x - 190
+		f.start_move(id)
+		_run(b, 0, 0, f.move.startup + 5)
+		await _shot(b, "mis_h_" + id)
+		_run(b, 0, 0, 120)
+	# Y su entrada
+	var e := Entrance.new(b)
+	for t in 104:
+		e.step(0, t)
+		b.fx.step(false)
+		b.views[0].queue_redraw()
+		b.fx.queue_redraw()
+		if t in [22, 36, 50, 58, 78]: await _shot(b, "mis_i_entrada%02d" % t)
+
+
+## Y los menús donde sale.
+func mail_menus() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	for k: String in Menu.ROSTER: Prefs.write("arcade", k, true)
+	m.menu.picks = [10, 9]
+	m.menu.locked = [true, false]
+	m.menu.open("select")
+	for i in 4: await get_tree().process_frame
+	await snap("mm_0_seleccion")
+	m.menu.open("stage")
+	m.menu.index = 11
+	for i in 20: await get_tree().process_frame
+	await snap("mm_1_escenarios")
+	m.menu.list_who = 10
+	m.menu.open("moves")
+	for i in 3: await get_tree().process_frame
+	await snap("mm_2_golpes")
+	m.menu.training = Training.new()
+	m.menu.open("train")
+	for i in 3: await get_tree().process_frame
+	await snap("mm_3_practica")
+	for h: String in Menu.ROSTER:
+		for p: String in Historias.PARTS: Historias.mark(h, p)
+	m.menu.open("stories")
+	for i in 3: await get_tree().process_frame
+	await snap("mm_4_historias")
+	m.menu.open("trophies")
+	m.menu.page = 1
+	for i in 3: await get_tree().process_frame
+	await snap("mm_5_cifras")
+	m.menu.for_trials = true
+	m.menu.open("trials")
+	for i in 3: await get_tree().process_frame
+	await snap("mm_6_retos")
+
+
+## Los escenarios vivos: cada uno emocionado, aburrido y al final del asalto. Uso: vivos <carpeta> <escenarios…>
+func vivos() -> void:
+	for id: String in OS.get_cmdline_user_args().slice(2):
+		place = id
+		seed(7)
+		var b := _battle("aurelio", "voltia", "versus", 330)
+		_run(b, 0, 0, 30)
+		var s := b.stage
+		for k in 3:
+			s.react({"type": "hit", "pos": Vector2(40, -120), "level": 5, "combo": 7 + k, "ko": false, "element": "steel", "fighter": 1})
+			_run(b, 0, 0, 7)
+		if id == "ciudad":
+			s.react({"type": "super_flash", "fighter": 0, "pos": Vector2.ZERO})
+			_run(b, 0, 0, 90)
+		await _shot(b, "vivo_%s_1" % id)
+		_run(b, 0, 0, 260)
+		s.idle = [Stage.BORED - 1, 0]
+		s.dull = 900
+		_run(b, 0, 0, 40)
+		await _shot(b, "vivo_%s_2" % id)
+		s.react({"type": "round_end", "winner": 1, "how": "ko", "perfect": false})
+		_run(b, 0, 0, 95)
+		await _shot(b, "vivo_%s_3" % id)
+		b.get_parent().queue_free()
+		await get_tree().process_frame
+
+
+## Los rellanos de la Torre, uno por uno.
+func rellanos() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	seed(3)
+	for id: String in Rellano.HOSTS:
+		var t := Torre.start("aurelio" if id != "toki" else "morvane", 0)
+		t.perks = {"fuerza": 1, "pajita": 1, "fuego": 1}
+		t.floor_ = 8
+		t.left = 0.62
+		t.meter = 40.0
+		var v := {}
+		while v.get("id", "") != id: v = Rellano.make(t)
+		t.visit = v
+		m.tower = t
+		m.menu.tower = t
+		m.menu.visible = true
+		m.menu.open("tower_visit")
+		m.menu.page_age = 400
+		for i in 3: await get_tree().process_frame
+		await snap("rel_%s_1" % id)
+		if id == "fortuna":
+			Rellano.choose(t, 0)
+			m.menu.page_age = 400
+			for i in 3: await get_tree().process_frame
+			await snap("rel_%s_2" % id)
+
+
+## El Reparto, ficha a ficha. Uso: reparto_fichas <carpeta> <desde> <hasta>
+func fichas() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	var a := OS.get_cmdline_user_args()
+	m.menu.open("extras")
+	m.menu.index = 3
+	for i in 3: await get_tree().process_frame
+	await snap("fic_extras")
+	for k in range(int(a[2]), int(a[3])):
+		m.menu.open("cast")
+		m.menu.index = k
+		if k == Menu.ROSTER.size() - 1:
+			for i in 4: await get_tree().process_frame
+			await snap("fic_%02d_0" % k)
+			for h: String in Menu.ROSTER: Prefs.write("arcade", h, true)
+		for p in 2:
+			m.menu.page = p
+			if k % 2 == 0: Prefs.write("arcade", Menu.ROSTER[k], true)
+			for i in 6: await get_tree().physics_frame
+			for i in 3: await get_tree().process_frame
+			await snap("fic_%02d_%d" % [k, p + 1])
+
+
+## Los encuentros especiales. Uso: encuentros <carpeta> <parejas…>
+func encuentros() -> void:
+	for id: String in OS.get_cmdline_user_args().slice(2):
+		var a := id.get_slice("+", 0)
+		var b := id.get_slice("+", 1)
+		var homes: Array = Atrezo.PIECES[id].keys()
+		for h in 2:
+			place = homes[h]
+			seed(4)
+			var m: Node = load("res://scenes/main.tscn").instantiate()
+			add_child(m)
+			m.last_pair = [a, b] if h == 0 else [b, a]
+			m.mode = "versus"
+			m.iris.r = 850.0
+			m.place = place
+			m.fresh = true
+			m.start_battle()
+			var bt: Battle = m.battle
+			bt.set_physics_process(false)
+			bt.forced = [0, 0]
+			bt._camera(true)
+			var shots := [50, 108, 138, 166] if h == 0 else [325]
+			while bt.game.phase_frame < shots[-1]:
+				bt.advance()
+				if bt.game.phase_frame in shots: await _shot(bt, "enc_%s_%d_%03d" % [id.replace("+", "_"), h, bt.game.phase_frame])
+			m.queue_free()
+			await get_tree().process_frame

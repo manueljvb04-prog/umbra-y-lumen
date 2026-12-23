@@ -373,7 +373,7 @@ func _on_menu(what: String, value: Variant) -> void:
 			iris.go(Vector2(640, 380), func() -> void:
 				_drop_battle()
 				Sfx.music("title")
-				menu.open("tower_map" if tower.offers.is_empty() else "tower_pick"))
+				menu.open("tower_pick" if not tower.offers.is_empty() else ("tower_visit" if not tower.visit.is_empty() else "tower_map")))
 		"tower_go":
 			last_pair = [tower.who, tower.foe.key]
 			last_tints = [tower.tint, tower.foe.tint]

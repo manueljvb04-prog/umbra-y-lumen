@@ -7,7 +7,7 @@ const H := 158.0                 # alto de cada piso
 const LEFT := 430.0
 const RIGHT := 850.0
 const CLIMB := 70                # frames que tarda el ascensor
-const SCREENS := ["tower", "tower_map", "tower_pick", "tower_end", "tower_book"]
+const SCREENS := ["tower", "tower_map", "tower_pick", "tower_visit", "tower_end", "tower_book"]
 
 
 static func items(m: Menu) -> Array:
@@ -65,13 +65,41 @@ static func input(m: Menu, any: int, yes: bool, no: bool) -> bool:
 					t.take(m.index)
 				t.save()
 				if t.perks.size() >= 10: Trofeos.award("maleta")
-				m.open("tower_map")
-				m.climbing = true
-				Sfx.play("projector", 0.7, -5.0)
+				if not t.visit.is_empty():
+					m.open("tower_visit")
+					Sfx.play("bell", 1.25, -5.0)
+				else: _lift(m)
+			return true
+		"tower_visit":
+			if m.page_age < 24: return true
+			var list := Rellano.options(t)
+			var step := int(bool(any & Controls.DOWN)) - int(bool(any & Controls.UP))
+			if step != 0:
+				m.index = posmod(m.index + step, list.size())
+				Sfx.play("ui_move")
+			elif no: m.chosen.emit("title", null)
+			elif yes:
+				if t.visit.said != "":
+					Rellano.choose(t, 0)
+					t.save()
+					_lift(m)
+				elif Rellano.choose(t, m.index):
+					t.save()
+					if t.perks.size() >= 10: Trofeos.award("maleta")
+					m.index = 0
+					m.page_age = 0
+					Sfx.play("bell" if t.visit.good else "cannon", 1.0 if t.visit.good else 1.3, -3.0)
+				else: Sfx.play("ui_move", 0.6)
 			return true
 		"tower_end":
 			if m.page_age < 16: return true
 	return false
+
+
+static func _lift(m: Menu) -> void:
+	m.open("tower_map")
+	m.climbing = true
+	Sfx.play("projector", 0.7, -5.0)
 
 
 static func choose(m: Menu) -> void:
@@ -99,6 +127,7 @@ static func draw(m: Menu) -> void:
 		"tower": _home(m)
 		"tower_map": _map(m)
 		"tower_pick": _pick(m)
+		"tower_visit": _visit(m)
 		"tower_book": _book(m)
 		"tower_end": _end(m)
 		"tower_pause": m._panel_list("PISO %d" % m.tower.floor_, 760)
@@ -209,7 +238,7 @@ static func _map(m: Menu) -> void:
 	m._fighter(hero, Vector2(LEFT + 130, 560 - 17 + bob), 1, 0.5 * (0.84 if t.who in ["toki", "proyec"] else 1.0) * (1.25 if t.perks.has("estiron") else (0.75 if t.perks.has("encoger") else 1.0)), "idle", t.tint)
 	# Yo
 	var f := Ink.body()
-	var with_ := "ella" if t.who in ["voltia", "kaze", "filomena", "fortuna"] else "él"
+	var with_ := "ella" if t.who in ["voltia", "kaze", "filomena", "fortuna", "misiva"] else "él"
 	Ink.text(m, Vector2(40, 74), "PISO %d" % t.floor_, 62, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 	Ink.text(m, Vector2(44, 104), ("Tu mejor marca con %s: piso %d" % [with_, Torre.mark(t.who)]) if Torre.mark(t.who) > 0 else "Primera subida con " + with_, 18, Ink.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, f)
 	Ink.text(m, Vector2(44, 150), Prensa.NAME.get(t.who, "El Proyeccionista"), 26, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 8)
@@ -294,6 +323,74 @@ static func _pick(m: Menu) -> void:
 	Ink.text(m, Vector2(464, 628), "Sin mejora, pero recuperas un %d %% de vida" % roundi(Torre.SNACK * 100), 17, Color("f0dfba"), HORIZONTAL_ALIGNMENT_LEFT, -1, 5, f)
 	m.draw_rect(Rect2(0, 664, 1280, 56), Color("171014"))
 	Ink.text_center(m, Vector2(640, 698), "Golpe ligero: quedártela  ·  Abajo: bocadillo  ·  Dash: repartir otras (%s)" % ("te quedan %d" % t.deals if t.deals != 1 else "te queda 1"), 19, Ink.PAPER, 0, f)
+
+
+## El rellano: una habitación entre dos pisos, con alguien dentro y un trato sobre la mesa.
+static func _visit(m: Menu) -> void:
+	var t := m.tower
+	if t.visit.is_empty(): return
+	var v := t.visit
+	var f := Ink.body()
+	var tones: Dictionary = {"fortuna": Color("7a3a58"), "osario": Color("4a5c4c"), "filomena": Color("7c4048"), "salitre": Color("3f6266"), "misiva": Color("8a6c3c"), "toki": Color("7a5a44"), "kaze": Color("8a5a62")}
+	var wall: Color = tones[v.id]
+	m.draw_rect(Rect2(0, 0, 1280, 720), wall.darkened(0.3))
+	for i in 17: m.draw_rect(Rect2(i * 80, 0, 40, 520), wall.darkened(0.2))
+	Stage.glow(m, Vector2(900, 250), Vector2(520, 330), Color(1.0, 0.88, 0.62, 0.42))
+	m.draw_rect(Rect2(0, 452, 1280, 16), wall.lightened(0.12))
+	m.draw_rect(Rect2(0, 468, 1280, 260), Color("5a4034"))
+	for i in 9: m.draw_line(Vector2(i * 160 + 20, 468), Vector2((i * 160 + 20 - 640) * 1.7 + 640, 720), Color("463026"), 4.0)
+	# La puerta del ascensor, con su reja y su aguja entre dos números
+	var d := Rect2(64, 176, 226, 292)
+	m.draw_rect(d.grow(14), Ink.INK)
+	m.draw_rect(d.grow(8), Color("c8963a"))
+	m.draw_rect(d, Color("2a2024"))
+	for k in 7: m.draw_line(Vector2(d.position.x + 12 + k * 34, d.position.y), Vector2(d.position.x + 12 + k * 34, d.end.y), Color("8a6a34"), 4.0)
+	for k in 6:
+		var y := d.position.y + 24 + k * 48.0
+		m.draw_polyline(PackedVector2Array([Vector2(d.position.x, y + 14), Vector2(d.position.x + 56, y - 14), Vector2(d.position.x + 113, y + 14), Vector2(d.position.x + 170, y - 14), Vector2(d.end.x, y + 14)]), Color("8a6a34"), 3.0)
+	var o := Vector2(177, 152)
+	Ink.disc(m, o, Vector2(66, 66), Ink.INK)
+	Ink.disc(m, o, Vector2(60, 60), Color("efe3c6"))
+	m.draw_rect(Rect2(100, 152, 154, 70), Color("c8963a"))
+	Ink.text_center(m, o + Vector2(-38, -10), str(t.floor_ - 1), 20, Ink.INK, 0)
+	Ink.text_center(m, o + Vector2(38, -10), str(t.floor_), 20, Ink.INK, 0)
+	m.draw_line(o, o + Vector2.from_angle(-PI / 2 + (0.0 if Acceso.still() else 0.05 * sin(m.clock * 0.4))) * 48.0, Color("a02f2f"), 5.0)
+	Ink.disc(m, o, Vector2(7, 7), Color("a02f2f"))
+	# Cada cual, con lo suyo
+	Ink.disc(m, Vector2(232, 634), Vector2(100, 14), Color(0, 0, 0, 0.4))
+	Ink.disc(m, Vector2(1010, 610), Vector2(140, 15), Color(0, 0, 0, 0.4))
+	m.actor(t.who, Vector2(232, 630), 1, 1.12 * (0.84 if t.who in ["toki", "proyec"] else 1.0), "idle", t.tint, m, -1.0)
+	m.mood = Rellano.face(t)
+	var line := Rellano.line(t)
+	var shown := int(m.page_age * 0.8) + 1
+	m.doll_talks = v.id == "filomena" and shown < line.find(" — ")
+	m.actor(v.id, Vector2(1010 if v.id != "filomena" else 960, 606), -1, 1.36 if v.id != "toki" else 1.12, "idle", 1 if v.id == t.who else 0, m, -1.0)
+	m.mood = ""
+	m.doll_talks = false
+	Ink.text(m, Vector2(330, 70), "RELLANO", 22, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 7, f)
+	Ink.text(m, Vector2(330, 112), Rellano.title(t), 40, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+	# Bocadillo
+	var box := f.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, 440, 23)
+	var r := Rect2(836 - box.x - 44, 146, box.x + 44, box.y + 34)
+	Ink.shape(m, PackedVector2Array([Vector2(820, 196), Vector2(906, 262), Vector2(800, 226)]), Color("f6efda"), 6.0)
+	Ink.shape(m, PackedVector2Array([r.position + Vector2(10, 0), Vector2(r.end.x - 10, r.position.y), Vector2(r.end.x, r.position.y + 12), r.end - Vector2(0, 12), r.end - Vector2(12, 0), Vector2(r.position.x + 12, r.end.y), Vector2(r.position.x, r.end.y - 12), r.position + Vector2(0, 12)]), Color("f6efda"), 6.0)
+	m.draw_multiline_string(f, r.position + Vector2(22, 16 + f.get_ascent(23)), line.left(shown), HORIZONTAL_ALIGNMENT_LEFT, 440, 23, -1, Ink.INK)
+	# Cómo va quien sube
+	_bar(m, Vector2(930, 40), 300, t.left, Color("d8b04c") if t.left > 0.3 else Color("d0502f"))
+	Ink.text(m, Vector2(930, 82), "Vida %d %%      Tinta %d" % [roundi(t.left * 100), roundi(t.meter)], 18, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, f)
+	# Las opciones
+	var list := Rellano.options(t)
+	for i in list.size():
+		var on := i == m.index
+		var ok_: bool = list[i][2]
+		var y := 348.0 + i * 86.0 + (3 - list.size()) * 34.0
+		Ink.shape(m, PackedVector2Array([Vector2(374, y - 30), Vector2(866, y - 33), Vector2(862, y + 44), Vector2(370, y + 46)]), Ink.BLOOD if on else Color("2b2024"), 5.0)
+		var small: String = list[i][1] if ok_ else "Ahora mismo no te lo puedes permitir"
+		var long := f.get_string_size(small, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x > 466.0
+		m._fit(Vector2(618, y + (14 if small == "" else (-4 if long else 2))), list[i][0], 24, 466.0, Ink.PAPER if ok_ else Color("8a7a7e"), Ink.display())
+		if small != "": m.draw_multiline_string(f, Vector2(385, y + (15 if long else 27)), small, HORIZONTAL_ALIGNMENT_CENTER, 466, 17, 2, Color("f0dfba") if ok_ else Color("8a7a7e"))
+	m.draw_rect(Rect2(0, 676, 1280, 44), Color("171014"))
+	Ink.text_center(m, Vector2(640, 705), "Golpe ligero para seguir hacia el piso %d" % t.floor_ if v.said != "" else "Arriba y abajo para elegir  ·  Golpe ligero para aceptar  ·  Esc: dejarlo aquí", 19, Ink.PAPER, 0, f)
 
 
 static func _book(m: Menu) -> void:

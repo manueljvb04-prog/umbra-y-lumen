@@ -4,6 +4,7 @@ extends Stage
 
 const PLUM := Color("8d6478")
 const BRASS := Color("d6b878")
+var turn := 0.0                  # la ruleta acelera con la emoción
 
 
 func build() -> void:
@@ -36,7 +37,7 @@ func _wheel(c: Layer) -> void:
 	Ink.disc(c, o, Vector2(238, 238), Color("7a5648"))
 	Ink.disc(c, o, Vector2(228, 228), BRASS)
 	Ink.disc(c, o, Vector2(214, 214), Color("6a4a42"))
-	var a := clock * 0.006
+	var a := turn
 	for i in 24:
 		var p := PackedVector2Array([o + Vector2.from_angle(a + TAU * i / 24.0) * 128.0])
 		for k in 4: p.append(o + Vector2.from_angle(a + TAU * (i + k / 3.0) / 24.0) * 204.0)
@@ -74,7 +75,7 @@ func _slots(c: Layer) -> void:
 		round_form(c, [Vector2(x - 50, y + 60), Vector2(x - 50, y - 128), Vector2(x - 34, y - 164), Vector2(x, y - 176), Vector2(x + 34, y - 164), Vector2(x + 50, y - 128), Vector2(x + 50, y + 60)], Color("a86a72") if i % 2 else Color("7a8c9a"), 3.0, 0.28)
 		box(c, x - 38, y - 118, 76, 44, Color("f4ead2"), 3, 0.5)
 		var t := clock / 5 + i * 37
-		var won := t % 90 > 74
+		var won := t % 90 > 74 or thrill > 0.55 or party > 0
 		for k in 3:
 			var s := 0 if won else int(6 * Ink.noise(t + k * 13)) if t % 30 < 20 else (i + k) % 5
 			_symbol(c, Vector2(x - 25 + k * 25, y - 96), s)
@@ -134,6 +135,7 @@ func _players(c: Layer) -> void:
 	for i in 8:
 		var x := -760.0 + i * 212.0 + 40.0 * Ink.noise(i)
 		var up := -10.0 if (clock / 18 + i) % 7 == 0 else 0.0
+		up -= 24.0 * maxf(0.0, thrill - 0.25 * Ink.noise(i * 5)) * absf(sin(clock * 0.16 + i)) + (20.0 * absf(sin(clock * 0.18 + i)) if party > 0 else 0.0)
 		var col := Color("7a586a").lerp(Color("9a7078"), Ink.noise(i * 3))
 		round_form(c, [Vector2(x - 34, -20), Vector2(x - 30, -92 + up), Vector2(x - 12, -108 + up), Vector2(x + 12, -108 + up), Vector2(x + 30, -92 + up), Vector2(x + 34, -20)], col, 0.0)
 		Ink.disc(c, Vector2(x, -128 + up), Vector2(20, 23), col.darkened(0.12))
@@ -163,3 +165,18 @@ func _sparks(c: Layer) -> void:
 		var life := fposmod(clock * 0.008 + Ink.noise(i * 5), 1.0)
 		var at := Vector2(-900 + 1800 * Ink.noise(i * 7 + int(clock * 0.008 + Ink.noise(i * 5))), -80 - 380 * Ink.noise(i * 3))
 		c.draw_colored_polygon(Ink.star(at, 1.6, 9.0 * sin(life * PI), 4, 0.0), Color(1.0, 0.97, 0.82, 0.8 * sin(life * PI)))
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "super_flash": _rain(14)
+	elif e.type == "hit" and e.combo >= 5: _rain(3)
+
+
+func _rain(n: int) -> void:
+	for i in n: toss({"kind": "chip", "pos": Vector2(randf_range(-950, 950), randf_range(-640, -560)), "vel": Vector2(randf_range(-1, 1), randf_range(0, 4)), "grav": 0.4, "life": randi_range(110, 170), "size": randf_range(9, 13), "col": [Color("c8606a"), Color("e8cf8a"), Color("6a8cb0"), Color("7da88e")][randi() % 4], "floor": randf_range(-24, 60), "bounce": 0.45, "front": i % 5 == 0})
+
+
+func _alive() -> void:
+	turn += 0.006 + 0.05 * thrill + (0.05 if party > 0 else 0.0)
+	if party > 0 and party < 190 and party % 4 == 0: _rain(2)
+	if party == 1: Sfx.play("bell", 1.3, -8.0)

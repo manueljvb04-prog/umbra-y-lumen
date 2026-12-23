@@ -87,6 +87,7 @@ var throw_protect := 0
 var tech_bits := 0
 var bounce_ground := false
 var bounce_wall := false
+var wall_pop := Vector2.ZERO
 var hard_down := false
 var bounced := false
 var back_tech := 0
@@ -268,7 +269,7 @@ func hurtboxes() -> Array:
 	var w: float = data.rig.get("hurt_w", 68.0)
 	var h: float = data.rig.get("hurt_h", 215.0)
 	var low := state == St.CROUCH or (state in [St.BLOCK, St.HIT] and crouching) \
-		or (state == St.ATTACK and move.kind == "normal" and (move.id.begins_with("2") or move.id.begins_with("3")))
+		or (state == St.ATTACK and move.kind == "normal" and (move.id.begins_with("2") or move.id.begins_with("3"))) or (state == St.ATTACK and move.id == "2U" and not move.parry.is_empty())
 	if state in [St.DOWN, St.KO]:
 		return out
 	if pos.y < GROUND - 0.01:
@@ -688,7 +689,7 @@ func _wanted_move(where: String) -> String:
 		return pre + "UO"
 	if air and swung and buf.pressed(Controls.U) and not data.moves.jU.swing.is_empty():
 		buf.consume(Controls.U)    # un solo trapecio por salto
-	if not air and buf.pressed(Controls.U) and data.moves.has("2U") and buf.pressed_down(Controls.U) and data.second:
+	if not air and buf.pressed(Controls.U) and data.moves.has("2U") and buf.pressed_down(Controls.U) and (data.second or not data.moves["2U"].parry.is_empty()):
 		return "2U"
 	if buf.pressed(Controls.U) and data.moves.has(pre + "U") \
 			and not (power > 0 and not data.moves[pre + "U"].effect.is_empty()):
@@ -1106,9 +1107,10 @@ func _grab() -> void:
 func receive(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vector2, doll_side := 0) -> String:
 	# dir: hacia dónde empuja el golpe. doll_side: si pega el muñeco, de qué lado está
 	# Filomena; uno se cubre siempre respecto a ella.
-	if state == St.ATTACK and move.parries_at(frame):
+	if state == St.ATTACK and move.parries_at(frame) and move.parries(hit.guard):
 		game.emit({"type": "parry", "pos": at, "fighter": index})
 		gain_meter(15.0)
+		if move.riposte: zanshin = ZANSHIN
 		facing = -dir
 		buf.consume_attacks()
 		if airborne():
@@ -1238,10 +1240,11 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 		stun = int((hit.hitstun() + 14 + hit.untech_bonus + (8 if counter else 0)) * decay)
 		bounce_ground = hit.ground_bounce and not bounced
 		bounce_wall = hit.wall_bounce
+		wall_pop = Vector2.ZERO if bounced else hit.wall_pop
 	else:
 		set_state(St.HIT)
 		crouching = was_crouch
-		stun = maxi(7, hit.hitstun() + (4 if counter else 0) - int(maxf(0, combo_hits - 6)))
+		stun = maxi(7, hit.hitstun() + hit.hit_bonus + (4 if counter else 0) - int(maxf(0, combo_hits - 6)))
 		vel.x = dir * hit.push
 		if hit.pull:
 			# La fricción de _hit (0.84) recorre 5.25 veces la velocidad inicial.
@@ -1291,6 +1294,10 @@ func _air_hit() -> void:
 		bounce_wall = false
 		vel = Vector2(-signf(pos.x) * 5.0, -13.0)
 		stun = maxi(stun, frame + 26)
+		if wall_pop != Vector2.ZERO:
+			vel = Vector2(-signf(pos.x) * wall_pop.x, wall_pop.y)
+			stun = maxi(stun, frame + 46)
+			bounced = true
 		game.emit({"type": "slam", "pos": pos + Vector2(0, -90), "wall": true})
 	if hp > 0 and frame >= stun and not hard_down and pos.y < -30.0:
 		var pressing := false

@@ -4,6 +4,7 @@ extends Stage
 
 const VELVET := Color("a8606a")
 const CARD := Color("e9d8b4")
+var cross := 0.0                 # enfado del sol
 
 
 func build() -> void:
@@ -34,10 +35,29 @@ func _sun(c: Layer) -> void:
 	Ink.disc(c, at, Vector2(84, 84), Color("c99550"))
 	Ink.disc(c, at, Vector2(79, 79), Color("f0c878"))
 	# Cara de luna de verbena
-	for s: float in [-1.0, 1.0]:
-		Ink.arc(c, at + Vector2(s * 27, -6), 13.0, PI * 1.1, PI * 1.9, 8, Color("8f6238"), 5.0)
-		Ink.disc(c, at + Vector2(s * 44, 20), Vector2(13, 10), Color(0.88, 0.5, 0.36, 0.5))
-	Ink.arc(c, at + Vector2(0, 12), 28.0, PI * 0.15, PI * 0.85, 12, Color("8f6238"), 5.0)
+	var ink := Color("8f6238")
+	if cross > 0.5:
+		# Se aburre y se enfada: ceño, morros y colorado
+		Ink.disc(c, at, Vector2(79, 79), Color(0.85, 0.34, 0.22, 0.34))
+		for s: float in [-1.0, 1.0]:
+			Ink.disc(c, at + Vector2(s * 27, -6), Vector2(7, 8), ink)
+			c.draw_line(at + Vector2(s * 44, -34), at + Vector2(s * 12, -18), ink, 8.0)
+		Ink.arc(c, at + Vector2(0, 48), 26.0, PI * 1.2, PI * 1.8, 10, ink, 6.0)
+	elif thrill > 0.35 or party > 0:
+		# Encantado: ojos como platos y boca abierta
+		for s: float in [-1.0, 1.0]:
+			Ink.disc(c, at + Vector2(s * 27, -10), Vector2(14, 17), Color("fdf4dc"))
+			Ink.disc(c, at + Vector2(s * 25, -7), Vector2(7, 9), ink)
+			Ink.disc(c, at + Vector2(s * 48, 20), Vector2(13, 10), Color(0.88, 0.5, 0.36, 0.6))
+		var half := PackedVector2Array()
+		for k in 13: half.append(at + Vector2(0, 14) + Vector2.from_angle(PI * k / 12.0) * Vector2(31, 34))
+		c.draw_colored_polygon(half, Color("8a4030"))
+		Ink.disc(c, at + Vector2(0, 38), Vector2(15, 8), Color("d97a62"))
+	else:
+		for s: float in [-1.0, 1.0]:
+			Ink.arc(c, at + Vector2(s * 27, -6), 13.0, PI * 1.1, PI * 1.9, 8, ink, 5.0)
+			Ink.disc(c, at + Vector2(s * 44, 20), Vector2(13, 10), Color(0.88, 0.5, 0.36, 0.5))
+		Ink.arc(c, at + Vector2(0, 12), 28.0, PI * 0.15, PI * 0.85, 12, ink, 5.0)
 
 
 func _clouds(c: Layer) -> void:
@@ -73,7 +93,7 @@ func _waves(c: Layer, row: int) -> void:
 		var x := i * 96.0 + slide
 		for k in 6:
 			var u := k / 6.0
-			pts.append(Vector2(x + u * 96.0, y - 30.0 * sin(u * PI) * (0.6 + 0.4 * u)))
+			pts.append(Vector2(x + u * 96.0, y - 30.0 * (1.0 + 0.6 * thrill) * sin(u * PI) * (0.6 + 0.4 * u)))
 	pts.append(Vector2(1560, 300))
 	c.draw_colored_polygon(pts, col)
 	c.draw_polyline(pts, col.lightened(0.4), 4.0)
@@ -142,3 +162,18 @@ func _lamps(c: Layer) -> void:
 		Ink.disc(c, at + Vector2(0, -8), Vector2(9, 13 * f), Color("fff0bd"))
 		c.draw_colored_polygon(Ink.ellipse_points(at + Vector2(0, 8), Vector2(26, 17), 14, 0.0), Color("7a563c"))
 		c.draw_colored_polygon(Ink.ellipse_points(at + Vector2(0, 5), Vector2(21, 11), 14, 0.0), Color("a67c52"))
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "hit" and e.level >= 4 and bits.size() < 40:
+		# Tiembla el decorado y suelta purpurina
+		for i in 10: toss({"kind": "confetti", "pos": Vector2(e.pos.x + randf_range(-260, 260), -500), "vel": Vector2(randf_range(-1, 1), 1), "grav": 0.05, "life": 110, "size": 6.0, "col": [Color("dcb878"), Color("e9d8b4"), Color("c97a82")][i % 3], "floor": 20.0, "bounce": 0.0})
+
+
+func _alive() -> void:
+	cross = move_toward(cross, 1.0 if dull > BORED - 60 else 0.0, 0.05)
+	heckle(-120.0)
+	# Flores para quien gana
+	if victor >= 0 and game and party in range(30, 190) and party % 7 == 0:
+		var x: float = game.fighters[victor].pos.x + randf_range(-150, 150)
+		toss({"kind": "flower", "pos": Vector2(x + randf_range(-200, 200), 170), "vel": Vector2(randf_range(-3, 3), -14), "grav": 0.42, "life": 170, "size": 12.0, "col": [Color("d8505e"), Color("f3e6d8"), Color("e8a04a")][party % 21 / 7], "floor": 26.0, "bounce": 0.1, "front": party % 2 == 0})

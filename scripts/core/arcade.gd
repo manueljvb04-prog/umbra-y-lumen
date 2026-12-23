@@ -4,9 +4,10 @@ extends RefCounted
 
 const BOSS := "lumen"
 ## El penúltimo combate es siempre contra quien más cuentas pendientes tiene.
+## Son parejas, salvo los dos últimos en llegar: Misiva y El Proyeccionista.
 const RIVAL := {"aurelio": "morvane", "morvane": "aurelio", "salitre": "fortuna", "voltia": "toki", "toki": "voltia",
 	"osario": "kaze", "flambe": "filomena", "kaze": "osario", "filomena": "flambe",
-	"fortuna": "salitre", "proyec": "aurelio"}
+	"fortuna": "salitre", "misiva": "voltia", "proyec": "aurelio"}
 const MEET_AT := 3               # combate en el que toca el encuentro de su historia
 const FOES := 8                  # rivales antes del jefe
 ## Terminarlo con tantos luchadores distintos abre a El Proyeccionista en la selección.

@@ -15,9 +15,11 @@ var push := 9.0                  # retroceso horizontal en suelo
 var launch := Vector2.ZERO       # si no es cero, levanta al rival
 var air_launch := Vector2(4, -10)  # velocidad al golpear a un rival en el aire
 var untech_bonus := 0
+var hit_bonus := 0               # hitstun de más en suelo; no cambia nada si lo bloquean
 var knockdown := false           # derribo sin recuperación aérea
 var ground_bounce := false
 var wall_bounce := false
+var wall_pop := Vector2.ZERO    # rebote en pared propio, más alto; una vez por combo (cero = el normal)
 var trap := 0                    # frames atrapado en la red (una vez por combo)
 var pull := false                # arrastra al rival hacia el atacante
 var proration := 1.0             # penalización si inicia el combo
@@ -40,7 +42,7 @@ var lucky := true                # si gasta la carta de Fortuna
 
 func copy() -> HitData:
 	var h := HitData.new()
-	for k: String in ["from", "to", "boxes", "damage", "level", "guard", "push", "launch", "air_launch", "untech_bonus", "knockdown", "ground_bounce", "wall_bounce", "trap", "pull", "proration", "chip", "burn", "meter", "element"]:
+	for k: String in ["from", "to", "boxes", "damage", "level", "guard", "push", "launch", "air_launch", "untech_bonus", "hit_bonus", "knockdown", "ground_bounce", "wall_bounce", "wall_pop", "trap", "pull", "proration", "chip", "burn", "meter", "element"]:
 		h.set(k, get(k))
 	return h
 

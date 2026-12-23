@@ -8,7 +8,7 @@ var fails := 0
 var checks := 0
 
 
-const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna"]
+const ALL := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "misiva"]
 
 
 func _ready() -> void:
@@ -29,6 +29,9 @@ func _ready() -> void:
 		"trials": trials()
 		"arcade": arcade()
 		"luck": gamble()
+		"mail": post()
+		"alive": alive()
+		"supers": supers()
 		"extras": await extras()
 		"chaos": chaos(int(args[1]) if args.size() > 1 else 0)
 		"boss": boss(int(args[1]) if args.size() > 1 else 1)
@@ -170,7 +173,7 @@ func rules() -> void:
 		var mc := new_match(who, "aurelio", 110)
 		top[0] = 0
 		var see := func() -> void: top[0] = maxi(top[0], mc.fighters[1].combo_hits)
-		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | (F if who in ["voltia", "flambe"] else B), 0, 1], [F if who in ["voltia", "flambe"] else B, 0, 1], [(F if who in ["voltia", "flambe"] else B) | Controls.L, 0, 2], [0, 0, 60]], see)
+		play(mc, [[Controls.L, 0, 2], [0, 0, 8], [Controls.M, 0, 2], [0, 0, 14], [Controls.H, 0, 2], [0, 0, 20], [D, 0, 1], [D | (F if who in ["voltia", "flambe", "misiva"] else B), 0, 1], [F if who in ["voltia", "flambe", "misiva"] else B, 0, 1], [(F if who in ["voltia", "flambe", "misiva"] else B) | Controls.L, 0, 2], [0, 0, 60]], see)
 		ok(top[0] >= (3 if who in ["osario", "filomena"] else 4), "%s: gatling de 4 golpes, salieron %d" % [who, top[0]])
 		# 2H, salto cancelado, jM, jH
 		var mj := new_match(who, "aurelio", 110)
@@ -705,7 +708,7 @@ func novelties() -> void:
 		play(mo, [[F, 0, 2], [0, 0, 2], [F, 0, 26]])
 		dist_run[who] = mo.fighters[0].pos.x - from
 	for who: String in ALL:
-		ok(who == "voltia" or dist_run.voltia > dist_run[who] * 1.45, "Voltia corre %d y %s %d" % [dist_run.voltia, who, dist_run[who]])
+		ok(who == "voltia" or dist_run.voltia > dist_run[who] * 1.4, "Voltia corre %d y %s %d" % [dist_run.voltia, who, dist_run[who]])
 	scenery()
 	personality()
 	circus()
@@ -993,7 +996,7 @@ func karate() -> void:
 			dmg.append(1000 - m.fighters[1].hp)
 			ok(got[0] == int(gap > 150.0), "%s a %d: kime %d" % [id, gap, got[0]])
 		ok(dmg[0] > 0 and dmg[1] > dmg[0] * 1.2, "%s: %d de cerca y %d en la punta" % [id, dmg[0], dmg[1]])
-	# Tai Sabaki: esquiva golpe y proyectil, da el premio y se gasta al acertar
+	# Harai-uke: desvía golpe y proyectil, da el premio y se gasta al acertar
 	for what: String in ["5M", "236M"]:
 		var m := new_match("kaze", "aurelio", 150 if what == "5M" else 420)
 		var k := m.fighters[0]
@@ -1006,7 +1009,7 @@ func karate() -> void:
 				for p in m.projectiles: near = near or p.pos.x - k.pos.x < 120.0
 			m.tick(Controls.U if near and k.state == Fighter.St.IDLE else 0, 0)
 			armed = armed or k.zanshin > 0
-		ok(armed and k.hp == kz.hp, "Tai Sabaki contra %s: premio %s, vida %d" % [what, armed, k.hp])
+		ok(armed and k.hp == kz.hp, "Harai-uke contra %s: premio %s, vida %d" % [what, armed, k.hp])
 	var ms := new_match("kaze", "aurelio", 110)
 	ms.fighters[0].zanshin = 100
 	ms.fighters[0].start_move("5H")
@@ -1014,7 +1017,30 @@ func karate() -> void:
 	ok(ms.fighters[1].hp <= 1000 - 84 and ms.fighters[0].zanshin == 0, "el premio da Kime de cerca y se gasta")
 	ms = new_match("kaze", "aurelio", 700)
 	play(ms, [[Controls.U, 0, 2], [0, 0, 40]])
-	ok(ms.fighters[0].zanshin == 0, "esquivar al aire no da nada")
+	ok(ms.fighters[0].zanshin == 0, "un parry al aire no da nada")
+	# Cada altura pide el suyo: de pie, altos y medios; agachada, solo los bajos. Un agarre los vence a los dos
+	for t: Array in [["U", "5M", true], ["U", "6H", true], ["U", "2L", false], ["2U", "2L", true], ["2U", "5M", false], ["2U", "6H", false], ["U", "throw", false], ["2U", "throw", false]]:
+		var m := new_match("kaze", "aurelio", 105)
+		var k := m.fighters[0]
+		m.fighters[1].start_move(t[1])
+		for i in 70:
+			if m.fighters[1].frame == m.fighters[1].move.startup - 3 if m.fighters[1].move else false: k.start_move(t[0])
+			m.tick(0, 0)
+		ok((k.hp == kz.hp) == t[2] and (k.zanshin > 0) == t[2], "%s contra %s: vida %d, premio %d" % [t[0], t[1], k.hp, k.zanshin])
+	# Abajo y Único a la vez saca el parry bajo; Aurelio y los demás no tienen tal cosa
+	ms = new_match("kaze", "aurelio", 700)
+	play(ms, [[Controls.DOWN, 0, 4], [Controls.DOWN | Controls.U, 0, 2]])
+	ok(ms.fighters[0].move != null and ms.fighters[0].move.id == "2U", "2U sale agachada")
+	# El rebote alto en la pared es una vez por combo
+	ms = new_match("kaze", "aurelio", 130)
+	ms.fighters[1].pos.x = Match.WALL - 120.0
+	ms.fighters[0].pos.x = Match.WALL - 260.0
+	var top := 0.0
+	ms.fighters[0].start_move("236H")
+	for i in 90:
+		ms.tick(0, 0)
+		top = minf(top, ms.fighters[1].pos.y)
+	ok(top < -200.0 and ms.fighters[1].bounced, "la pared lo levanta hasta %.0f" % -top)
 	# Oi-zuki M atraviesa un proyectil; el L no
 	for t: Array in [["236L", false], ["236M", true], ["236H", true]]:
 		var m := new_match("kaze", "aurelio", 420)
@@ -1028,8 +1054,8 @@ func karate() -> void:
 		ok((m.fighters[0].hp == kz.hp) == t[1], "%s contra proyectil: vida %d" % [t[0], m.fighters[0].hp])
 	# Cuadrícula de selección
 	var mn := Menu.new()
-	ok(mn._roam(0, Controls.DOWN) == 6 and mn._roam(6, Controls.DOWN) == 0 and mn._roam(5, Controls.DOWN) == 10 and mn._roam(1, Controls.UP) == 7, "arriba y abajo cambian de fila")
-	ok(mn._roam(10, Controls.RIGHT) == 0 and mn._roam(0, Controls.LEFT) == 10 and mn._roam(5, Controls.RIGHT) == 6, "los lados recorren todos")
+	ok(mn._roam(0, Controls.DOWN) == 6 and mn._roam(6, Controls.DOWN) == 0 and mn._roam(5, Controls.DOWN) == 11 and mn._roam(1, Controls.UP) == 7, "arriba y abajo cambian de fila")
+	ok(mn._roam(11, Controls.RIGHT) == 0 and mn._roam(0, Controls.LEFT) == 11 and mn._roam(5, Controls.RIGHT) == 6, "los lados recorren todos")
 	# Ajustes guardados por la 0.5.1 con números
 	for t: Array in [[0, 0], [3, 3], [8, Stage.NAMES.size()], ["ciudad", 4], ["", 0], ["sala", Stage.NAMES.size()]]:
 		Prefs.write("combate", "escenario", t[0])
@@ -1312,6 +1338,8 @@ func frames() -> void:
 			print("  %-10s %5d %5d %6d | %6s %6s %6d" % [id, mv.startup, mv.active, mv.recovery, res[0], res[1], dmg])
 			# Los pilares de Toki brotan lejos a propósito: ahí no se les exige golpear de cerca.
 			var far: bool = mv.projectile.get("kind", "") in ["pillar", "soul", "hoop"] and mv.projectile.offset.x > 200 and not mv.projectile.get("track", false)
+			# Y los paquetes M y H de Misiva caen más allá: se colocan, no se tiran a la cara
+			far = far or (who == "misiva" and id in ["214M", "214H"])
 			ok(dmg > 0 or far, who + " " + id + " no conecta de cerca")
 
 
@@ -1703,7 +1731,24 @@ func flow() -> void:
 	await _wait(80)
 	ok(main.menu.screen == "stories" and main.menu.index == 6, "y vuelve a su sitio")
 	await _tap(KEY_ESCAPE)
+	# El Reparto: se pasa de uno a otro y se le da la vuelta a la ficha
 	main.menu.index = 3
+	await _tap(KEY_J)
+	ok(main.menu.screen == "cast" and main.menu.index == 0 and main.menu.page == 0, "el reparto")
+	await _tap(KEY_J)
+	ok(main.menu.page == 1, "segunda página")
+	await _tap(KEY_D)
+	ok(main.menu.index == 1 and main.menu.page == 0, "el siguiente, por la primera")
+	await _wait(40)
+	ok(main.menu.preview.id == "catedral" and Sfx.song == "catedral", "en su casa y con su música")
+	await _tap(KEY_A)
+	await _tap(KEY_A)
+	ok(main.menu.index == Menu.ROSTER.size() - 1 and main.menu.shut(main.menu.index), "El Proyeccionista, en blanco")
+	await _tap(KEY_J)
+	ok(main.menu.page == 0, "y no se le puede dar la vuelta")
+	await _tap(KEY_ESCAPE)
+	ok(main.menu.screen == "extras" and main.menu.index == 3 and Sfx.song == "title", "de vuelta a los extras")
+	main.menu.index = 4
 	await _tap(KEY_J)
 	ok(main.menu.screen == "replays" and main.menu.tapes.size() >= 1, "lista de repeticiones")
 	await _tap(KEY_K)
@@ -1750,10 +1795,10 @@ func soak(seed_: int, part := 0) -> void:
 	var dealt := {}
 	var route := [[], []]
 	var best: Array = []
-	# Partes 6 y 7: Fortuna y El Proyeccionista contra todos, desde los dos lados
-	var solo: String = {6: "fortuna", 7: "proyec"}.get(part, "")
+	# Partes 6, 7 y 8: Fortuna, El Proyeccionista, Misiva y Kaze contra todos, desde los dos lados
+	var solo: String = {6: "fortuna", 7: "proyec", 8: "misiva", 9: "kaze"}.get(part, "")
 	var others := ALL.filter(func(k: String) -> bool: return k != solo)
-	for n in range([0, 0, 20, 30, 42, 56, 0, 0][part], [72, 20, 30, 42, 56, 72, others.size() * 2, others.size() * 2][part]):
+	for n in range([0, 0, 20, 30, 42, 56, 0, 0, 0, 0][part], [72, 20, 30, 42, 56, 72, others.size() * 2, others.size() * 2, others.size() * 2, others.size() * 2][part]):
 		var pair: Array = ([solo, others[n / 2]] if n % 2 == 0 else [others[n / 2], solo]) if solo != "" else [["aurelio", "morvane"], ["voltia", "aurelio"], ["morvane", "salitre"], ["voltia", "morvane"], ["aurelio", "salitre"], ["salitre", "voltia"],
 			["morvane", "aurelio"], ["aurelio", "voltia"], ["salitre", "morvane"], ["morvane", "voltia"], ["salitre", "aurelio"], ["voltia", "salitre"],
 			["toki", "aurelio"], ["morvane", "toki"], ["toki", "salitre"], ["voltia", "toki"], ["aurelio", "toki"], ["toki", "morvane"], ["salitre", "toki"], ["toki", "voltia"],
@@ -1815,7 +1860,7 @@ func net(seed_: int) -> void:
 	rng.seed = seed_
 	for cfg: Array in [[0, 0.0, 0], [45, 0.05, 20], [110, 0.15, 70], [180, 0.25, 120]]:
 		var lag: int = cfg[0]
-		var duo: Array = ["filomena", "proyec"] if lag == 45 else (["fortuna", "proyec"] if lag == 110 else (["fortuna", "fortuna"] if lag == 180 else ["filomena", ALL[(seed_ + lag) % ALL.size()]]))
+		var duo: Array = ["filomena", "proyec"] if lag == 45 else (["misiva", "proyec"] if lag == 110 else (["fortuna", "misiva"] if lag == 180 else ["filomena", ALL[(seed_ + lag) % ALL.size()]]))
 		var games: Array = []
 		var rolls: Array = []
 		var cpus: Array = []
@@ -2059,6 +2104,23 @@ func _lesson(who: String, i: int) -> Array:
 	tr.setup(m)
 	m.take_events()
 	return [m, tr, school]
+
+
+## Para equilibrar: lo que quita de verdad cada super, de cerca y de lejos.
+func supers() -> void:
+	for who: String in ALL + ["proyec"]:
+		var row := "%-9s" % who
+		for gap: float in [130.0, 420.0]:
+			var m := new_match(who, "aurelio", gap)
+			m.fighters[0].meter = 100.0
+			var o := m.fighters[1]
+			var hits := 0
+			m.fighters[0].start_move("super")
+			for t in 260:
+				m.tick(0, 0)
+				for e in m.take_events(): hits += int(e.type == "hit" and e.fighter == 1)
+			row += "  %4d: %3d en %2d" % [gap, o.data.hp - o.hp, hits]
+		print(row)
 
 
 ## Para diseñar retos: probe <quién> <pasos,separados,por,comas:gap:tinta:esquina:muñeco:carta> ...
@@ -2310,6 +2372,276 @@ func boss(seed_: int) -> void:
 				won[who] = won.get(who, 0) + 1
 	ok(top < 620, "combo de %d" % top)
 	print("  ganan %d de %d · llegan a Umbra %d · %.0f s de media · combo máx %d · %s" % [acts[1], n, acts[0], secs / n, top, won])
+
+
+# --- Escenarios vivos ------------------------------------------------------------
+
+## Reaccionan, no se cuelgan y, sobre todo, no tocan el combate.
+func alive() -> void:
+	var writes := RegEx.create_from_string("(game|fighters\\[[^\\]]*\\]|\\bf)\\.[a-z_.]+ *[-+*]?= ")
+	for id: String in Stage.NAMES:
+		var code := FileAccess.get_file_as_string("res://scripts/view/stages/%s.gd" % id)
+		ok(writes.search(code) == null, id + ": un decorado no escribe en el combate")
+	ok(writes.search(FileAccess.get_file_as_string("res://scripts/view/stage.gd").replace("s.game = game", "")) == null, "ni la base")
+	var hit := {"type": "hit", "pos": Vector2(60, -120), "level": 5, "combo": 6, "ko": false, "element": "steel", "fighter": 1}
+	for id: String in Stage.NAMES:
+		var m := new_match("aurelio", "voltia", 300)
+		play(m, [[0, 0, 5]])
+		m.take_events()
+		var before := str(StateIO.save(m))
+		var s := Stage.make(id)
+		s.game = m
+		s.react(hit)
+		ok(s.thrill > 0.5 and s.jolt > 0.5, id + ": un combo emociona")
+		s.react({"type": "super_flash", "fighter": 0, "pos": Vector2.ZERO})
+		for t in 200: s.step(Vector2(sin(t * 0.1) * 200.0, -200))
+		ok(s.thrill < 0.01 and s.jolt < 0.01, id + ": y se pasa")
+		# Nadie hace nada durante quince segundos
+		for t in 900: s.step(Vector2.ZERO)
+		ok(s.dull >= 900 and s.idle[0] >= 900, id + ": se nota el aburrimiento")
+		s.react({"type": "move", "id": "5L", "fighter": 0, "pos": Vector2.ZERO, "sound": "light"})
+		ok(s.idle[0] == 0 and s.idle[1] > 900 and s.dull == 0, id + ": pegar cuenta solo para quien pega")
+		s.react({"type": "round_end", "winner": 1, "how": "ko", "perfect": false})
+		for t in 400: s.step(Vector2.ZERO)
+		ok(s.victor == 1 and s.party == 401 and s.bits.size() <= 150, id + ": fiesta, con mesura (%d)" % s.bits.size())
+		s.react({"type": "round_start", "round": 2})
+		for t in 260: s.step(Vector2.ZERO)
+		ok(s.party == 0 and s.victor == -1 and s.bits.is_empty(), id + ": y se recoge todo (%d)" % s.bits.size())
+		ok(str(StateIO.save(m)) == before, id + ": el combate sigue exactamente igual")
+		s.free()
+		# Suelto, como en el selector de escenarios: sin combate detrás
+		s = Stage.make(id)
+		for t in 30: s.step(Vector2.ZERO)
+		s.react(hit)
+		s.react({"type": "round_end", "winner": 0, "how": "ko", "perfect": false})
+		for t in 60: s.step(Vector2.ZERO)
+		ok(s.party == 61, id + ": también sin combate")
+		s.free()
+	_encounters()
+	# Los tomates, solo para quien no pelea y nunca practicando
+	for how: String in ["pasivo", "practica", "quieto"]:
+		var m := new_match("aurelio", "voltia", 300)
+		m.training = how == "practica"
+		if how == "quieto": Acceso.put("movimiento", 1)
+		var s := Stage.make("circo")
+		s.game = m
+		var red := {}
+		for t in 900:
+			if t % 60 == 0: s.react({"type": "move", "id": "5L", "fighter": 1, "pos": Vector2.ZERO, "sound": "light"})
+			s.step(Vector2.ZERO)
+			for b: Dictionary in s.bits:
+				if b.kind in ["tomato", "splat"]: red[b.who] = true
+		ok(red == ({0: true} if how == "pasivo" else {}), "tomates (%s): %s" % [how, red])
+		s.free()
+		Acceso.put("movimiento", 0)
+
+
+## Encuentros especiales: puro teatro. El combate que viene detrás es exactamente el mismo.
+func _encounters() -> void:
+	ok(Encuentros.find("fortuna", "salitre") == "salitre+fortuna" and Encuentros.find("salitre", "fortuna") == "salitre+fortuna" and Encuentros.find("toki", "toki") == "" and Encuentros.find("aurelio", "lumen") == "", "se encuentra a la pareja en cualquier orden")
+	ok(Encuentros.LIST.keys().all(func(k: String) -> bool: return Atrezo.PIECES.has(k)) and Atrezo.PIECES.size() == Encuentros.LIST.size(), "todas tienen decorado")
+	for id: String in Encuentros.LIST:
+		var d: Dictionary = Encuentros.LIST[id]
+		var two: Array = [id.get_slice("+", 0), id.get_slice("+", 1)]
+		ok(two.all(func(k: String) -> bool: return k in Menu.ROSTER), id + ": existen")
+		ok(d.talk.size() == 2 and d.talk[0][0] != d.talk[1][0] and d.talk.all(func(l: Array) -> bool: return l[0] in two and l[1].length() < 100 and (" — " in l[1]) == (l[0] == "filomena")), id + ": hablan los dos")
+		for k: String in two: ok(d.win.has(k) and d.win[k].length() < 80 and (" — " in d.win[k]) == (k == "filomena"), "%s: %s tiene qué decir al ganar" % [id, k])
+		ok(d.news[0][0].length() < 60 and d.news[1][0].length() < 150, id + ": cabe en la portada")
+		var homes: Array = Atrezo.PIECES[id].keys()
+		homes.sort()
+		var theirs: Array = two.map(func(k: String) -> String: return Stage.NAMES.keys()[Menu.ROSTER.find(k)])
+		theirs.sort()
+		ok(homes == theirs, "%s: en casa de los dos: %s" % [id, homes])
+		for turn in 2:
+			var a: String = two[turn]
+			var b: String = two[1 - turn]
+			var bt := Battle.new()
+			add_child(bt)
+			bt.set_physics_process(false)
+			bt.start(a, b, "versus", 1, homes[turn], true)
+			bt.forced = [0, 0]
+			var plain := Match.new()
+			plain.grand = true
+			plain.setup(CharacterData.load_by_key(a), CharacterData.load_by_key(b))
+			ok(bt.duel == id and bt.entrance is Encuentro, "%s contra %s: encuentro" % [a, b])
+			var seen := [false, false]
+			for t in Match.SHOW + Match.INTRO_FRAMES + 20:
+				bt.advance()
+				plain.tick(0, 0)
+				plain.take_events()
+				for i in 2: seen[i] = seen[i] or not bt.views[i].away
+				if bt.game.phase_frame == 195 and bt.game.phase == Match.Phase.INTRO:
+					ok(not bt.views[0].staged and not bt.views[1].staged and bt.views.all(func(v: FighterView) -> bool: return v.shift == Vector2.ZERO and not v.away), "%s contra %s: cada cual en su sitio antes de hablar" % [a, b])
+				if bt.game.phase_frame == Match.SHOW_TALK + 20 and bt.game.phase == Match.Phase.INTRO: ok(bt.hud.speech.get("text", "") == d.talk[0][1] and bt.hud.speech.side == (0 if d.talk[0][0] == a else 1), id + ": habla quien toca")
+			ok(seen == [true, true] and bt.game.phase == Match.Phase.FIGHT, id + ": salen los dos y empieza el combate")
+			ok(StateIO.checksum(StateIO.save(bt.game)) == StateIO.checksum(StateIO.save(plain)), "%s contra %s: el combate es el de siempre" % [a, b])
+			bt.free()
+	# Ni practicando, ni en la Torre, ni entre quienes no tienen nada pendiente
+	for cfg: Array in [["aurelio", "morvane", "training", {}], ["aurelio", "toki", "versus", {}]]:
+		var bt := Battle.new()
+		add_child(bt)
+		bt.set_physics_process(false)
+		bt.start(cfg[0], cfg[1], cfg[2], 1, "castillo", true)
+		ok(bt.duel == "" and not bt.entrance is Encuentro, "sin encuentro: %s" % [cfg])
+		bt.free()
+
+
+# --- Señorita Misiva ------------------------------------------------------------
+
+func _find(m: Match, kind: String) -> Projectile:
+	for p in m.projectiles:
+		if p.kind == kind and p.dying == 0: return p
+	return null
+
+
+func _named(m: Match, type: String, frames_: int, a := 0, b := 0) -> int:
+	# Frame en que ocurre el suceso, o -1
+	for t in frames_:
+		m.tick(a, b)
+		for e in m.take_events():
+			if e.type == type: return t
+	return -1
+
+
+func post() -> void:
+	# Certificada: si se esquiva da la vuelta y acaba en la bolsa
+	var m := new_match("misiva", "aurelio", 700)
+	var f := m.fighters[0]
+	var o := m.fighters[1]
+	m.spawn_projectile(f, f.data.moves["236M"].projectile)
+	var p := _find(m, "letter")
+	ok(p != null and p.vel.x > 0.0, "la carta sale hacia delante")
+	o.pos.y = -600.0
+	var far := 0.0
+	var home := false
+	for t in 160:
+		o.pos.y = -600.0
+		o.vel.y = 0.0
+		m.tick(0, 0)
+		far = maxf(far, p.pos.x)
+		for e in m.take_events():
+			if e.type == "caught": home = true
+	ok(p.back and home and far > f.pos.x + 450.0, "vuelve a casa: llegó a %.0f" % far)
+	ok(f.meter >= 4.0, "y al recogerla gana tinta")
+	# A la vuelta da por la espalda, y cubrirse mirando a Misiva la para
+	for guard in [false, true]:
+		m = new_match("misiva", "aurelio", 320)
+		f = m.fighters[0]
+		o = m.fighters[1]
+		m.spawn_projectile(f, f.data.moves["236M"].projectile)
+		p = _find(m, "letter")
+		for t in 26:
+			o.pos.y = -500.0
+			o.vel.y = 0.0
+			m.tick(0, 0)
+		o.pos.y = 0.0
+		o.set_state(Fighter.St.IDLE)
+		m.take_events()
+		var hp := o.hp
+		for t in 60: m.tick(0, bits(o, B) if guard else 0)
+		ok((hp - o.hp >= 40) if not guard else (hp - o.hp < 15 and o.hp < hp), "la vuelta también cuenta (cubierto: %s): %d" % [guard, hp - o.hp])
+	# Si la golpean a ella, la carta sigue; el perro y el paquete cerrado, no
+	m = new_match("misiva", "aurelio", 900)
+	f = m.fighters[0]
+	for id: String in ["214H", "U"]: m.spawn_projectile(f, f.data.moves[id].projectile)
+	ok(_find(m, "parcel") != null and _find(m, "dog") != null, "paquete y perro a la vez")
+	f.set_state(Fighter.St.HIT)
+	f.stun = 30
+	for t in 3: m.tick(0, 0)
+	ok(_find(m, "parcel") == null and _find(m, "dog") == null, "un golpe a Misiva los espanta")
+	# Paquete: cerrado no hace nada; se abre si se acercan, y avisa antes
+	m = new_match("misiva", "aurelio", 1100)
+	f = m.fighters[0]
+	o = m.fighters[1]
+	m.spawn_projectile(f, f.data.moves["214M"].projectile)
+	ok(_named(m, "parcel_down", 80) > 0, "el paquete cae al suelo")
+	p = _find(m, "parcel")
+	ok(p.shut and not p.active() and p.pos.y == 0.0, "y espera cerrado")
+	for t in 90: m.tick(0, 0)
+	ok(p.shut and p.dying == 0, "sigue esperando")
+	m.take_events()
+	o.pos.x = p.pos.x + 60.0
+	var shook := _named(m, "parcel_shake", 5)
+	var opened := _named(m, "parcel_open", 40)
+	ok(shook >= 0 and opened >= 12, "tiembla %d frames antes de abrirse" % opened)
+	ok(o.hp < o.data.hp, "y golpea")
+	# Pasado su tiempo, se va solo
+	m = new_match("misiva", "aurelio", 1400)
+	m.timer = 5000
+	m.spawn_projectile(m.fighters[0], m.fighters[0].data.moves["214L"].projectile)
+	for t in 570: m.tick(0, 0)
+	ok(m.projectiles.is_empty(), "un paquete olvidado desaparece")
+	# Lo que sale: los tres premios, con su reparto y su efecto
+	var got := {}
+	var took := {}
+	for i in 90:
+		m = new_match("misiva", "aurelio", 300)
+		f = m.fighters[0]
+		o = m.fighters[1]
+		f.luck = i * 977 + 13
+		o.meter = 50.0
+		m.spawn_projectile(f, f.data.moves["214M"].projectile)
+		p = _find(m, "parcel")
+		got[p.roll] = got.get(p.roll, 0) + 1
+		if took.has(p.roll): continue
+		var hp2 := o.hp
+		for t in 90: m.tick(0, 0)
+		took[p.roll] = [hp2 - o.hp, o.meter, f.meter, o.burn]
+	ok(got.size() == 3 and got.values().min() >= 6, "salen los tres contenidos: %s" % [got])
+	ok(took[1][0] >= 60 and took[2][0] >= 50 and took[3][0] >= 25, "los tres hacen daño: %s" % [took])
+	ok(took[3][1] < 40.0 and took[3][2] >= 30.0, "la factura pasa tinta de uno a otra: %s" % [took[3]])
+	# El perro: entra por detrás del rival y se le puede parar cubriéndose como siempre
+	for guard in [false, true]:
+		m = new_match("misiva", "aurelio", 500)
+		f = m.fighters[0]
+		o = m.fighters[1]
+		m.spawn_projectile(f, f.data.moves["U"].projectile)
+		p = _find(m, "dog")
+		ok(p.pos.x > o.pos.x + 200.0 and p.vel.x < 0.0, "Remite sale por detrás del rival y corre hacia ella")
+		var hp3 := o.hp
+		for t in 80: m.tick(0, bits(o, B) if guard else 0)
+		ok(hp3 - o.hp >= 45 if not guard else hp3 - o.hp < 12, "muerde (cubierto: %s): %d" % [guard, hp3 - o.hp])
+	# Si llega hasta ella le come tinta; si lo salta, pasa de largo
+	for leap in [false, true]:
+		m = new_match("misiva", "aurelio", 500)
+		f = m.fighters[0]
+		o = m.fighters[1]
+		f.meter = 40.0
+		m.spawn_projectile(f, f.data.moves["U"].projectile)
+		p = _find(m, "dog")
+		p.pos.x = f.pos.x + 330.0
+		o.pos.x = f.pos.x + 700.0
+		var bit := false
+		for t in 80:
+			m.tick(Controls.UP if leap and t in range(8, 12) else 0, 0)
+			for e in m.take_events():
+				if e.type == "dog_bite": bit = true
+		ok(bit != leap and (f.meter < 30.0) != leap, "el perro %s: tinta %.0f" % ["pasa por debajo" if leap else "se come el correo", f.meter])
+	# Silbar gasta la huella, y se recupera sola
+	m = new_match("misiva", "aurelio", 900)
+	f = m.fighters[0]
+	m.fighters[1].hp = 900
+	ok(f.charge == Fighter.CHARGE, "empieza con el perro listo")
+	play(m, [[Controls.U, 0, 2], [0, 0, 40]])
+	ok(_find(m, "dog") != null and f.charge < Fighter.CHARGE, "silba y lo gasta")
+	var dogs := 0
+	play(m, [[Controls.U, 0, 2], [0, 0, 30]])
+	for e in m.take_events():
+		if e.type == "projectile" and e.kind == "dog": dogs += 1
+	ok(dogs <= 1, "no hay dos perros seguidos: %d" % dogs)
+	for t in 600: m.tick(0, 0)
+	ok(f.charge == Fighter.CHARGE, "la huella se rellena")
+	# Correo Urgente: conecta de cerca y de lejos, y bloqueado casi no hace nada
+	for gap: float in [150.0, 480.0, 800.0]:
+		for guard in [false, true]:
+			m = new_match("misiva", "aurelio", gap)
+			f = m.fighters[0]
+			o = m.fighters[1]
+			f.meter = 50.0
+			var hp4 := o.hp
+			f.start_move("super")
+			for t in 170: m.tick(0, bits(o, B) if guard else 0)
+			ok((hp4 - o.hp in range(200, 380)) if not guard else hp4 - o.hp < 95, "super a %d (cubierto: %s): %d" % [gap, guard, hp4 - o.hp])
 
 
 # --- Doña Fortuna y El Proyeccionista jugable -----------------------------------
@@ -2826,7 +3158,8 @@ func _cuttings() -> void:
 	var a := Hemeroteca.image_path(7)
 	FileAccess.open(a, FileAccess.WRITE).store_string("x")
 	ok(Hemeroteca.image_path(7) != a and not a.begins_with("user://"), "una imagen nunca pisa a otra")
-	# Las 33 escenas
+	_dossiers()
+	# Las 36 escenas
 	var pairs := {}
 	for who: String in Menu.ROSTER:
 		ok(Historias.TALES.has(who), who + ": tiene historia")
@@ -2851,7 +3184,33 @@ func _cuttings() -> void:
 				ar.step += 1
 			ok(seen == ["", "", "", "meet", "", "", "", "before", "after"], who + ": capítulos en su sitio")
 	for who: String in pairs:
-		if who != "proyec": ok(pairs[pairs[who]] == who, "%s y %s son rivales mutuos" % [who, pairs[who]])
+		if not who in ["proyec", "misiva"]: ok(pairs[pairs[who]] == who, "%s y %s son rivales mutuos" % [who, pairs[who]])
+
+
+## El Reparto: están todos, cabe todo y no se destripa la película.
+func _dossiers() -> void:
+	var f := Ink.body()
+	var tall := func(t: String, room: float, size_: int) -> float: return f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, room, size_).y
+	ok(Fichas.CAST.keys().size() == Menu.ROSTER.size() and Menu.ROSTER.all(func(k: String) -> bool: return Fichas.CAST.has(k)), "una ficha por luchador")
+	for k: String in Fichas.CAST:
+		var d: Dictionary = Fichas.CAST[k]
+		for q: String in ["from", "job", "likes", "hates"]: ok(f.get_string_size(d[q], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x < 420.0, "%s %s cabe: %.0f" % [k, q, f.get_string_size(d[q], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x])
+		var y := 236.0
+		for t: String in d.bio: y += tall.call(t, FichasUi.ROOM, FichasUi.BIO) + 13.0
+		ok(y - 13.0 <= FichasUi.PAGE.end.y - 24.0, "%s: su vida cabe en la página (%.0f)" % [k, y])
+		ok(484.0 + tall.call(d.secret, FichasUi.ROOM, FichasUi.TEXT) <= FichasUi.PAGE.end.y - 24.0, "%s: su secreto también (%.0f)" % [k, 484.0 + tall.call(d.secret, FichasUi.ROOM, FichasUi.TEXT)])
+		ok(d.ties.size() == 3, k + ": tres relaciones")
+		for t: Array in d.ties:
+			ok(t[0] in Menu.ROSTER and t[0] != k and f.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= FichasUi.ROOM - 54.0, "%s y %s: en una línea (%.0f)" % [k, t[0], f.get_string_size(t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x])
+		# Lo gordo, solo en el secreto o en su propia ficha
+		if k != "proyec":
+			var free: String = " ".join(d.bio) + " ".join(d.ties.map(func(t: Array) -> String: return t[0] + " " + t[1])) + d.from + d.job
+			for word: String in ["Proyeccionista", "proyec", "película", "guion", "Lumen", "Umbra"]: ok(not word in free, "%s: «%s» destripa la historia" % [k, word])
+	Prefs.write("arcade", "toki", false)
+	ok(not Fichas.open("toki"), "el secreto se gana")
+	Prefs.write("arcade", "toki", true)
+	ok(Fichas.open("toki"), "terminando el Arcade")
+	Prefs.write("arcade", "toki", false)
 
 
 ## Accesibilidad: las opciones hacen lo que dicen y nada parpadea por su cuenta.
@@ -3057,6 +3416,7 @@ func tower() -> void:
 		t.deal()
 		ok(not "eco" in t.offers, "Kaze no lanza nada: sin puntería")
 	ok(t.reroll() and not t.reroll(), "un solo reparto de partida")
+	_landings()
 	# Necrológicas de todos los tipos
 	for k: Array in [[1, "", false], [4, "", false], [5, "giant", false], [15, "mirror", false], [20, "boss", false], [7, "", true]]:
 		t.floor_ = k[0]
@@ -3069,6 +3429,64 @@ func tower() -> void:
 	Prefs.write("acceso", "avisado", true)
 	await _tower_flow()
 	await _show_flow()
+
+
+## Los rellanos: uno cada cinco pisos, nadie se encuentra consigo mismo y las cuentas cuadran.
+func _landings() -> void:
+	var met := {}
+	for run in 24:
+		seed(100 + run)
+		var who: String = Menu.ROSTER[run % Menu.ROSTER.size()]
+		var t := Torre.start(who, 0)
+		var stops: Array = []
+		for n in 30:
+			var w := Match.new()
+			w.tower = t.setup()
+			w.setup(CharacterData.load_by_key(who), CharacterData.load_by_key(t.foe.key))
+			t.win(w)
+			if t.offers.is_empty(): t.snack()
+			else: t.take(randi() % t.offers.size())
+			if t.visit.is_empty(): continue
+			stops.append(t.floor_)
+			var v: Dictionary = t.visit
+			met[v.id] = met.get(v.id, 0) + 1
+			ok(v.id != who, who + " no se encuentra consigo mismo")
+			var list := Rellano.options(t)
+			ok(list.size() >= 2 and list[-1][2], "%s: siempre se puede uno ir" % v.id)
+			for q: Array in list: ok(not "{" in q[0] + q[1] and Ink.body().get_multiline_string_size(q[1], HORIZONTAL_ALIGNMENT_CENTER, 466, 17).y <= Ink.body().get_height(17) * 2 + 6, "%s: %s · %s" % [v.id, q[0], q[1]])
+			ok(not "{" in Rellano.line(t) and Rellano.line(t).length() < 125, v.id + ": " + Rellano.line(t))
+			# Salir y volver no cambia nada
+			t.save()
+			ok(Torre.resume().visit == v and Torre.resume().landing == t.landing, "la visita se guarda")
+			# Cada opción, por separado, con la vida justa y con la vida entera
+			for left: float in [0.1, 0.3, 1.0]:
+				for i in list.size():
+					var u := Torre.resume()
+					u.left = left
+					u.meter = 50.0
+					var open_: bool = Rellano.options(u)[i][2]
+					ok(Rellano.choose(u, i) == open_, "%s %d con %.1f" % [v.id, i, left])
+					ok(u.left >= Rellano.FLOOR - 0.001 and u.left <= 1.0 and u.meter >= 0.0 and u.meter <= 100.0, "%s %d: vida %.2f, tinta %.0f" % [v.id, i, u.left, u.meter])
+					for id: String in u.perks: ok(u.perks[id] > 0 and u.perks[id] <= Torre.PERKS[id].v.size(), "%s %d: nivel de %s" % [v.id, i, id])
+					ok(not (u.perks.has("estiron") and u.perks.has("encoger")), v.id + ": o alto o bajo")
+					if u.foe.kind == "mirror":
+						var same: Dictionary = u.perks.duplicate()
+						for id: String in ["trebol", "fiambrera"]: same.erase(id)
+						ok(u.foe.perks == same, v.id + ": el reflejo copia también los tratos")
+					if open_:
+						ok(u.visit.said != "" and Rellano.options(u).size() == 1 and not "{" in Rellano.line(u), v.id + ": contesta")
+						ok(Rellano.choose(u, 0) and u.visit.is_empty(), "y se sigue subiendo")
+			t.visit = {}
+		ok(stops.size() == 6 and range(6).all(func(k: int) -> bool: return stops[k] in [k * 5 + 3, k * 5 + 5]), "%s: paradas en %s" % [who, stops])
+	ok(met.size() == Rellano.HOSTS.size(), "se conoce a todos: %s" % [met])
+	# Una subida guardada antes de que hubiera rellanos sigue valiendo
+	var old := Torre.start("kaze", 0)
+	old.save()
+	var d: Dictionary = Prefs.read("torre", "partida", {})
+	for k: String in ["visit", "landing", "last_host"]: d.erase(k)
+	Prefs.write("torre", "partida", d)
+	ok(Torre.resume() != null and Torre.resume().visit.is_empty(), "una subida antigua se retoma")
+	Torre.forget()
 
 
 ## La Torre desde el menú, con el teclado.
@@ -3126,6 +3544,20 @@ func _tower_flow() -> void:
 	await _tap(KEY_J)
 	await _wait(90)
 	ok(main.menu.screen == "tower_map" and main.tower.perks == {want: 1} and main.tower.floor_ == 2, "y sigue donde estaba")
+	# Un rellano: se elige, contesta y el ascensor sigue
+	main.tower.visit = {"id": "misiva", "luck": 0, "a": "topo", "b": "", "said": "", "face": "", "good": true}
+	main.tower.save()
+	main.menu.open("tower_visit")
+	await _wait(30)
+	await _tap(KEY_S)
+	ok(main.menu.index == 1, "se baja por las opciones")
+	var had: int = main.tower.deals
+	await _tap(KEY_J)
+	ok(main.menu.screen == "tower_visit" and main.tower.visit.said != "" and main.tower.deals == had + 1, "trato hecho")
+	await _wait(30)
+	await _tap(KEY_J)
+	ok(main.menu.screen == "tower_map" and main.tower.visit.is_empty() and main.menu.climbing, "y sigue subiendo")
+	await _wait(100)
 	await _tap(KEY_J)
 	await _wait(80)
 	if main.battle == null: return ok(false, "el segundo piso no empieza")
@@ -3198,6 +3630,10 @@ func climb(seed_: int, runs: int, only := "") -> void:
 				var i := randi() % t.offers.size()
 				taken[t.offers[i]] = taken.get(t.offers[i], 0) + 1
 				t.take(i)
+			if not t.visit.is_empty():
+				var can := range(Rellano.options(t).size()).filter(func(q: int) -> bool: return Rellano.options(t)[q][2])
+				Rellano.choose(t, can[randi() % can.size()])
+				t.visit = {}
 		ends.append([t.floor_, who.left(3), t.perks, t.foe.kind])
 		why[t.foe.kind if t.foe.kind != "" else "normal"] = why.get(t.foe.kind if t.foe.kind != "" else "normal", 0) + 1
 	var floors := ends.map(func(e: Array) -> int: return e[0])

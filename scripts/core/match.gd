@@ -454,17 +454,24 @@ func _projectile_hits() -> void:
 		if at == null:
 			continue
 		var dir := p.facing
-		if p.kind in ["beam", "maw", "storm", "parade", "strings", "spot", "cone", "slots"]:
+		if p.kind in ["beam", "maw", "storm", "parade", "strings", "spot", "cone", "slots", "mail", "parcel"]:
 			at = Vector2(o.pos.x, clampf(o.pos.y - 110.0, p.rect().position.y, p.rect().end.y))
 		var data := p.final_hit if p.final_hit and p.hits_left == 1 else p.hit
 		p.owner.source = p.src
-		var result := o.receive(data, p.owner, dir, p.scale, at)
+		# Lo que le llega por la espalda (el perro, una carta de vuelta) se cubre como siempre:
+		# de espaldas a Misiva. Si no, con otra carta de frente sería imposible defenderse
+		var side := 0
+		if p.kind == "dog" or p.back: side = 1 if p.owner.pos.x >= o.pos.x else -1
+		var result := o.receive(data, p.owner, dir, p.scale, at, side)
 		if result == "parry":
 			p.kill()
 			continue
+		if p.kind == "parcel" and p.roll == 3 and result == "hit":
+			o.gain_meter(-30.0)
+			p.owner.gain_meter(30.0)
 		if p.owner.state == Fighter.St.ATTACK and p.owner.contact != "hit":
 			p.owner.contact = result
-		p.hitstop = 0 if p.attached else (3 if p.kind in ["maw", "storm", "corpse", "parade", "strings"] else p.hit.hitstop())
+		p.hitstop = 0 if p.attached else (3 if p.kind in ["maw", "storm", "corpse", "parade", "strings", "mail"] else p.hit.hitstop())
 		p.spend_hit()
 
 
@@ -487,14 +494,18 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 			p.pos.x = clampf(p.pos.x, f.pos.x - float(d.reach), f.pos.x + float(d.reach))
 	if d.get("grounded", false):
 		p.pos.y = 0.0
+	if d.has("behind"):
+		# Entra por detrás del rival y corre hacia quien lo ha llamado
+		p.pos.x = clampf(f.opp.pos.x + f.facing * float(d.behind), -WALL - 130.0, WALL + 130.0)
+		p.facing = -f.facing
 	var v: Vector2 = d.get("vel", Vector2.ZERO)
-	p.vel = Vector2(v.x * f.facing, v.y)
+	p.vel = Vector2(v.x * p.facing, v.y)
 	p.hit = HitData.make(d.hit)
 	if d.has("final"):
 		p.final_hit = HitData.make(d.final)
 	if d.has("luck"):
 		_gamble(p, f, d)
-	for k in ["kind", "box", "hits_left", "hit_gap", "life", "delay", "attached", "clashes", "grav", "tether", "undead", "chase"]:
+	for k in ["kind", "box", "hits_left", "hit_gap", "life", "delay", "attached", "clashes", "grav", "tether", "undead", "chase", "turn", "loyal", "shut", "trip"]:
 		if d.has(k):
 			p.set(k, d[k])
 	if on("luna"): p.grav *= 0.5
@@ -591,6 +602,12 @@ func _gamble(p: Projectile, f: Fighter, d: Dictionary) -> void:
 		h.damage = 22 + p.roll * 13
 		h.level = [2, 2, 3, 3, 4, 5][p.roll - 1]
 		if p.roll == 6: h.merge({"launch": Vector2(5, -17), "untech_bonus": 14}, true)
+	elif d.luck == "parcel":
+		# 4 de 10 guante, 4 de 10 cohetes, 2 de 10 factura. El lazo ya dice cuál es
+		var r := f.roll(10)
+		p.roll = 1 if r < 4 else (2 if r < 8 else 3)
+		if p.roll == 2: h.merge({"damage": 58, "element": "fire", "burn": 200, "launch": Vector2(6, -12), "untech_bonus": 4}, true)
+		elif p.roll == 3: h.merge({"damage": 34, "level": 5, "launch": Vector2.ZERO, "push": 3.0, "untech_bonus": 0}, true)
 	else:
 		# 1 nada, 2 pareja, 3 premio gordo (uno de cada diez)
 		var r := f.roll(20)

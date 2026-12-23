@@ -196,6 +196,36 @@ func _fortuna(v: FighterView, t: float, i: int) -> void:
 	if _cue(i, t, 74): Sfx.play("card")
 
 
+func _misiva(v: FighterView, t: float, i: int) -> void:
+	# Llega a la carrera con Remite mordiéndole los talones, lo despista y se cuadra
+	var at := v.f.pos
+	var dir := float(v.f.facing)
+	var run := 44.0
+	if t < run:
+		v.shift.x = -dir * 620.0 * (1.0 - t / run)
+		v.pose = v.sample(v.f.data.anims.run, t)
+		v.pose = Anims.full(v.pose, {"face": "shout", "head": -8.0})
+	else:
+		var hop := _p(v, {"hip": Vector2(0, -92), "ff": Vector2(26, -44), "fb": Vector2(-22, -48), "hb": Vector2(50, -60), "hf": Vector2(-40, -40), "sw": -140.0, "face": "shout"})
+		var salute := _p(v, {"hb": Vector2(34, -46), "head": -6.0, "lean": -5.0, "hip": Vector2(0, -83), "ff": Vector2(14, 0), "fb": Vector2(-14, 0)})
+		v.from_pose = _p(v, {"lean": 24.0})
+		_play(v, [[5, hop, "o"], [14, hop, "s"], [20, _p(v, {"sq": Vector2(1.14, 0.87)}), "i"], [30, salute, "o"], [44, salute, "s"], [56, _p(v, {}), "s"]], t - run)
+		var u := clampf((t - run) / 20.0, 0.0, 1.0)
+		v.shift.y = -4.0 * 105.0 * u * (1.0 - u)
+	# El perro: por detrás de ella, y pasa de largo por debajo del salto
+	var px := -dir * 800.0 + dir * t * 15.5
+	if t < 104.0 and absf(px) < 900.0:
+		fx.add({"kind": "pup", "pos": Vector2(at.x + px, 0), "size": 1.0, "life": 2, "drag": 1.0, "col": Color.WHITE, "seed": 1 if dir > 0 else 0})
+	if int(t) % 6 == 0 and t < run: fx._sheets(at + v.shift + Vector2(-dir * 30, -120), 1, 6.0)
+	if _cue(i, t, 6): Sfx.play("bark", 1.0, -2.0)
+	if _cue(i, t, 20): Sfx.play("bark", 1.1, -2.0)
+	if _cue(i, t, 48): Sfx.play("bark", 0.95)
+	if _cue(i, t, 64):
+		fx.handle({"type": "land", "pos": at})
+		Sfx.play("land", 1.0, -4.0)
+	if _cue(i, t, 76): Sfx.play("card")
+
+
 func _lumen(v: FighterView, t: float, i: int) -> void:
 	# Un rectángulo de luz se abre en el aire y él sale andando de la película
 	var at := v.f.pos

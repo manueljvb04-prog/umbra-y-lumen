@@ -4,7 +4,7 @@ extends Control
 
 signal chosen(what: String, value: Variant)
 
-const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "proyec"]
+const ROSTER := ["aurelio", "morvane", "salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "misiva", "proyec"]
 const PER_ROW := 6
 const DIRS := Controls.LEFT | Controls.RIGHT | Controls.UP | Controls.DOWN
 const VOLUMES := [["VOLUMEN GENERAL", "general"], ["MÚSICA", "musica"], ["EFECTOS", "efectos"]]
@@ -144,6 +144,7 @@ func open(s: String) -> void:
 	sure = false
 	climbing = false
 	if s == "tower": tower_kept = Torre.resume()
+	if s == "cast": heard = 0
 	if s == "select":
 		locked = [false, false]
 	elif s == "stage":
@@ -178,7 +179,7 @@ func items() -> Array:
 			for a: int in Controls.ACTIONS: rows.append(Controls.ACTION_NAMES[a])
 			return rows + ["RESTAURAR ESTA TABLA", "VOLVER"]
 		"learn": return ["EL ENSAYO: TUTORIAL", "ENTRENAMIENTO", "RETOS DE COMBOS", "VOLVER"]
-		"extras": return ["SALA DE TROFEOS", "HEMEROTECA", "HISTORIAS", "REPETICIONES", "VOLVER"]
+		"extras": return ["SALA DE TROFEOS", "HEMEROTECA", "HISTORIAS", "EL REPARTO", "REPETICIONES", "VOLVER"]
 		"covers": return covers
 		"replays": return tapes
 		"lesson_pause": return ["CONTINUAR", "REPETIR LECCIÓN", "LECCIÓN:  ‹  %d DE %d  ›" % [training.ensayo.index + 1, Ensayo.LESSONS.size()], "AJUSTES", "MENÚ PRINCIPAL"]
@@ -221,6 +222,9 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 		return
 	if screen == "stories":
 		_stories_input(any, yes, no)
+		return
+	if screen == "cast":
+		FichasUi.input(self, any, yes, no)
 		return
 	if screen == "covers":
 		if no or covers.is_empty():
@@ -355,7 +359,7 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 				2: chosen.emit("mode", "trials")
 				3: open("title")
 		"tower", "tower_end", "tower_pause": TorreUi.choose(self)
-		"extras": open(["trophies", "covers", "stories", "replays", "title"][index])
+		"extras": open(["trophies", "covers", "stories", "cast", "replays", "title"][index])
 		"replays":
 			if tapes[index].playable(): chosen.emit("replay", tapes[index])
 		"lesson_pause":
@@ -665,7 +669,15 @@ func _process(_d: float) -> void:
 		if screen == "continue" and page_age >= 660:
 			page_age = 0
 			chosen.emit("title", null)
+		if screen == "cast" and not shut(index):
+			var home_: String = Stage.NAMES.keys()[index]
+			heard = heard + 1 if preview.id == home_ else 0
+			preview.show_place(home_)
+			preview.still = true
+			if heard == 24: Sfx.stage_music(home_)
+			preview.step()
 		if screen == "stage":
+			preview.still = false
 			# Al azar: la vista previa va saltando de uno a otro
 			var k := index - 1 if index > 0 else (clock / 45) % ROSTER.size()
 			var id: String = Stage.NAMES.keys()[k]
@@ -709,6 +721,7 @@ func _draw() -> void:
 		"replays": _replays()
 		"covers": _covers()
 		"stories": _stories()
+		"cast": FichasUi.draw(self)
 		"scene": _scene()
 		"lesson_pause": _panel_list("EL ENSAYO", 760)
 		"settings": _settings()
@@ -748,7 +761,7 @@ func _figure(cd: CharacterData, at: Vector2, facing: int, size_: float, anim: St
 		pose = pose.duplicate()
 		pose.face = mood
 	var x := p.body_xform(pose, at, facing, size_)
-	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "lumen", "umbra"] and anim != "down":
+	if not cd.key in ["salitre", "voltia", "toki", "osario", "flambe", "kaze", "filomena", "fortuna", "misiva", "lumen", "umbra"] and anim != "down":
 		# Capa sencilla para las poses de menú
 		c.draw_set_transform_matrix(x)
 		var sh := p.shoulder(pose)
@@ -793,6 +806,11 @@ func _companion(cd: CharacterData, lady: Puppet, lady_pose: Dictionary, lx: Tran
 
 ## Los dos elegidos, plantados en la miniatura.
 func _preview_cast(c: CanvasItem) -> void:
+	if screen == "cast":
+		# En El Reparto, solo el dueño de la casa. Al pasar la página, El Proyeccionista enseña su otra cara
+		Ink.disc(c, Vector2(0, 8), Vector2(96, 14), Color(0.1, 0.07, 0.08, 0.42))
+		actor("umbra" if ROSTER[index] == Arcade.PRIZE and page == 1 else ROSTER[index], Vector2(0, 0), 1, 1.35 if not ROSTER[index] in ["toki", "proyec"] else 1.1, "idle", 0, c, -1.0)
+		return
 	for i in 2:
 		Ink.disc(c, Vector2(-200 + i * 400, 6), Vector2(66, 11), Color(0.1, 0.07, 0.08, 0.42))
 		_fighter(picks[i], Vector2(-200 + i * 400, 0), 1 - i * 2, 1.0, "idle", tint(i), c)
@@ -803,7 +821,7 @@ func _stage() -> void:
 	Ink.text_center(self, Vector2(640, 72), "ELIGE EL ESCENARIO", 48, Ink.PAPER, 16)
 	var names: Array = ["Al azar"] + Stage.NAMES.values()
 	for i in names.size():
-		var y := 124.0 + i * 41.5
+		var y := 118.0 + i * 38.0
 		var on := i == index
 		var j := sin(clock * 0.12) * 3.0 if on else 0.0
 		Ink.shape(self, PackedVector2Array([Vector2(44, y - 20), Vector2(426 + j, y - 22), Vector2(420 + j, y + 16), Vector2(38, y + 14)]), Ink.BLOOD if on else Color("2b2024"), 5.0)
@@ -887,7 +905,7 @@ func _roam(k: int, e: int) -> int:
 func _select() -> void:
 	_backdrop()
 	Ink.text_center(self, Vector2(640, 66), "ELIGE TU LUCHADOR", 46, Ink.PAPER, 16)
-	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f"), Color("43263a"), Color("4a1f38"), Color("241c2c")]
+	var fills := [Color("4a3522"), Color("33203f"), Color("1f3d42"), Color("243358"), Color("4a3226"), Color("2c4030"), Color("56281f"), Color("54323f"), Color("43263a"), Color("4a1f38"), Color("5a4a26"), Color("241c2c")]
 	for k in ROSTER.size():
 		var r := _tile(k)
 		var secret := shut(k)
@@ -896,7 +914,7 @@ func _select() -> void:
 		draw_rect(r, fills[k])
 		draw_rect(r.grow(-6), Ink.GOLD, false, 2.5)
 		var zoom_: float = {"toki": 0.6, "morvane": 0.6, "salitre": 0.64, "osario": 0.7, "flambe": 0.64, "kaze": 0.72, "voltia": 0.74, "filomena": 0.6, "proyec": 0.56}.get(ROSTER[k], 0.68) * 0.94
-		var foot := Vector2(r.get_center().x + [-20, 24, 2, 4, 0, 0, 0, 0, 26, -8, 0][k], r.end.y - 53)
+		var foot := Vector2(r.get_center().x + [-20, 24, 2, 4, 0, 0, 0, 0, 26, -8, -8, 0][k], r.end.y - 53)
 		if secret: _silhouette(k, foot, zoom_)
 		else: _fighter(k, foot, -1 if k in [1, 3] else 1, zoom_, "idle", tint(0) if picked[0] else (tint(1) if picked[1] else 0))
 		draw_rect(Rect2(r.position.x + 6, r.end.y - 50, r.size.x - 12, 44), Color(Ink.INK, 0.9))
@@ -1227,7 +1245,7 @@ func _train() -> void:
 		if tall:
 			Ink.text(self, Vector2(288, mid), it[i], 18, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
 			for k in ROSTER.size():
-				_face(k, Vector2(494 + k * 36.5, mid - 7), picks[i] == k, tint(i) if picks[i] == k else 0, 1 if i == 0 else -1)
+				_face(k, Vector2(484 + k * 34.5, mid - 7), picks[i] == k, tint(i) if picks[i] == k else 0, 1 if i == 0 else -1)
 			var who: String = "LUMEN" if ROSTER[picks[i]] == Arcade.PRIZE else chars[picks[i]].display_name.get_slice(" ", 1)
 			Ink.text(self, Vector2(888, mid), who, 20, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
 			y += 70.0
@@ -1252,7 +1270,7 @@ func _face(k: int, at: Vector2, on: bool, palette: int, facing: int) -> void:
 		Ink.text_center(self, at + Vector2(0, 7), "?", 20, Color("8a7a70"), 0)
 		return
 	Ink.ellipse(self, at, Vector2(19.5, 19.5), Ink.GOLD if on else Color("3a2c30"), 5.0)
-	Ink.disc(self, at, Vector2(16, 16), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080"), Color("7a4a34"), Color("4a6b4c"), Color("8a4030"), Color("8c5468"), Color("7a3f58"), Color("7a2f58"), Color("6a5a40")][k] if on else (Color("56634f") if chars[k].key == "osario" else Color("241a1e")))
+	Ink.disc(self, at, Vector2(16, 16), [Color("6b4c2c"), Color("6b5a78"), Color("2f5a62"), Color("3a5080"), Color("7a4a34"), Color("4a6b4c"), Color("8a4030"), Color("8c5468"), Color("7a3f58"), Color("7a2f58"), Color("8a6c2e"), Color("6a5a40")][k] if on else (Color("56634f") if chars[k].key == "osario" else Color("241a1e")))
 	var p := Puppet.new(self, chars[k], palette)
 	# Algunas cabezas (la de un moái) necesitan encogerse para caber
 	var z: float = 0.37 * chars[k].rig.get("face", 0.82)
@@ -1311,7 +1329,7 @@ func _moves() -> void:
 	Ink.text_center(self, Vector2(640, 152), cd.epithet, 20, Ink.GOLD, 0, Ink.body())
 	var y := 200.0
 	for m: Array in cd.command_list:
-		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff"), Color("e0a070"), Color("a4dc92"), Color("ffa860"), Color("f3a8bb"), Color("f58a9c"), Color("f07ac8"), Color("f0d890")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		Ink.text(self, Vector2(160, y), m[0], 21, [Color("ecc05a"), Color("b48be0"), Color("7fd0d0"), Color("8fc0ff"), Color("e0a070"), Color("a4dc92"), Color("ffa860"), Color("f3a8bb"), Color("f58a9c"), Color("f07ac8"), Color("ffd95c"), Color("f0d890")][list_who], HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 		Ink.text(self, Vector2(480, y), m[1], 19, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		Ink.text(self, Vector2(480, y + 22), m[2], 16, Ink.PAPER.darkened(0.28), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 		y += minf(53.0, 428.0 / cd.command_list.size())
@@ -1369,9 +1387,9 @@ func _learn() -> void:
 func _extras() -> void:
 	_backdrop()
 	Ink.text_center(self, Vector2(640, 110), "EXTRAS", 60, Ink.PAPER, 18)
-	_list(Vector2(640, 250), 60, 30)
-	var tips := ["%d de %d trofeos" % [Trofeos.count(), Trofeos.LIST.size()], "Las portadas de tus últimos combates, para releerlas o mandarlas", "%d de %d capítulos vistos en el Arcade" % [Historias.count(), Historias.TALES.size() * 3], "Tus últimos %d combates y tus favoritos" % Grabacion.KEEP, ""]
-	Ink.text_center(self, Vector2(640, 540), tips[index], 22, Ink.GOLD, 8, Ink.body())
+	_list(Vector2(640, 220), 56, 30)
+	var tips := ["%d de %d trofeos" % [Trofeos.count(), Trofeos.LIST.size()], "Las portadas de tus últimos combates, para releerlas o mandarlas", "%d de %d capítulos vistos en el Arcade" % [Historias.count(), Historias.TALES.size() * 3], "Quién es cada luchador, de dónde viene y qué esconde", "Tus últimos %d combates y tus favoritos" % Grabacion.KEEP, ""]
+	Ink.text_center(self, Vector2(640, 570), tips[index], 22, Ink.GOLD, 8, Ink.body())
 
 
 # --- Hemeroteca ---------------------------------------------------------------
@@ -1584,8 +1602,8 @@ func _stories() -> void:
 	Ink.text_center(self, Vector2(640, 60), "HISTORIAS", 46, Ink.PAPER, 16)
 	Ink.text_center(self, Vector2(640, 90), "Se descubren jugando el Arcade con cada protagonista", 18, Ink.GOLD, 7, Ink.body())
 	for k in ROSTER.size():
-		var y := 126.0 + k * 46.5
-		draw_rect(Rect2(60, y - 21, 1160, 41), Color("33262b", 0.94) if k % 2 else Color("271c21", 0.94))
+		var y := 124.0 + k * 45.5
+		draw_rect(Rect2(60, y - 20, 1160, 39), Color("33262b", 0.94) if k % 2 else Color("271c21", 0.94))
 		_face(k, Vector2(96, y), true, 0, 1)
 		var known := _told(k * 3) or _told(k * 3 + 1) or _told(k * 3 + 2)
 		Ink.text(self, Vector2(134, y + 7), "? ? ?" if shut(k) else Prensa.NAME.get(ROSTER[k], "El Proyeccionista"), 20, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
@@ -1629,7 +1647,7 @@ func _trophies() -> void:
 		var heads := [["LUCHADOR", 150.0], ["VICTORIAS", 450.0], ["MEJOR ARCADE", 602.0], ["CONTINUACIONES", 780.0], ["TORRE", 990.0], ["RETOS", 1130.0]]
 		for h: Array in heads: Ink.text(self, Vector2(h[1], 136), h[0], 17, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
 		for k in ROSTER.size():
-			var y := 168.0 + k * 41.5
+			var y := 168.0 + k * 41.0
 			draw_rect(Rect2(70, y - 24, 1140, 36), Color("33262b", 0.92) if k % 2 else Color("271c21", 0.92))
 			_face(k, Vector2(110, y - 6), true, 0, 1)
 			var best: Array = Prefs.read("arcade_mejor", ROSTER[k], [])

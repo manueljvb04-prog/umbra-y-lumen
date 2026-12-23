@@ -1,7 +1,7 @@
 UMBRA & LUMEN - NOTAS DEL PROYECTO
 ==================================
 Resumen de lo hablado y decidido durante el desarrollo.
-Última actualización: 22 de diciembre de 2026.
+Última actualización: 23 de diciembre de 2026.
 
 Para jugar y para saber qué archivo tocar, ver README.md. Aquí está el porqué de las
 cosas, el estado actual y lo que falta.
@@ -19,7 +19,7 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 1.1.0.
+Publicado en GitHub: 1.2.0.
 
 Probado y descartado: voces de balbuceo hechas por ordenador en las historias. No gustaron.
 
@@ -51,6 +51,10 @@ Versiones:
          destellos suaves más calmados en Osario y Flambé, y el mando ya no maneja el juego
          desde otra ventana. No es compatible online con la 1.0.0, y las repeticiones de esa
          versión no se pueden ver.
+- 1.2.0  Señorita Misiva y la Central de Correos; escenarios vivos; rellanos con tratos en la
+         Torre; Sensei Kaze rehecha por un amigo (parry en vez de esquiva); El Reparto, con el
+         trasfondo de cada luchador; y nueve encuentros especiales. No es compatible online con
+         la 1.1.0, y las repeticiones de esa versión no se pueden ver.
 
 
 3. PENDIENTE
@@ -116,11 +120,13 @@ MONSIEUR FLAMBÉ - Fuego - Aéreo - 980
 
 SENSEI KAZE - Pétalos - Fundamentos y footsies - 900
   Karateka con coleta y cinturón negro. No tiene ningún proyectil: anda bien, llega lejos
-  con las piernas y castiga los fallos.
-  Kime: sus patadas pegan más fuerte si impactan con la punta, al límite de su alcance.
-  Único: Tai Sabaki. Esquiva hacia atrás; si esquiva un ataque de verdad, el siguiente
-  golpe lleva Kime a cualquier distancia. Esquivar al aire no da nada.
-  Contrapeso: tiene poca vida, y fallar una patada larga la deja vendida.
+  y castiga los fallos. Esta versión la rehízo un amigo sobre la 1.1.0 (23 de diciembre).
+  Kime: sus golpes pegan más fuerte si impactan con la punta, al límite de su alcance.
+  Único: Harai-uke, un parry corto. U desvía altos, medios y proyectiles; 2U, los bajos. Si
+  acierta, el siguiente golpe lleva Kime a cualquier distancia. Los agarres lo vencen.
+  214 ráfaga de puños (H, un golpe con las dos manos); 214 en el aire, talón que cae; 236H
+  rebota alto en la pared, una vez por combo; 6M lenta, pero con ventaja aunque la cubran.
+  Contrapeso: tiene poca vida, y fallar un parry o un golpe largo la deja vendida.
   Dashes: arranque explosivo que se apaga si se alarga, frenada seca, y golpes que se
   deslizan si salen de la carrera. Desde el paso atrás puede golpear o volver a entrar.
 
@@ -175,6 +181,43 @@ DOÑA FORTUNA - La Tahúr (scripts/characters/fortuna.gd), 960 de vida
   Super «Todo o Nada»: tragaperras. Nada 190, pareja 235, premio gordo 340 (uno de cada diez).
   La suerte sale de Fighter.roll, que forma parte del estado: con las mismas teclas da lo
   mismo en los dos PCs. No usar randf en las reglas.
+
+SEÑORITA MISIVA - La Cartera (scripts/characters/misiva.gd), 950 de vida
+  La que mejor pelea de lejos. 236 carta certificada: si la esquivan da la vuelta y también
+  golpea; al recogerla gana 4 de tinta. 214 paquete: espera en el suelo, tiembla 15 frames y
+  se abre. El lazo dice lo que trae: rojo guante (4 de 10), naranja cohetes (4 de 10), verde
+  factura que pasa 30 de tinta (2 de 10). Sale de Fighter.roll, como la suerte de Fortuna.
+  El Único silba a Remite, su perro: sale por detrás del rival y corre hacia ELLA. Muerde a
+  quien esté en medio, pero si la alcanza a ella en el suelo le come 15 de tinta: hay que saltarlo.
+  Si la golpean, el perro y los paquetes cerrados desaparecen; la carta no.
+  Lo que llega por la espalda se cubre como siempre, de espaldas a ella. Si no, una carta por
+  delante y el perro por detrás no tendrían defensa.
+  Su rival es Voltia, pero no al revés: con once protagonistas no salen parejas exactas.
+
+ESCENARIOS VIVOS (scripts/view/stage.gd y cada archivo de stages/)
+  Solo decorado: escuchan el combate (react) y nunca escriben en él; una prueba lo vigila.
+  Sienten thrill (combos y supers), jolt (golpes fuertes), idle/dull (nadie pelea) y party
+  (final del asalto). Lo que vuela sale con toss(); con el movimiento reducido no vuela nada.
+  Los tomates (heckle) caen a quien lleva ocho segundos sin atacar: circo, teatro y cine.
+
+EL REPARTO (EXTRAS; textos en scripts/characters/fichas.gd, dibujo en scripts/ui/fichas_ui.gd)
+  La ficha de cada luchador: de dónde viene, su vida, sus relaciones y un secreto. El secreto
+  se abre al terminar el Arcade con esa persona, porque destripa que todo es una película.
+  Una prueba vigila que nada cuente eso antes de tiempo y que los textos quepan.
+
+ENCUENTROS ESPECIALES (textos en scripts/characters/encuentros.gd)
+  Nueve parejas con historia: Aurelio y Morvane, Salitre y Fortuna, Voltia y Toki, Osario y
+  Kaze, Flambé y Filomena, Misiva y Voltia, Misiva y Toki, Morvane y Osario, Kaze y Toki.
+  Llegan juntas con su escena (view/encuentro.gd), en casa de cualquiera de los dos hay un
+  detalle suyo (view/atrezo.gd), y tienen diálogo, frase de victoria y titular propios.
+  No salen en práctica ni en la Torre. Es solo teatro: dura lo mismo que las dos entradas
+  normales, y una prueba comprueba que el combate queda idéntico.
+
+RELLANOS DE LA TORRE (scripts/core/rellano.gd)
+  El ascensor se para una vez cada cinco pisos, entre dos: antes del 3.º o del guardián. No
+  cuenta como piso, para que las marcas se puedan comparar. Siete anfitriones con su trato.
+  La suerte se decide al llegar y se guarda: salir y volver no la cambia. Ningún trato mata.
+  La dificultad no ha cambiado: 48 subidas de la CPU, casi todas entre los pisos 5 y 15.
 
 ARCADE (scripts/core/arcade.gd)
   Ocho rivales en su casa, con el rival personal en penúltimo lugar, y el jefe. Empieza un
@@ -358,7 +401,10 @@ Para añadir un personaje hay que tocar:
 - Último equilibrio medido entre CPU: Osario gana 36 de 70 contra los demás. Entre los
   otros cinco, de 40 (medido antes de llegar Flambé, que gana 29 de 72, y
   Kaze, que gana 43 de 84, y Filomena, 40 de 96): Toki 24, Aurelio 23, Salitre 20, Morvane 17, Voltia 16.
-  Lo último: Kaze con sus dashes nuevos, 48 de 84; Fortuna, 35 de 72; El Proyeccionista jugable, 41 de 80.
+  Misiva gana 60 de 120. Le va bien contra Filomena (11 de 12) y Toki (10 de 12) y mal contra
+  Kaze (1 de 12), Aurelio (2 de 12) y Morvane (3 de 12), que se le echan encima.
+  La Kaze nueva gana 62 de 100 (antes, 48 de 84); su super es lo que más daño hace.
+  Lo último: Fortuna, 35 de 72; El Proyeccionista jugable, 41 de 80.
 - Voltia puede rendir bastante más en manos de una persona que en las de la CPU.
 
 

@@ -17,6 +17,7 @@ const NAMES := {
 	"flambe": ["Pista Central", "Fuego Azul", "Bufón", "Rosa Eléctrico", "Blanco y Oro"],
 	"kaze": ["Blanco", "Sombra", "Medianoche", "Tigre", "Cerezo"],
 	"fortuna": ["Medianoche", "Tapete", "As de Picas", "Diamante", "Neón Rosa"],
+	"misiva": ["Correo Azul", "Buzón Rojo", "Certificada", "Vía Aérea", "Recuerdo Rosa"],
 	"proyec": ["Estreno", "Reestreno", "Terciopelo", "Aurora", "Fósforo"],
 	"filomena": ["Gala", "Entreacto", "Viuda", "Primavera", "Zarina"],
 }
@@ -57,6 +58,10 @@ const EXTRA := {
 		{"skin": "c89878", "hair": "17151b", "cloth": "26242c", "plate": "34323c", "trim": "c8c8d4", "cape": "f0f0f4", "glow": "c8d8ff", "gem": "ffffff", "steel": "4a6ad0", "glove": "c89878", "boot": "17151b"},
 		{"skin": "f2d2b8", "hair": "d8b060", "cloth": "3a4a6a", "plate": "c8344a", "trim": "f4f0e4", "cape": "f8f4ea", "glow": "ff8a8a", "gem": "fff0f0", "steel": "5ac0e0", "glove": "f2d2b8", "boot": "2a3450"},
 		{"skin": "7a4a38", "hair": "ff5aa8", "cloth": "1c1a28", "plate": "2a2840", "trim": "4affe0", "cape": "e8f8ff", "glow": "4affe0", "gem": "e0ffff", "steel": "ff5aa8", "glove": "7a4a38", "boot": "14121e"}],
+	"misiva": [
+		{"skin": "e2b088", "hair": "3a2a22", "cloth": "4a3c1c", "plate": "f0be2c", "trim": "2a3a6a", "cape": "2f4a86", "glow": "ffe68a", "gem": "fffaf0", "steel": "2a3a6a", "glove": "fffaf0", "boot": "3a2c28"},
+		{"skin": "f6d8c0", "hair": "e8c860", "cloth": "5a6a7a", "plate": "dfe9f0", "trim": "d0464a", "cape": "3f6fb8", "glow": "a8d8ff", "gem": "ffffff", "steel": "d0464a", "glove": "ffffff", "boot": "2f4a6a"},
+		{"skin": "c88a62", "hair": "4a2440", "cloth": "6a3a5a", "plate": "f09ab4", "trim": "fff0c8", "cape": "8a4a6a", "glow": "ffc0d8", "gem": "fff6f0", "steel": "8a2a5a", "glove": "fff6f0", "boot": "5a2a48"}],
 	"lumen": [
 		{"skin": "c8a060", "hair": "8a5a30", "cloth": "8a2a3c", "plate": "8a2a3c", "trim": "e8c060", "cape": "4a2430", "glow": "ffd890", "gem": "fff0c0", "steel": "b0a080", "glove": "f6ecd8", "boot": "2c1a20"},
 		{"skin": "d8a8b8", "hair": "a86a80", "cloth": "f4dce0", "plate": "f4dce0", "trim": "8a6ac0", "cape": "6a4a78", "glow": "ffc8e8", "gem": "a0e0ff", "steel": "b8a8b8", "glove": "ffffff", "boot": "4a3458"},
@@ -147,4 +152,4 @@ static func name_of(key: String, i: int) -> String:
 ## Los dos tonos con los que se reconoce una paleta en el menú.
 static func swatch(c: CharacterData, i: int) -> Array:
 	var p: Dictionary = c.rig.palettes[i]
-	return [p[{"toki": "skin", "flambe": "hair", "kaze": "plate", "morvane": "cape", "aurelio": "cape", "voltia": "cape", "fortuna": "plate"}.get(c.key, "cloth")], p[{"kaze": "trim", "filomena": "trim", "aurelio": "plate", "morvane": "plate", "voltia": "hair", "salitre": "plate", "lumen": "trim"}.get(c.key, "glow")]]
+	return [p[{"toki": "skin", "flambe": "hair", "kaze": "plate", "morvane": "cape", "aurelio": "cape", "voltia": "cape", "fortuna": "plate", "misiva": "plate"}.get(c.key, "cloth")], p[{"kaze": "trim", "filomena": "trim", "aurelio": "plate", "morvane": "plate", "voltia": "hair", "salitre": "plate", "lumen": "trim"}.get(c.key, "glow")]]

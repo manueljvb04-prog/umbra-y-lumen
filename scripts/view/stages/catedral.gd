@@ -2,6 +2,7 @@ extends Stage
 ## Catedral Rota: la casa de Morvane. Arcos góticos en ruinas bajo una luna enorme.
 
 const STONE := Color("85789b")
+var snuffed := -999              # cuándo se apagaron las velas
 
 
 func build() -> void:
@@ -83,7 +84,7 @@ func _rose(c: Layer) -> void:
 		if i in [3, 4]:
 			continue      # la parte rota
 		var a := TAU * i / 12.0
-		var pulse := 0.62 + 0.14 * sin(clock * 0.03 + i * 1.7)
+		var pulse := minf(1.0, 0.62 + 0.14 * sin(clock * 0.03 + i * 1.7) + 0.3 * thrill)
 		c.draw_colored_polygon(PackedVector2Array([at + Vector2.from_angle(a + 0.04) * 34, at + Vector2.from_angle(a + 0.04) * 100, at + Vector2.from_angle(a + 0.26) * 106, at + Vector2.from_angle(a + 0.48) * 100, at + Vector2.from_angle(a + 0.48) * 34]), Color(glass[i % 4], pulse))
 		c.draw_line(at + Vector2.from_angle(a) * 30, at + Vector2.from_angle(a) * 112, col, 9.0)
 	c.draw_arc(at, 30, 0, TAU, 24, col, 9.0)
@@ -134,10 +135,27 @@ func _candles(c: Layer) -> void:
 		var x: float = [-800, -290, 180, 760][i]
 		c.draw_line(Vector2(x, -30), Vector2(x, -150), Color("4e4266"), 8.0)
 		c.draw_line(Vector2(x - 38, -140), Vector2(x + 38, -140), Color("4e4266"), 7.0)
-		glow(c, Vector2(x, -180), Vector2(120, 120), Color(1.0, 0.72, 0.5, 0.42 + 0.05 * sin(clock * 0.3 + i)))
+		var lit := clampf((clock - snuffed - i * 9) / 16.0, 0.0, 1.0)      # se encienden de una en una
+		glow(c, Vector2(x, -180), Vector2(120, 120), Color(1.0, 0.72, 0.5, (0.42 + 0.05 * sin(clock * 0.3 + i)) * lit))
 		for k in 3:
 			var at := Vector2(x - 34 + k * 34, -142)
 			c.draw_line(at, at + Vector2(0, -24), Color("d9cdbd"), 10.0)
 			var f := sin(clock * 0.35 + i * 2.0 + k) * 2.5
-			Ink.disc(c, at + Vector2(f * 0.5, -34), Vector2(5, 10 + f), Color("f3a860"))
-			Ink.disc(c, at + Vector2(f * 0.4, -31), Vector2(2.6, 6), Color("fff2c4"))
+			if lit < 0.05: continue
+			Ink.disc(c, at + Vector2(f * 0.5 - jolt * 5.0, -34), Vector2(5, (10 + f) * lit), Color("f3a860"))
+			Ink.disc(c, at + Vector2(f * 0.4 - jolt * 4.0, -31), Vector2(2.6, 6 * lit), Color("fff2c4"))
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "super_flash" or (e.type == "hit" and e.ko):
+		# La corriente apaga las velas: humo, y vuelven a prender solas
+		snuffed = clock + 70
+		for i in 4:
+			for k in 3: toss({"kind": "puff", "pos": Vector2([-800, -290, 180, 760][i] - 34 + k * 34, -178), "vel": Vector2(randf_range(-0.3, 0.3), -1.3), "grav": 0.0, "life": 60, "size": 9.0, "col": Color(0.9, 0.86, 0.95, 0.4), "spin": 0.0})
+	if (e.type == "hit" and e.level >= 4 and bits.size() < 24) or e.type == "super_flash":
+		for i in 6: toss({"kind": "bat", "pos": Vector2(e.pos.x + randf_range(-260, 260), randf_range(-400, -300)), "vel": Vector2(randf_range(-7, 7), randf_range(-5, -1)), "grav": -0.04, "life": 90, "size": randf_range(14, 24), "col": Color("41355a"), "spin": 0.0})
+
+
+func _alive() -> void:
+	# La campana de la torre dobla por quien ha caído
+	if party in [20, 80, 140]: Sfx.play("bell", 0.42, -9.0)

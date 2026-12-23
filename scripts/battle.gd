@@ -35,6 +35,7 @@ var play: ReplayHud              # solo al ver una repetición
 var finale := 0                  # frames del cierre de película; 0 = no hay
 var killer := ""                 # con qué se ha dado el último K.O.
 var trial_wait := 0              # frames hasta recolocar en los retos
+var duel := ""                   # pareja con historia (ver Encuentros), o ""
 var tower := {}                  # piso de la Torre, si toca
 var forced: Array = [-1, -1]     # entradas inyectadas (pruebas)
 
@@ -57,7 +58,8 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 			"when": Time.get_datetime_string_from_system(false, true).left(16), "print": Grabacion.rules_print(), "fav": false}
 		if not tower.is_empty(): tape.info.tower = tower.duplicate(true)
 	game.setup(a, b, mode == "training")
-	entrance = Entrance.new(self)
+	duel = Encuentros.find(p1, p2) if mode != "training" and tower.is_empty() else ""
+	entrance = Encuentro.new(self, duel) if duel != "" else Entrance.new(self)
 	set_place(place)
 	puddles = PuddleView.new()
 	puddles.game = game
@@ -110,6 +112,7 @@ func set_place(id: String) -> void:
 		stage.queue_free()
 	stage = Stage.make(id)
 	stage.game = game
+	if duel != "": Atrezo.dress(stage, duel, id)
 	add_child(stage)
 	move_child(stage, 0)
 	stage.step(cam.position)
@@ -201,8 +204,9 @@ func _show() -> void:
 	for i in 2:
 		if views[i].puppet.key != game.fighters[i].data.key: _reform(i)
 	if game.grand and game.phase == Match.Phase.INTRO and game.round_no == 1:
-		for i in 2:
-			entrance.step(i, game.phase_frame - i * Match.SHOW_ENTER)
+		if entrance is Encuentro: (entrance as Encuentro).duet(game.phase_frame)
+		else:
+			for i in 2: entrance.step(i, game.phase_frame - i * Match.SHOW_ENTER)
 	else:
 		for v in views: v.release()
 		for d: DollView in dolls:
@@ -262,13 +266,14 @@ func _event(e: Dictionary) -> void:
 		training.on_hit(e)
 	fx.handle(e)
 	hud.handle(e)
+	stage.react(e)
 	match e.type:
 		"hit":
 			shake = maxf(shake, 2.0 + e.level * 1.9)
 			views[e.fighter].flash(Color("fff4d0") if e.element != "dark" else Color("6b2fa0"))
 			Sfx.play("hit%d" % clampi(1 + e.level / 2, 1, 3), randf_range(0.94, 1.06))
 			if e.element != "steel":
-				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire", "petal": "zap_petal", "thread": "zap_thread", "wood": "zap_wood", "luck": "zap_luck"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
+				Sfx.play({"light": "zap_light", "water": "zap_water", "volt": "zap_volt", "earth": "zap_earth", "soul": "zap_soul", "fire": "zap_fire", "petal": "zap_petal", "thread": "zap_thread", "wood": "zap_wood", "luck": "zap_luck", "paper": "zap_paper"}.get(e.element, "zap_dark"), randf_range(0.95, 1.05), -7.0)
 			if e.element == "volt":
 				views[e.fighter].zap = 14 + e.level * 3
 			if e.ko:
@@ -298,6 +303,11 @@ func _event(e: Dictionary) -> void:
 				shake = 13.0
 				Sfx.play("cannon", 1.3)
 				for i in 3: Sfx.play("zap_fire", 0.8 + i * 0.25, 0.0, 0.08 + i * 0.12)
+			elif e.kind == "dog":
+				for i in 2: Sfx.play("bark", 1.0 + i * 0.08, -1.0, i * 0.2)
+			elif e.kind == "mail":
+				for i in 6: Sfx.play("shuffle", 0.8 + 0.1 * (i % 3), -2.0, i * 0.24)
+				Sfx.play("bark", 1.1, -3.0, 0.5)
 			elif e.kind == "corpse":
 				Sfx.play("bones", 0.85, -3.0, 0.15)
 			elif e.kind == "parade":
@@ -307,6 +317,14 @@ func _event(e: Dictionary) -> void:
 			Sfx.play({"as": "zap_luck", "saludo": "huge", "red": "boing"}[e.id])
 			if e.id == "red": Sfx.play("bell", 1.2)
 			shake = maxf(shake, 9.0)
+		"returned": Sfx.play("card", 1.35, -6.0)
+		"caught": Sfx.play("card", 0.8, -4.0)
+		"parcel_down": Sfx.play("land", 0.8)
+		"parcel_shake": Sfx.play("zap_wood", 1.5, -4.0)
+		"parcel_open": Sfx.play(["boing", "cannon", "shuffle"][e.roll - 1], [1.0, 1.4, 0.8][e.roll - 1])
+		"dog_bite":
+			Sfx.play("bark", 0.9)
+			shake = maxf(shake, 5.0)
 		"cut": Sfx.play("cut", randf_range(0.95, 1.05), -2.0)
 		"boss_down":
 			shake = 18.0
@@ -385,7 +403,7 @@ func _event(e: Dictionary) -> void:
 			if e.sound in ["light", "slash", "heavy", "huge", "whip", "chain"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai", "pluck", "order_doll", "gala", "cut", "card", "dice", "shuffle", "slots"] or (e.sound == "whip" and _move_of(e.fighter, e.id) and _move_of(e.fighter, e.id).hits.is_empty()):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai", "pluck", "order_doll", "gala", "cut", "card", "dice", "shuffle", "slots", "whistle", "posthorn"] or (e.sound == "whip" and _move_of(e.fighter, e.id) and _move_of(e.fighter, e.id).hits.is_empty()):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 			if e.sound == "blink":
 				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})

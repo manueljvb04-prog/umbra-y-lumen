@@ -63,6 +63,7 @@ static func _build(k: String) -> CharacterData:
 		"kaze": return Kaze.build()
 		"filomena": return Filomena.build()
 		"fortuna": return Fortuna.build()
+		"misiva": return Misiva.build()
 		"proyec": return Proyeccionista.playable()
 		"lumen": return Proyeccionista.build(false)
 		"umbra": return Proyeccionista.build(true)

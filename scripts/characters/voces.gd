@@ -3,7 +3,7 @@ extends RefCounted
 ## Lo que dicen los personajes. Todo el texto está aquí: se puede retocar sin miedo.
 
 ## Tono del parloteo de cada uno (1 = normal, menos = más grave).
-const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22, "kaze": 1.32, "filomena": 1.12, "astilla": 1.8, "fortuna": 1.05, "lumen": 0.92, "umbra": 0.48}
+const PITCH := {"aurelio": 1.0, "morvane": 0.6, "salitre": 0.76, "voltia": 1.55, "toki": 0.42, "osario": 0.88, "flambe": 1.22, "kaze": 1.32, "filomena": 1.12, "astilla": 1.8, "fortuna": 1.05, "misiva": 1.38, "lumen": 0.92, "umbra": 0.48}
 
 ## Filomena habla por dos: lo que va antes de la raya lo dice Don Astilla.
 ## Antes del combate. "a>b": empieza hablando a y responde b.
@@ -56,6 +56,18 @@ const TALK := {
 	"kaze>fortuna": ["No creo en la suerte. Creo en la práctica.", "Yo practico la suerte ocho horas al día, cielo."],
 	"filomena>fortuna": ["¡Hace trampas! ¡Lo he visto! — Don Astilla, usted lleva un as en la manga.", "Cuatro, querida. Los he contado."],
 	"lumen>fortuna": ["En mi película no hay azar. Todo está escrito.", "Entonces ya sabrás qué carta llevo. ¿No? Qué lástima."],
+	"misiva>misiva": ["Perdone, esta ruta es la mía.", "Y ese perro es el mío. ¿O son dos?"],
+	"misiva>aurelio": ["Sir Aurelio, cuarenta cartas de admiradores. Y una factura del peluquero.", "Las cartas, sobre la mesa. La factura, a nombre de Morvane."],
+	"misiva>morvane": ["¿Lord Morvane? Le devuelven todas las amenazas. Mal franqueadas.", "Imposible. Puse sello en cada maldición."],
+	"salitre>misiva": ["¡Mensajes en botella, hija! Más baratos y sin perro.", "Llevo entregados sesenta y dos. Todos decían «huele a pescado»."],
+	"misiva>voltia": ["Traigo un telegrama para usted, señorita.", "¡Ya lo he leído! ¡Y contestado! ¡Y me han contestado!"],
+	"misiva>toki": ["¿Vive usted aquí o es usted el buzón?", "Prueba. A meter la carta."],
+	"osario>misiva": ["¿Tiene algo para mis inquilinos? Reciben muy poco.", "Publicidad, sobre todo. Se la dejo junto a la cruz."],
+	"flambe>misiva": ["¡Mademoiselle, deme mi correo, que ardo en deseos!", "Por eso mismo. Las tres últimas llegaron a su mano y salieron por la chimenea."],
+	"misiva>kaze": ["Un paquete para usted. Pesa poquísimo.", "Es silencio. Déjelo donde no haga ruido."],
+	"misiva>filomena": ["Una carta para Don Astilla. De su madre.", "¡Mi madre es un armario! — Démela, joven. Ya se la leo yo."],
+	"fortuna>misiva": ["¿Qué hay en el paquete, cielo? Te doy tres contra uno.", "Ni yo lo sé, señora. Por eso me aparto."],
+	"lumen>misiva": ["No espero correspondencia. Aquí nadie sabe mi nombre.", "Por eso he tardado tanto. Firme donde pone «a quien esté mirando»."],
 	"lumen>lumen": ["Dos proyectores y una sola pantalla.", "Uno de los dos es la copia. Y yo tengo el negativo."],
 	"filomena>filomena": ["¡Ese de ahí me ha copiado la cara! — Y esa señora, el sombrero.", "¡El original soy yo! — Qué situación tan incómoda."],
 	"filomena>aurelio": ["¡Eh, rubio! ¿Eso es pelo o un flan? — Discúlpele, caballero.", "No hay ofensa, señora. Y es pelo. Todo pelo."],
@@ -94,6 +106,8 @@ const WIN := {
 		"voltia": "Correr no es llegar.", "morvane": "Espada grande, ángulo pequeño.", "flambe": "Mucho vuelo. Poco aterrizaje."},
 	"fortuna": {"*": ["La banca gana. La banca soy yo.", "No es suerte, cielo. Bueno, un poco sí.", "¿Otra mano? Tú pones la cara."],
 		"kaze": "Tanto practicar para que salga un seis.", "salitre": "Con esto son cuatro barcos, Salitre.", "toki": "Hasta las piedras parpadean si esperas lo bastante."},
+	"misiva": {"*": ["Entregado. Que tenga usted un buen día.", "Ni lluvia, ni nieve, ni puñetazos. El correo llega.", "¡Remite, suelta! Eso no es un hueso. Bueno, sí."],
+		"voltia": "Lento, pero con acuse de recibo.", "toki": "Lo dejo aquí, que ya veo que está en casa.", "morvane": "Su derrota, Lord Morvane. Contra reembolso."},
 	"lumen": {"*": ["Corten. Otra toma, por favor.", "Una actuación correcta. Olvidable, pero correcta.", "No llores: en la siguiente sesión vuelves a estar vivo."]},
 	"umbra": {"*": ["Fundido a negro.", "No habrá otra sesión.", "Tu escena ha quedado en el suelo de la sala de montaje."]},
 	"filomena": {"*": ["¡Y sin despeinarme! — Si no tienes pelo, querido.", "¡Que pase el siguiente! — Gracias por asistir a nuestra función.", "¿He estado bien? — Has estado insoportable. Como siempre."],
@@ -104,6 +118,7 @@ const WIN := {
 
 const TAUNT := {
 	"fortuna": ["¿Subes o te plantas?", "Te lo leo en la cara."],
+	"misiva": ["Firme aquí. Y aquí.", "¿Está usted en casa?"],
 	"lumen": ["Se está haciendo tarde.", "Otra toma."], "umbra": ["Se acaba la cinta.", "Oscuridad."],
 	"filomena": ["¡Buuu! ¡Fuera! — Don Astilla...", "¡Más torpe y no naces! — Discúlpele."],
 	"aurelio": ["Después de vos.", "Tomaos vuestro tiempo."], "morvane": ["Acércate. Si puedes.", "Qué aburrimiento."],
@@ -122,6 +137,9 @@ static func talk(a: String, b: String) -> Array:
 
 
 static func win(who: String, loser: String) -> String:
+	# Entre viejos conocidos se dicen otras cosas
+	var ours := Encuentros.win(who, loser)
+	if ours != "" and randf() < 0.6: return ours
 	var w: Dictionary = WIN[who]
 	if w.has(loser) and randf() < 0.6:
 		return w[loser]

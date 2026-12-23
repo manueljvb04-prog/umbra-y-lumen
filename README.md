@@ -84,13 +84,15 @@ El botón **Único** es una mecánica propia de cada uno.
   *Aro de Fuego (214):* si lo atraviesa por el aire sale disparado en llamas. Y si es su
   llamarada (236) la que cruza el aro, sale convertida en un fénix (`through` en su ficha). Su fuego quema, pero no remata.
 - **Sensei Kaze** (pétalos, 900): karateka de fundamentos, sin proyectiles. *Kime:* 5M, 2M, 6M, 5H y 3H pegan más si
-  conectan con la punta (`tip` en su ficha). *Único, Tai Sabaki:* esquiva; si esquiva algo de verdad, el siguiente golpe
-  lleva Kime a cualquier distancia. 236M y 236H atraviesan proyectiles (`pierce`).
+  conectan con la punta (`tip` en su ficha). *Único, Harai-uke:* un parry; U desvía altos y medios y 2U los bajos
+  (`parry_guard`), y el siguiente golpe lleva Kime a cualquier distancia (`riposte`). 214 es una ráfaga de puños, 214 en el
+  aire un talón que cae, y 236M y 236H atraviesan proyectiles (`pierce`).
 - **Madame Filomena y Don Astilla** (hilos, 1000): ventrílocua con un segundo cuerpo (`scripts/core/doll.gd`, dibujado por
   `scripts/view/doll_view.gd`). *Único:* mantenido, le pasa golpes y direcciones al muñeco; un toque lo planta o lo llama.
   214 lo lanza y 236 tira de los hilos (`wire`) contra quien esté entre los dos. Si lo rompen tarda 7 s en volver y ella
   pega menos. El rival se cubre siempre respecto a Filomena, y bloquear a un cuerpo protege un instante del otro.
 - **Doña Fortuna** (960): roba cartas que cambian su próximo golpe (`Fighter.card`, `HitData.with_card`), tira dados y suelta una tragaperras. La suerte (`Fighter.roll`) es determinista.
+- **Señorita Misiva** (papel, 950): pelea de lejos. Cartas que vuelven (`turn` en su proyectil), paquetes que se abren al acercarse (`trip`, `shut`) y su perro, que nace detrás del rival (`behind`) y corre hacia ella.
 - **El Proyeccionista** (jefe del Arcade, 760 + 880): `CharacterData.second` es su segundo acto y `Match.boss` activa el cambio.
 
 Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++` (ver `_tiers` en `toki.gd`).
@@ -99,7 +101,7 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd`, `kaze.gd`, `filomena.gd`, `fortuna.gd`, `proyeccionista.gd` |
+| Daño, frames, hitboxes, poses de un personaje | `scripts/characters/aurelio.gd`, `morvane.gd`, `salitre.gd`, `voltia.gd`, `toki.gd`, `osario.gd`, `flambe.gd`, `kaze.gd`, `filomena.gd`, `fortuna.gd`, `misiva.gd`, `proyeccionista.gd` |
 | Animaciones compartidas (correr, saltar, daño…) | `scripts/characters/anims.gd` |
 | Dibujo de los personajes | `scripts/view/puppet.gd` |
 | Reglas de combate | `scripts/core/fighter.gd`, `match.gd` |
@@ -108,18 +110,20 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 | Diálogos y frases | `scripts/characters/voces.gd` |
 | Victoria, burla y gestos | `scripts/characters/gestos.gd` |
 | Entradas al combate | `scripts/view/entrance.gd` |
+| Encuentros especiales | `scripts/characters/encuentros.gd` (textos), `scripts/view/encuentro.gd` (escenas) y `scripts/view/atrezo.gd` (decorado) |
 | Pantalla de escenarios | `scripts/ui/menu.gd` y la miniatura en `scripts/ui/preview.gd` |
 | Tutorial | `scripts/core/ensayo.gd` (lecciones) y `scripts/ui/ensayo_hud.gd` |
 | Periódico | `scripts/characters/prensa.gd` (textos), `scripts/core/cronica.gd` (datos) y `scripts/ui/periodico.gd` |
-| Torre infinita | `scripts/core/torre.gd` (mejoras y dificultad), `scripts/ui/torre_ui.gd` y `scripts/ui/iconos.gd` |
-| Hemeroteca e historias | `scripts/core/hemeroteca.gd` y `scripts/characters/historias.gd` (las 33 escenas) |
+| Torre infinita | `scripts/core/torre.gd` (mejoras y dificultad), `scripts/core/rellano.gd` (los tratos entre pisos), `scripts/ui/torre_ui.gd` y `scripts/ui/iconos.gd` |
+| Hemeroteca e historias | `scripts/core/hemeroteca.gd` y `scripts/characters/historias.gd` (las 36 escenas) |
+| El Reparto (trasfondo de cada luchador) | `scripts/characters/fichas.gd` (textos) y `scripts/ui/fichas_ui.gd` |
 | Trofeos y repeticiones | `scripts/core/trofeos.gd`, `scripts/core/grabacion.gd` y `scripts/ui/replay_hud.gd` |
 | Modo Caos | `scripts/core/caos.gd` (reglas) y `scripts/ui/ruleta.gd` (ruleta y dibujos) |
 | Arcade | `scripts/core/arcade.gd` (recorrido), `scripts/characters/proyeccionista.gd` (jefe), `scripts/characters/finales.gd` (textos) y `scripts/view/stages/cine.gd` |
 | Retos de combos | `scripts/core/trials.gd` (la lista), `trial.gd` (el seguimiento), `demos.gd` (generado) y `scripts/ui/trial_hud.gd` |
 | Colores | `scripts/characters/paletas.gd` |
 | Música | `tools/make_music.py`; el tempo se repite en `Sfx.BPM` |
-| Escenarios | `scripts/view/stages/` (uno por archivo) y la base común en `scripts/view/stage.gd` |
+| Escenarios | `scripts/view/stages/` (uno por archivo) y la base común en `scripts/view/stage.gd`, con lo que sienten del combate |
 | Efectos y proyectiles | `scripts/view/fx.gd` |
 | Filtro de película | `shaders/retro_film.gdshader` |
 | Conexión y sala online | `scripts/net/online.gd` |

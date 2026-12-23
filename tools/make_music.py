@@ -374,7 +374,31 @@ def casino():
     t.done("casino")
 
 
-ALL = [casino, lumen, umbra, final, castillo, catedral, muelle, ciudad, ladera, cementerio, circo, dojo, teatro]
+def whistle(f, d): return mix((tone(d + .08, f * .985, f, .8 / (d + .2), (1, .06, .03), .03, .012), 1, 0), (noise(d + .05, f, f, 2, .12, .03), .10, 0))
+def telegraph(): return tone(.045, 1250, 1230, 40, (1, .2, .5), .001)
+
+
+def correos():
+    # Galop de reparto: silba la cartera, contesta la corneta y el telégrafo no calla
+    t = Tune(152, 64)
+    A = "D5:.5 G5:.5 B5:1 A5:.5 G5:.5 E5:1 | D5:.5 G5:.5 A5:.5 B5:.5 A5:2 | D5:.5 G5:.5 B5:1 C6:.5 B5:.5 A5:1 | G5:.5 E5:.5 F#5:.5 A5:.5 G5:2"
+    A2 = "B5:.5 B5:.5 D6:1 C6:.5 A5:.5 F#5:1 | A5:.5 A5:.5 C6:1 B5:.5 G5:.5 D5:1 | E5:.5 G5:.5 C6:1 B5:.5 A5:.5 G5:1 | A5:.5 F#5:.5 D5:.5 F#5:.5 G5:1 -:1"
+    B = "G4:.5 C5:.5 E5:.5 G5:1.5 E5:1 | G4:.5 B4:.5 D5:.5 G5:1.5 D5:1 | A4:.5 D5:.5 F#5:.5 A5:1.5 F#5:1 | G5:1 D5:.5 D5:.5 G5:2"
+    B2 = "E5:.5 G5:.5 C6:1 E6:1 C6:1 | D5:.5 G5:.5 B5:1 D6:1 B5:1 | C6:.5 B5:.5 A5:.5 G5:.5 F#5:1 A5:1 | G5:.5 B5:.5 D6:.5 B5:.5 G5:2"
+    check("correos", 16, A, A2, B, B2)
+    t.play(whistle, A, .20); t.play(whistle, A2, .20, 16); t.play(brass, B, .15, 32, .8); t.play(whistle, B2, .19, 48); t.play(brass, B2, .07, 48, .7)
+    ch = {"G": ("G2", "D2", "G4+B4+D5"), "C": ("C3", "G2", "E4+G4+C5"), "D7": ("D3", "A2", "F#4+A4+C5"), "Em": ("E2", "B2", "G4+B4+E5"), "Am": ("A2", "E2", "E4+A4+C5")}
+    for b, c in enumerate("G D7 G G D7 G C D7 C G D7 G C G D7 G".split()):
+        lo, fi, hi = ch[c]
+        t.play(tuba, "%s:1 %s:1 %s:1 %s:1" % (lo, fi, lo, fi), .42, b * 4); t.play(stab, "-:.5 %s:.5 -:.5 %s:.5 -:.5 %s:.5 -:.5 %s:.5" % (hi, hi, hi, hi), .06, b * 4)
+    t.hits(kick, "k", "x.x.", 1, .3); t.hits(snare, "s", ".x.x.x.x", .5, .12); t.hits(snare, "s2", "......xx", .25, .06)
+    # S.O.S. en Morse, por si alguien lo pilla
+    t.hits(telegraph, "tg", "x.x.x...xx.xx.xx....x.x.x.......", .25, .09)
+    for b in (0, 32): t.put(b, "cr", crash, .1)
+    t.done("correos")
+
+
+ALL = [correos, casino, lumen, umbra, final, castillo, catedral, muelle, ciudad, ladera, cementerio, circo, dojo, teatro]
 if __name__ == "__main__":
     random.seed(11)
     want = sys.argv[1:]

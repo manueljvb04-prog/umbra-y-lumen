@@ -26,7 +26,13 @@ func _screen(c: Layer) -> void:
 	var white := Color("f6eedb").lerp(Color("4a2f52"), burn)
 	c.draw_rect(r, white.darkened(0.05 * Ink.noise(clock / 3) if not Acceso.soft() else 0.025))
 	var t := clock % 1080
-	if t < 240:
+	if party > 0 and not dark:
+		# La película se da por terminada
+		var fin := Color("6b5648")
+		c.draw_rect(r.grow(-26), fin, false, 5.0)
+		c.draw_rect(r.grow(-38), fin, false, 2.0)
+		Ink.text_center(c, r.get_center() + Vector2(0, 46), "FIN", 150, Color(fin, minf(1.0, party / 20.0)), 0)
+	elif t < 240:
 		# Cola de cuenta atrás: 4, 3, 2, 1
 		var mid := r.get_center()
 		var col := Color("b7a68c").lerp(Color("7a4a86"), burn)
@@ -111,7 +117,7 @@ func _seats(c: Layer) -> void:
 func _crowd(c: Layer) -> void:
 	for i: int in [-7, -3, 2, 6]:
 		var x := i * 128.0
-		var y := -118.0 + sin(clock * 0.03 + i) * 2.0
+		var y := -118.0 + sin(clock * 0.03 + i) * 2.0 - (22.0 * thrill + (18.0 if party > 0 else 0.0)) * absf(sin(clock * 0.12 + i))
 		Ink.disc(c, Vector2(x, y), Vector2(24, 27), Color("5e3d44"))
 		c.draw_rect(Rect2(x - 20, y + 16, 40, 40), Color("5e3d44"))
 
@@ -150,3 +156,14 @@ func _lamps(c: Layer) -> void:
 		var col := Color(1.0, 0.82, 0.5, 0.34 * on).lerp(Color(0.7, 0.4, 1.0, 0.36 * on), burn)
 		glow(c, at, Vector2(60, 44), col)
 		Ink.disc(c, at, Vector2(9, 7), Color("fff0c4").lerp(Color("d8a8ff"), burn))
+
+
+func _on(e: Dictionary) -> void:
+	if (e.type == "hit" and (e.combo >= 4 or e.level >= 4) and bits.size() < 50) or e.type == "super_flash":
+		# A alguien se le caen las palomitas del susto
+		var x: float = [-896.0, -384.0, 256.0, 768.0][randi() % 4]
+		for i in 9: toss({"kind": "corn", "pos": Vector2(x + randf_range(-16, 16), -130), "vel": Vector2(randf_range(-4, 4), randf_range(-10, -5)), "grav": 0.34, "life": 74, "size": randf_range(5, 7), "col": [Color("fbf0cc"), Color("f2d98a")][i % 2], "floor": -30.0})
+
+
+func _alive() -> void:
+	heckle(-130.0)

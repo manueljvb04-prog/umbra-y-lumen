@@ -15,7 +15,7 @@ const LIST := [
 	["combo", "Diez seguidos", "Haz un combo de 10 golpes"],
 	["dano", "Eso ha dolido", "Haz un combo de 300 de daño"],
 	["gordo", "La banca llora", "Que te toque el premio gordo dos veces"],
-	["elenco", "Todo el reparto", "Gana con los once luchadores"],
+	["elenco", "Todo el reparto", "Gana con los doce luchadores"],
 	["ruleta", "Hagan juego", "Pelea con las ocho reglas del Modo Caos"],
 	["doble", "Doble o nada", "Gana un asalto decisivo en el Modo Caos"],
 	["arcade", "Fin", "Termina el Arcade"],

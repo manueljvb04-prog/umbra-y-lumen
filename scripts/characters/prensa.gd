@@ -5,9 +5,9 @@ extends RefCounted
 ## Los apodos ya llevan artículo, y conviene no usar adjetivos que tengan que concordar.
 
 const NAME := {"aurelio": "Sir Aurelio", "morvane": "Lord Morvane", "salitre": "Tío Salitre", "voltia": "Miss Voltia", "toki": "Gran Toki", "osario": "Fray Osario",
-	"flambe": "Monsieur Flambé", "kaze": "Sensei Kaze", "filomena": "Madame Filomena", "fortuna": "Doña Fortuna", "lumen": "El Proyeccionista", "umbra": "El Proyeccionista"}
+	"flambe": "Monsieur Flambé", "kaze": "Sensei Kaze", "filomena": "Madame Filomena", "fortuna": "Doña Fortuna", "misiva": "Señorita Misiva", "lumen": "El Proyeccionista", "umbra": "El Proyeccionista"}
 const NICK := {"aurelio": "un caballero con tupé", "morvane": "un villano con cuernos", "salitre": "un pescador", "voltia": "una señorita con enchufe", "toki": "un moái", "osario": "un fraile enterrador",
-	"flambe": "un trapecista", "kaze": "una karateka", "filomena": "una ventrílocua", "fortuna": "una tahúr", "lumen": "un proyector de cine", "umbra": "un proyector averiado"}
+	"flambe": "un trapecista", "kaze": "una karateka", "filomena": "una ventrílocua", "fortuna": "una tahúr", "misiva": "una cartera", "lumen": "un proyector de cine", "umbra": "un proyector averiado"}
 
 ## Cada motivo: [titulares, comentarios].
 const STORY := {
@@ -64,6 +64,7 @@ const WIN := {
 	"kaze": ["Sensei Kaze barrió el tatami antes de irse. Y las gradas.", "Sensei Kaze resumió el combate en una palabra. La palabra era «no»."],
 	"filomena": ["Don Astilla asegura que ganó él solo. Madame Filomena pide que se le perdone.", "A Don Astilla hubo que sacarlo del escenario. Él quería dar un discurso."],
 	"fortuna": ["Doña Fortuna sostiene que fue cuestión de suerte. Llevaba cuatro ases y un quinto.", "Al salir, a tres espectadores les faltaba el reloj. Doña Fortuna daba la hora encantada."],
+	"misiva": ["Señorita Misiva repartió golpes, y luego el correo. En ese orden y sin mezclar.", "Esta crónica llegó tarde a la redacción: la traía el perro de Señorita Misiva."],
 	"lumen": ["El Proyeccionista ha pedido repetir la toma. Dice que salía de perfil.", "El Proyeccionista ya anuncia la segunda parte. Y la tercera. Y una precuela."],
 	"umbra": ["El Proyeccionista celebró el triunfo a oscuras. Nadie se atrevió a encender la luz.", "Se ruega al público que no vuelva a pedir «otra, otra»."],
 }
@@ -78,13 +79,14 @@ const LOSE := {
 	"kaze": ["Sensei Kaze ha empezado a entrenar otra vez. Antes de caer al suelo.", "Sensei Kaze da las gracias por la lección. Da un poco de miedo cómo lo dice."],
 	"filomena": ["Don Astilla echa la culpa a Madame Filomena. Ella también.", "Don Astilla exige la revancha a gritos desde dentro de la maleta."],
 	"fortuna": ["Doña Fortuna había apostado contra sí misma. Ha ganado una fortuna.", "Doña Fortuna pide revancha a doble o nada. Con su baraja."],
+	"misiva": ["Señorita Misiva fue devuelta al remitente. Faltaba franqueo.", "Señorita Misiva perdió el combate, la gorra y media bota. La bota, por culpa del perro."],
 	"lumen": ["El Proyeccionista alega problemas técnicos.", "A El Proyeccionista se le fundió la bombilla en el peor momento."],
 	"umbra": ["El Proyeccionista se ha quedado sin cinta.", "El técnico viene mañana, de nueve a dos."],
 }
 const WEATHER := ["Chubascos de dientes al anochecer.", "Niebla en el muelle. Olor, en todas partes.", "Sol y moái. Más moái que sol.", "Viento flojo. Kaze ya lo sabía.", "Riesgo de trapecistas en zonas altas.", "Despejado, salvo en la catedral.", "Tormenta eléctrica si pasa Miss Voltia."]
 const ADS := [["SE VENDE", "Ancla. Un solo uso. Razón: Tío Salitre."], ["SE BUSCA", "Red de seguridad para circo. Urge."], ["PERDIDO", "Un cuerno. Se gratificará con no ir a buscarlo."], ["OFERTA", "Dos ataúdes por uno. Traiga a un amigo."],
 	["CLASES", "De karate. La primera duele. Las demás también."], ["AVISO", "Don Astilla no se hace responsable de lo que dice Don Astilla."], ["PELUQUERÍA", "Tupés a prueba de golpes. Pregunte por Aurelio."], ["CASINO", "Entre con un reloj. Salga sin él."],
-	["ALQUILO", "Moái como perchero. No se queja."], ["CINE", "Hoy: la misma de siempre. Final distinto."], ["SE OFRECE", "Villano para bodas y bautizos. Risa incluida."], ["LUZ", "Electricista muy rápida. No parpadee."]]
+	["ALQUILO", "Moái como perchero. No se queja."], ["CINE", "Hoy: la misma de siempre. Final distinto."], ["SE OFRECE", "Villano para bodas y bautizos. Risa incluida."], ["LUZ", "Electricista muy rápida. No parpadee."], ["ENCONTRADO", "Perro con media bota. Responde por Remite."]]
 
 
 ## Necrológicas de la Torre: {f} es el piso y {t} los que se dejaron atrás.
@@ -157,5 +159,8 @@ static func write(f: Dictionary) -> Dictionary:
 	var topic: String = why[randi() % mini(2, why.size())]
 	var ads := ADS.duplicate()
 	ads.shuffle()
-	return {"topic": topic, "headline": _fill(_pick(STORY[topic][0]), f), "lead": _fill(_pick(STORY[topic][1]), f),
+	# Si la pareja tiene historia, a menudo la noticia es esa
+	var pair := Encuentros.find(f.g, f.p) if f.winner >= 0 and not f.boss else ""
+	var news: Array = Encuentros.LIST[pair].news if pair != "" and randf() < 0.5 else STORY[topic]
+	return {"topic": topic, "headline": _fill(_pick(news[0]), f), "lead": _fill(_pick(news[1]), f),
 		"color": _pick(WIN[f.g]) if f.winner >= 0 else "", "coda": _pick(LOSE[f.p]), "weather": _pick(WEATHER), "ads": ads.slice(0, 2), "facts": f}

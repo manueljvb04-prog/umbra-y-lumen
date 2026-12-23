@@ -32,6 +32,8 @@ var hold := {}                   # {at, levels}: mantener el botón carga el gol
 var tip := {}                    # Kime: {from, hit}: a partir de esa distancia el golpe mejora
 var tip_hits: Array = []         # las mismas ventanas de golpe, ya mejoradas
 var dodge := false               # esquivar algo con su invencibilidad da Kime
+var parry_guard: Array = []      # alturas que desvía (mid, low, high, none); vacío = todas
+var riposte := false             # desviar algo con su parry da Kime
 var pierce: Array = []           # [desde, hasta]: los proyectiles no le dan
 var wire := {}                   # tirón de hilos: {from, to, band, hit}, golpea entre Filomena y su muñeco
 var through := {}                # proyectil en que se convierte su llamarada al cruzar el aro
@@ -100,6 +102,7 @@ func _within(r: Array, f: int) -> bool:
 
 
 func parries_at(f: int) -> bool: return _within(parry, f)
+func parries(guard: String) -> bool: return parry_guard.is_empty() or guard in parry_guard
 func phases_at(f: int) -> bool: return _within(phase, f)
 func free_at(f: int) -> bool: return _within(free_cancel, f)
 

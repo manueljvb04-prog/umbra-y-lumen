@@ -223,6 +223,8 @@ func _step_trail(anim: Dictionary, t: float, _before: Dictionary, frozen: bool) 
 		return
 	if f.data.key == "fortuna" and m.anim in ["236", "214", "j236", "super"]:
 		return
+	if f.data.key == "misiva" and m.anim in ["236", "j236", "214", "j214", "623", "5L", "jL", "U", "super"]:
+		return
 	if f.data.key in ["lumen", "umbra"] and m.anim in ["236", "j236", "214", "623", "super"] and not (f.data.key == "umbra" and m.anim == "623"):
 		return
 	if f.data.key == "aurelio" and m.id == "4M" and t > m.startup:
@@ -245,7 +247,7 @@ func m_id_is_shoulder() -> bool:
 func _step_cape(frozen: bool) -> void:
 	if f.data.key == "osario":
 		_step_drags(frozen)
-	if f.data.key in ["salitre", "toki", "osario", "flambe", "filomena", "fortuna"]:
+	if f.data.key in ["salitre", "toki", "osario", "flambe", "filomena", "fortuna", "misiva"]:
 		return
 	if away:
 		cape.clear()
@@ -434,7 +436,7 @@ func _silhouette(p: Dictionary, x: Transform2D, col: Color, grow := 0.0) -> void
 	draw_set_transform_matrix(x)
 	var sh := puppet.shoulder(p)
 	var hip: Vector2 = p.hip
-	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0, "kaze": 42.0, "filomena": 40.0, "lumen": 46.0, "umbra": 54.0, "fortuna": 40.0}.get(f.data.key, 72.0)
+	var w: float = {"aurelio": 48.0, "morvane": 66.0, "voltia": 38.0, "osario": 54.0, "flambe": 38.0, "kaze": 42.0, "filomena": 40.0, "lumen": 46.0, "umbra": 54.0, "fortuna": 40.0, "misiva": 44.0}.get(f.data.key, 72.0)
 	draw_polyline(PackedVector2Array([hip, sh]), col, w + grow)
 	Ink.dot(self, sh, (w + grow) * 0.5, col)
 	Ink.dot(self, hip, (w + grow) * 0.5, col)
@@ -607,7 +609,7 @@ func _draw_trail() -> void:
 		return
 	var dark := f.data.key in ["morvane", "umbra"]
 	var glow: Color = puppet.pal.glow
-	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6"), "filomena": Color("ffe9e4"), "lumen": Color("fffbe6"), "umbra": Color("2a1236"), "fortuna": Color("fff0fa")}.get(f.data.key, Color("fff7dc"))
+	var core: Color = {"morvane": Color("2a1236"), "salitre": Color("e6f7f2"), "voltia": Color("f2f8ff"), "toki": Color("ead9bd"), "osario": Color("e4f7d8"), "flambe": Color("fff0b0"), "kaze": Color("fff4f6"), "filomena": Color("ffe9e4"), "lumen": Color("fffbe6"), "umbra": Color("2a1236"), "fortuna": Color("fff0fa"), "misiva": Color("fff6dc")}.get(f.data.key, Color("fff7dc"))
 	# En suave, el tajo se insinúa: no pinta media pantalla de claro
 	var dim := 0.38 if Acceso.soft() else 1.0
 	var tips := PackedVector2Array()

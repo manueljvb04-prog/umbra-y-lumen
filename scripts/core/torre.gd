@@ -59,6 +59,9 @@ var beaten: Array = []           # a quién se ha vencido
 var ticks := 0
 var combo := 0
 var record := false              # esta subida ha batido la marca
+var visit := {}                  # quien espera en el rellano antes del próximo piso: ver Rellano
+var landing := 0                 # piso de la última parada
+var last_host := ""
 
 
 static func val(id: String, level: int) -> int:
@@ -219,16 +222,44 @@ func reroll() -> bool:
 
 func take(i: int) -> void:
 	var id: String = offers[i]
-	perks[id] = perks.get(id, 0) + 1
+	gain(id)
 	if id == "trebol": deals += 1
 	offers = []
-	# El reflejo ya estaba en la puerta: que copie también lo último
-	if foe.kind == "mirror" and id not in ["fiambrera", "trebol"]: foe.perks[id] = perks[id]
+	_stop()
 
 
 func snack() -> void:
 	left = minf(1.0, left + SNACK)
 	offers = []
+	_stop()
+
+
+## Una mejora más, venga de donde venga.
+func gain(id: String) -> void:
+	perks[id] = perks.get(id, 0) + 1
+	_copy(id)
+
+
+func lose(id: String) -> void:
+	perks[id] = perks.get(id, 0) - 1
+	if perks[id] <= 0: perks.erase(id)
+	_copy(id)
+
+
+## El reflejo ya estaba en la puerta: que copie también lo último.
+func _copy(id: String) -> void:
+	if foe.kind != "mirror" or id in ["fiambrera", "trebol"]: return
+	if perks.has(id): foe.perks[id] = perks[id]
+	else: foe.perks.erase(id)
+
+
+## Con la carta ya elegida, quizá el ascensor se pare en un rellano.
+func _stop() -> void:
+	visit = {}
+	if not Rellano.due(self): return
+	visit = Rellano.make(self)
+	landing = floor_
+	last_host = visit.id
 
 
 # --- Marcas y partida guardada ------------------------------------------------
@@ -249,7 +280,7 @@ static func top() -> int:
 
 func save() -> void:
 	var d := {}
-	for k: String in ["who", "tint", "floor_", "left", "meter", "perks", "offers", "deals", "bag", "foe", "beaten", "ticks", "combo", "record"]: d[k] = get(k)
+	for k: String in ["who", "tint", "floor_", "left", "meter", "perks", "offers", "deals", "bag", "foe", "beaten", "ticks", "combo", "record", "visit", "landing", "last_host"]: d[k] = get(k)
 	Prefs.write("torre", "partida", d.duplicate(true))
 
 
@@ -264,6 +295,7 @@ static func resume() -> Torre:
 		for id: String in list.keys():
 			if not PERKS.has(id): list.erase(id)
 	t.offers = t.offers.filter(func(id: String) -> bool: return PERKS.has(id))
+	if not t.visit.is_empty() and (not Rellano.HOSTS.has(t.visit.id) or [t.visit.a, t.visit.b].any(func(id: String) -> bool: return id != "" and not PERKS.has(id))): t.visit = {}
 	return t
 
 

@@ -116,10 +116,23 @@ func _talk() -> void:
 		return
 	if t >= 0:
 		if script_.is_empty():
-			script_ = Voces.talk(b.game.fighters[0].data.key, b.game.fighters[1].data.key)
+			script_ = Encuentros.talk(b.duel, b.game.fighters[0].data.key) if b.duel != "" else Voces.talk(b.game.fighters[0].data.key, b.game.fighters[1].data.key)
 		var line: Array = script_[mini(1, t / Match.SHOW_LINE)]
 		if speech.is_empty() or speech.text != line[1] or speech.side != line[0]:
 			say(line[0], line[1], Match.SHOW_LINE + 2)
+
+
+## El cartel del encuentro, abajo: no tapa la escena.
+func _billing() -> void:
+	var t := b.game.phase_frame - 10
+	var k := minf(1.0, t / 12.0) * clampf((180.0 - t) / 12.0, 0.0, 1.0)
+	var title: String = Encuentros.LIST[b.duel].title
+	var w := maxf(300.0, Ink.display().get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x + 90.0) * k
+	Ink.shape(self, PackedVector2Array([Vector2(640 - w / 2, 610), Vector2(640 + w / 2 + 8, 607), Vector2(640 + w / 2, 678), Vector2(640 - w / 2 - 8, 680)]), Color("2b2024"), 6.0)
+	if k < 0.95: return
+	draw_rect(Rect2(640 - w / 2 + 8, 616, w - 16, 56), Ink.GOLD, false, 2.0)
+	Ink.text_center(self, Vector2(640, 633), "ENCUENTRO ESPECIAL", 15, Color("ffd97a"), 0, Ink.body())
+	Ink.text_center(self, Vector2(640, 663), title, 31, Ink.PAPER, 0)
 
 
 func show_card(text: String, sub: String, life: int) -> void:
@@ -222,7 +235,8 @@ func _draw() -> void:
 		_speech()
 	if b.mode == "demo":
 		if Acceso.blink(clock, 90, 62): Ink.text_center(self, Vector2(640, 640), "Pulsa cualquier botón", 27, Color("ffd97a"), 10)
-	elif b.game.phase == Match.Phase.INTRO and b.game.phase_frame > 20 and b.game.phase_frame < b.game.show_frames():
+	if b.duel != "" and b.game.show_frames() > 0 and b.game.phase == Match.Phase.INTRO and b.game.phase_frame in range(10, 190): _billing()
+	if b.mode != "demo" and b.game.phase == Match.Phase.INTRO and b.game.phase_frame > 20 and b.game.phase_frame < b.game.show_frames():
 		Ink.text_center(self, Vector2(640, 700), "Pulsa un golpe para saltar", 19, Ink.PAPER, 8, Ink.body())
 	if net_info != "":
 		_net()
@@ -284,6 +298,12 @@ func _side(i: int) -> void:
 		var o := Vector2(_mx(i, 462 - k * 38), 94)
 		var z := PackedVector2Array([o + Vector2(2, -19), o + Vector2(-13, 3), o + Vector2(-3, 3), o + Vector2(-9, 20), o + Vector2(13, -5), o + Vector2(3, -5), o + Vector2(13, -19)])
 		var lit := u >= 1.0
+		if f.data.key == "misiva":
+			# Una huella: Remite listo para otra carrera
+			var paw: Color = Color("ffd95c") if lit else Color("2b2024").lerp(Color("c0793a"), u * 0.75)
+			Ink.ellipse(self, o + Vector2(0, 6), Vector2(10, 8), paw, 4.0)
+			for q: Vector2 in [Vector2(-11, -5), Vector2(-4, -12), Vector2(5, -12), Vector2(12, -5)]: Ink.ellipse(self, o + q, Vector2(4.5, 5.5), paw, 3.5)
+			continue
 		Ink.shape(self, z, Color("ffe45c") if lit and clock % 50 > 4 else Color("2b2024").lerp(Color("5aa2f5"), u * 0.75), 3.5)
 	# Placas de roca
 	for k in f.data.plates_max:
@@ -387,7 +407,7 @@ func _speech() -> void:
 	if pop < 0.05:
 		return
 	# Sobre la cabeza de quien habla, sin salirse de la pantalla
-	var screen := (b.views[i].f.pos + Vector2(0, {"toki": -312.0, "morvane": -285.0, "salitre": -258.0, "lumen": -330.0, "umbra": -375.0, "fortuna": -250.0}.get(f.data.key, -245.0) * f.size) - b.cam.position) * b.zoom + Vector2(640, 360)
+	var screen := (b.views[i].f.pos + Vector2(0, {"toki": -312.0, "morvane": -285.0, "salitre": -258.0, "lumen": -330.0, "umbra": -375.0, "fortuna": -250.0, "misiva": -248.0}.get(f.data.key, -245.0) * f.size) - b.cam.position) * b.zoom + Vector2(640, 360)
 	var w := box.x + 52.0
 	var h := box.y + 34.0
 	var x := clampf(screen.x - w * (0.35 if i == 0 else 0.65), 24.0, 1256.0 - w)

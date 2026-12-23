@@ -17,7 +17,9 @@ func build() -> void:
 	layer(0.7, func(c: Layer) -> void: ridge(c, -110, 120, 150, 9, Color("ad878a")))
 	layer(0.55, _castle)
 	layer(0.55, _flags, 4)
+	layer(0.0, _guards, 3)
 	layer(0.0, _wall)
+	layer(0.0, _heralds, 2)
 	layer(0.0, _birds, 3)
 
 
@@ -122,3 +124,44 @@ func _wall(c: Layer) -> void:
 		glow(c, Vector2(x - s * 114, -312), Vector2(110, 110), Color(1.0, 0.75, 0.4, 0.6))
 		Ink.disc(c, Vector2(x - s * 114, -310), Vector2(12, 20), Color("f3a552"))
 		Ink.disc(c, Vector2(x - s * 114, -304), Vector2(6, 11), Color("fff0b8"))
+
+
+## Los guardias se asoman entre las almenas cuando la pelea se pone buena.
+func _guards(c: Layer) -> void:
+	for i in 12:
+		var x := (i - 6) * 150.0 + 75.0
+		if absf(x) > 960.0 or (party > 0 and absf(x) == 375.0): continue
+		var up := clampf((thrill + (0.8 if party > 0 else 0.0)) * 1.6 - 0.5 * Ink.noise(i * 5), 0.0, 1.0)
+		if up <= 0.02: continue
+		var at := Vector2(x, -128 - 34 * up - 3.0 * absf(sin(clock * 0.14 + i)))
+		c.draw_line(at + Vector2(24, 30), at + Vector2(24, -46), Color("7a6450"), 4.0)
+		c.draw_colored_polygon(PackedVector2Array([at + Vector2(18, -44), at + Vector2(24, -64), at + Vector2(30, -44)]), Color("a7adb0"))
+		Ink.disc(c, at, Vector2(15, 16), Color("b98d70"))
+		c.draw_colored_polygon(PackedVector2Array([at + Vector2(-19, -4), at + Vector2(-13, -19), at + Vector2(0, -25), at + Vector2(13, -19), at + Vector2(19, -4)]), Color("9aa0a6"))
+		for s: float in [-5.0, 5.0]: Ink.dot(c, at + Vector2(s, 3), 2.0, Color("5a463c"))
+
+
+## Al acabar el asalto, dos heraldos tocan y sueltan pétalos.
+func _heralds(c: Layer) -> void:
+	if party == 0: return
+	var u := minf(1.0, party / 16.0)
+	for s: float in [-1.0, 1.0]:
+		var at := Vector2(s * 375.0, -140.0 - 46.0 * u)
+		var tip := at + Vector2(-s * 62, -34 - 3.0 * sin(clock * 0.5))
+		c.draw_line(at + Vector2(-s * 8, 2), tip, Color("d9b25c"), 6.0)
+		c.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-s * 22, -20), tip + Vector2(-s * 20, 10)]), Color("e8c878"))
+		form(c, [at + Vector2(-s * 20, -8), at + Vector2(-s * 44, -21), at + Vector2(-s * 44, 22), at + Vector2(-s * 32, 12), at + Vector2(-s * 20, 32)], Color("a5474a"), 2.5)
+		Ink.disc(c, at, Vector2(15, 16), Color("b98d70"))
+		c.draw_rect(Rect2(at.x - 16, at.y - 20, 32, 9), Color("a5474a"))
+		box(c, at.x - 17, at.y + 14, 34, clampf(-140.0 - at.y - 14.0, 0.0, 40.0), Color("a5474a"), 0)
+		Ink.dot(c, at + Vector2(-s * 5, -2), 2.2, Color("5a463c"))
+
+
+func _on(e: Dictionary) -> void:
+	if (e.type == "hit" and e.level >= 4 and bits.size() < 24) or e.type == "super_flash":
+		# Una bandada sale disparada del parapeto
+		for i in 6: toss({"kind": "bird", "pos": Vector2(e.pos.x + randf_range(-220, 220), randf_range(-240, -215)), "vel": Vector2(randf_range(-6, 6), randf_range(-7, -4)), "grav": -0.05, "life": 80, "size": randf_range(10, 15), "col": Color("6b4f60"), "spin": 0.0})
+
+
+func _alive() -> void:
+	if party > 0 and party < 170 and party % 3 == 0: toss({"kind": "petal", "pos": Vector2(randf_range(-900, 900), -560), "vel": Vector2(randf_range(-1, 1), 2.0), "grav": 0.01, "life": 190, "size": 8.0, "col": [Color("e6bd6c"), Color("c8686a"), Color("f7ecd0")][party % 9 / 3], "floor": 10.0, "bounce": 0.0})

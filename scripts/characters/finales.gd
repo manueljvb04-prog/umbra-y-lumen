@@ -12,6 +12,7 @@ const TEXT := {
 	"flambe": ["El celuloide ardió durante tres días. Fue la mejor función de su vida.", "El público, en pie, pidió un bis. Los bomberos, no.", "El Gran Circo Ceniza tiene carpa nueva. Es ignífuga. Casi."],
 	"kaze": ["Un solo golpe. La lente se partió en dos mitades exactas.", "Kaze recogió los cristales, barrió la sala y se inclinó ante la pantalla vacía.", "A la mañana siguiente empezó otra vez, desde el principio. Respirando."],
 	"fortuna": ["Fortuna se jugó la película entera a una sola carta. El Proyeccionista aceptó.", "Era el Comodín. Siempre es el Comodín.", "Ahora el cine es un casino. Las palomitas las paga la casa. Lo demás, no."],
+	"misiva": ["La última carta de la bolsa era para él. Llevaba allí desde el estreno.", "La abrió despacio. Decía: «¿A qué hora empieza la próxima?». Sin remite.", "Contestó esa misma noche. Remite se comió la respuesta. Hubo que escribirla otra vez."],
 	"proyec": ["Venció a su propio reflejo, y por primera vez se vio desde la butaca.", "La película era buena. Un poco larga. Los personajes, mejores de lo que recordaba.", "Encendió las luces y les abrió la puerta. «Mañana», dijo, «la escribís vosotros»."],
 	"filomena": ["«¡Ahora la película la dirijo yo!», gritó Don Astilla desde la cabina.", "Dura nueve horas. Sale él en todos los papeles.", "Filomena no se ha perdido ni un pase. Aplaude cada noche. Con una mano: la otra está ocupada."],
 }

@@ -2,6 +2,10 @@ extends Stage
 ## Muelle de la Bruma: la casa de Salitre. Faro, barcas y gaviotas entre la niebla.
 
 const WOOD := Color("9d8a72")
+const AWAY := 330                # lo que tarda en volver una gaviota espantada
+var fled := [0, 0]
+var rock := 0.0                  # cabeceo de más de las barcas
+var swell := 0.0
 
 
 func build() -> void:
@@ -19,6 +23,7 @@ func build() -> void:
 	layer(0.82, _beam, 2)
 	layer(0.7, _sea)
 	layer(0.7, _waves, 5)
+	layer(0.6, _whale, 2)
 	layer(0.5, _boats, 2)
 	layer(0.35, func(c: Layer) -> void:
 		for i in 7:
@@ -77,10 +82,10 @@ func _waves(c: Layer) -> void:
 
 func _boats(c: Layer) -> void:
 	for q: Array in [[-430, -78, 1.0, "9c6a5e"], [620, -92, 0.8, "6d8793"]]:
-		var bob := sin(clock * 0.035 + q[0]) * 5.0
+		var bob := sin(clock * 0.035 + q[0]) * 5.0 + sin(swell + q[0]) * 16.0 * rock
 		var s: float = q[2]
 		var at := Vector2(q[0], q[1] + bob)
-		var tilt := sin(clock * 0.028 + q[0]) * 0.035
+		var tilt := sin(clock * 0.028 + q[0]) * 0.035 + sin(swell * 1.1 + q[0]) * 0.13 * rock
 		c.draw_set_transform(at, tilt, Vector2(s, s))
 		c.draw_line(Vector2(20, -20), Vector2(20, -260), Color("6f6a5e"), 8.0)
 		c.draw_line(Vector2(20, -90), Vector2(-110, -120), Color("6f6a5e"), 6.0)
@@ -152,6 +157,18 @@ func _gulls(c: Layer) -> void:
 	# Dos posadas y tres volando
 	for i in 2:
 		var at := Vector2([-345, 575][i], -124)
+		if fled[i] > 0:
+			# Asustada: sale volando y vuelve cuando se calma la cosa
+			var t: float = fled[i]
+			var u := t / 46.0 if t < 46.0 else clampf((AWAY - t) / 60.0, 0.0, 1.0)
+			if u >= 1.0: continue
+			var side := -1.0 if i == 0 else 1.0
+			at += Vector2(side * 330.0 * u, -330.0 * u - 40.0 * sin(u * PI))
+			var w := sin(t * 0.75) * 17.0
+			c.draw_polyline(PackedVector2Array([at + Vector2(-32, -w - 12), at + Vector2(-10, -16), at + Vector2(0, -12), at + Vector2(10, -16), at + Vector2(32, -w - 12)]), Color("eeeade"), 8.0)
+			Ink.disc(c, at + Vector2(0, -10), Vector2(15, 9), Color("eeeade"))
+			c.draw_line(at + Vector2(side * 14, -14), at + Vector2(side * 25, -13), Color("d9a24e"), 5.0)
+			continue
 		var peck := maxf(0.0, sin(clock * 0.03 + i * 2.5) - 0.8) * 30.0
 		round_form(c, [at + Vector2(-24, -8), at + Vector2(-8, -24), at + Vector2(10, -20), at + Vector2(16, -6), at + Vector2(0, 0)], Color("eeeade"), 3, 0.35)
 		c.draw_line(at + Vector2(-20, -12), at + Vector2(2, -10), Color("8f9a9c"), 7.0)
@@ -162,3 +179,48 @@ func _gulls(c: Layer) -> void:
 		var at := Vector2(1500.0 - fposmod(clock * 1.4 + i * 160.0, 3000.0), -400 + i * 30 + sin(clock * 0.03 + i) * 20)
 		var f := sin(clock * 0.14 + i) * 12.0
 		c.draw_polyline(PackedVector2Array([at + Vector2(-26, -f), at + Vector2(-9, -5), at, at + Vector2(9, -5), at + Vector2(26, -f)]), Color("f4f1e6"), 5.0)
+
+
+## Al acabar el asalto, una ballena asoma a ver quién ha ganado.
+func _whale(c: Layer) -> void:
+	if party == 0 or party > 230: return
+	var u := sin(clampf(party / 230.0, 0.0, 1.0) * PI)
+	var o := Vector2(120, -46 + 96 * (1.0 - u))
+	var col := Color("6f8b94")
+	round_form(c, [o + Vector2(-170, 60), o + Vector2(-150, -10), o + Vector2(-90, -52), o + Vector2(0, -62), o + Vector2(90, -36), o + Vector2(150, 20), o + Vector2(170, 60)], col, 3, 0.25)
+	Ink.disc(c, o + Vector2(-104, -8), Vector2(9, 11), Color("f2efe2"))
+	Ink.disc(c, o + Vector2(-102, -6), Vector2(4.5, 6), Color("3c4446"))
+	Ink.arc(c, o + Vector2(-96, 16), 34.0, PI * 0.25, PI * 0.75, 8, col.darkened(0.3), 4.0)
+	if party > 50:
+		for k in 7:
+			var a := -PI / 2 + (k - 3) * 0.2
+			var h := (70.0 + 12.0 * sin(clock * 0.3 + k)) * u
+			c.draw_line(o + Vector2(-10, -58), o + Vector2(-10, -58) + Vector2.from_angle(a) * h, Color(0.93, 0.97, 0.95, 0.85), 6.0)
+	# El agua la tapa por abajo
+	c.draw_rect(Rect2(-90, -22, 420, 90), Color("7d9fa0"))
+	for k in 6: Ink.disc(c, Vector2(-60 + k * 72, -22), Vector2(42, 7), Color("a9c3bf"))
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "hit" and e.level >= 2:
+		rock = maxf(rock, jolt)
+		for i in 2:
+			if fled[i] == 0 and (absf(e.pos.x - [-345.0, 575.0][i]) < 330.0 or e.level >= 4):
+				fled[i] = 1
+				Sfx.play("gull", randf_range(0.9, 1.15), -9.0)
+	if e.type == "super_flash":
+		rock = 1.0
+		for i in 2: if fled[i] == 0: fled[i] = 1
+	if e.type == "hit" and e.combo >= 4 and bits.size() < 10:
+		# Los peces saltan a mirar
+		for i in 2: toss({"kind": "fish", "pos": Vector2(randf_range(-700, 700), -90), "vel": Vector2(randf_range(-3, 3), randf_range(-9, -6)), "grav": 0.34, "life": 46, "size": 13.0, "col": Color("8fb0b8"), "spin": 0.0})
+
+
+func _alive() -> void:
+	rock *= 0.985
+	swell += 0.13
+	for i in 2:
+		if fled[i] > 0:
+			# No vuelve mientras se peguen cerca
+			if fled[i] == 200 and jolt > 0.1: continue
+			fled[i] = fled[i] + 1 if fled[i] < AWAY else 0

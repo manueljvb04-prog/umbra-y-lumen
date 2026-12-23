@@ -2,6 +2,8 @@ extends Node2D
 ## Poses en grande. Uso: tests/zoom.tscn -- <personaje> <archivo> <anim@frame> ...
 var a: PackedStringArray
 func _ready() -> void:
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+	DisplayServer.window_set_position(Vector2i(-4000, 200))
 	a = OS.get_cmdline_user_args()
 	for i in 4: await get_tree().process_frame
 	await RenderingServer.frame_post_draw

@@ -3,6 +3,8 @@ extends Stage
 
 const SPOTS := [-660.0, -335.0, 0.0, 330.0, 665.0]
 const SIZES := [0.94, 1.08, 1.2, 1.02, 0.9]
+var wow := 0.0
+var nap := 0.0
 
 
 func build() -> void:
@@ -21,6 +23,7 @@ func build() -> void:
 		for i in 26:
 			var x := -1100 + i * 90.0
 			c.draw_line(Vector2(x, -200 + (i % 5) * 12), Vector2(x + 44, -200 + (i % 5) * 12), Color(0.95, 0.96, 0.85, 0.5), 2.5))
+	layer(0.79, _lava, 3)
 	layer(0.78, func(c: Layer) -> void:
 		# Volcán dormido
 		round_form(c, [Vector2(-1000, 500), Vector2(-860, -190), Vector2(-560, -330), Vector2(-430, -392), Vector2(-330, -372), Vector2(-250, -392), Vector2(-90, -290), Vector2(200, -180), Vector2(460, 500)], Color("a8a680"), 0)
@@ -79,7 +82,18 @@ func _eyes(c: Layer) -> void:
 		var s: float = SIZES[i]
 		for q: float in [-1.0, 1.0]:
 			var at := Vector2(SPOTS[i], -52) + Vector2(q * 25, -195) * s
-			if (clock + i * 97) % 340 < 12:
+			var o := Vector2(SPOTS[i], -52)
+			if q > 0.0:
+				# Con un buen combo se quedan con la boca abierta y las cejas arriba
+				if wow > 0.05:
+					Ink.disc(c, o + Vector2(0, -134) * s, Vector2(15, 4 + 15 * wow) * s, Color("574c44"))
+					for b: float in [-1.0, 1.0]: c.draw_line(o + Vector2(b * 12, -216 - 9 * wow) * s, o + Vector2(b * 40, -218 - 15 * wow) * s, Color("d0c6b0"), 8.0 * s)
+				elif nap > 0.5:
+					# Se aburren y se duermen
+					for z in 3:
+						var u := fposmod(clock * 0.008 + z / 3.0 + i * 0.2, 1.0)
+						Ink.text_center(c, o + Vector2(50 + 34 * u, -262 - 80 * u) * s, "Z", int(16 + 14 * u), Color(0.35, 0.31, 0.27, sin(u * PI)), 0)
+			if nap > 0.5 or (clock + i * 97) % 340 < 12 and wow < 0.05:
 				c.draw_line(at + Vector2(-13, 2) * s, at + Vector2(13, 2) * s, Color("8f8570"), 4.0)
 				continue
 			Ink.disc(c, at, Vector2(15, 9) * s, Color("f3ecd8"))
@@ -113,3 +127,26 @@ func _grass(c: Layer) -> void:
 		for k in 4:
 			var o := (k - 1.5) * 8.0
 			c.draw_line(Vector2(x + o, y), Vector2(x + o * 1.7 + lean, y - h * (1.0 - absf(k - 1.5) * 0.18)), Color("8c8f50") if k % 2 else Color("a5a660"), 4.5)
+
+
+## El volcán no estaba tan dormido.
+func _lava(c: Layer) -> void:
+	if party == 0 or party > 260: return
+	var u := minf(1.0, party / 14.0) * clampf((260.0 - party) / 60.0, 0.0, 1.0)
+	glow(c, Vector2(-340, -400), Vector2(190, 120) * u, Color(1.0, 0.62, 0.34, 0.7))
+	for i in 9:
+		var t := fposmod(party * 0.018 + i / 9.0, 1.0)
+		Ink.disc(c, Vector2(-340 + (Ink.noise(i * 3) - 0.5) * 190 * t, -372 - 230 * t), Vector2(24, 20) * (0.5 + 1.5 * t) * u, Color(0.52, 0.47, 0.44, 0.75 * (1.0 - t)))
+	for i in 8:
+		var t := fposmod(party * 0.03 + i / 8.0, 1.0)
+		var vx := (Ink.noise(i * 7) - 0.5) * 420.0
+		Ink.disc(c, Vector2(-340 + vx * t, -380 - 420 * t + 430 * t * t), Vector2(8, 8) * u, Color("f0883e"))
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "round_end": Sfx.play("quake", 0.7, -9.0)
+
+
+func _alive() -> void:
+	wow = move_toward(wow, 1.0 if thrill > 0.45 or (party > 0 and party < 150) else 0.0, 0.12)
+	nap = move_toward(nap, 1.0 if dull > BORED else 0.0, 0.05)

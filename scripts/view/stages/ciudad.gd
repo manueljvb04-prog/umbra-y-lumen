@@ -2,6 +2,10 @@ extends Stage
 ## Metrópolis Voltaica: la casa de Voltia. El futuro tal como lo imaginaban en 1930.
 
 
+var coming := 700                # frames que faltan para el próximo expreso
+var rail := 9999.0               # por dónde va
+
+
 func build() -> void:
 	haze = Color("a9bcd2")
 	layer(0.97, func(c: Layer) -> void:
@@ -17,6 +21,7 @@ func build() -> void:
 	layer(0.4, _near)
 	layer(0.4, _neon, 4)
 	layer(0.4, _train, 0, 7.0, 2600.0)
+	layer(0.18, _express, 1)
 	layer(0.0, _terrace)
 	layer(0.0, _pulse, 3)
 
@@ -92,7 +97,11 @@ func _neon(c: Layer) -> void:
 		if on:
 			glow(c, at + Vector2(0, -10), Vector2(140, 80), Color(col, 0.4))
 			c.draw_rect(Rect2(at.x - w / 2 + 5, at.y - 29, w - 10, 38), col, false, 2.5)
-		Ink.text_center(c, at + Vector2(0, 2), signs[i][1], 30, col if on else Color("56698a"), 0)
+		var word: String = signs[i][1]
+		if party > 0 and victor >= 0 and game:
+			# Los rótulos se ponen de parte de quien gana
+			word = ["¡BRAVO!", "GANA", _short(game.fighters[victor].origin.key), "¡OLÉ!"][i]
+		_fit_sign(c, at + Vector2(0, 2), word, col if on else Color("56698a"), 0)
 
 
 func _train(c: Layer) -> void:
@@ -144,3 +153,50 @@ func _pulse(c: Layer) -> void:
 		if (clock / 3 + int(s) * 7) % 16 < 6:
 			var a := Ink.noise(clock / 9 + int(s) * 5) * TAU
 			Ink.bolt(c, at + Vector2.from_angle(a) * 30, at + Vector2.from_angle(a) * 92, 11.0, clock / 3, 3.5, Color("d8efff"), false)
+
+
+func _short(key: String) -> String:
+	return (Prensa.NAME[key] as String).get_slice(" ", 1).to_upper()
+
+
+func _fit_sign(c: CanvasItem, at: Vector2, word: String, col: Color, outline: int) -> void:
+	var w := Ink.display().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	Ink.text_center(c, at, word, 30 if w < 132.0 else int(30 * 132.0 / w), col, outline)
+
+
+## El expreso: pasa justo detrás de la barandilla y hace temblar la terraza.
+func _express(c: Layer) -> void:
+	if rail > 5600.0: return
+	var y := -150.0
+	for k in 7:
+		var x := rail - 1900.0 - k * 330.0
+		if absf(x + c.position.x) > 1500.0: continue
+		var col := Color("b9666a") if k == 0 else Color("a9b7c6")
+		if k == 0: round_form(c, [Vector2(x - 158, y + 74), Vector2(x - 158, y - 62), Vector2(x + 60, y - 62), Vector2(x + 130, y - 30), Vector2(x + 172, y + 30), Vector2(x + 168, y + 74)], col, 4, 0.35)
+		else: box(c, x - 158, y - 62, 316, 136, col, 4, 0.35)
+		c.draw_rect(Rect2(x - 156, y + 20, 312, 10), Color("e8cf8a"))
+		for w in 4:
+			var at := Vector2(x - 142 + w * 66, y - 46)
+			c.draw_rect(Rect2(at, Vector2(50, 50)), Color("ffeeb8"))
+			# Pasajeros pegados al cristal
+			if Ink.noise(k * 7 + w) > 0.25:
+				Ink.disc(c, at + Vector2(25, 26), Vector2(11, 13), Color("8a6f66"))
+				Ink.disc(c, at + Vector2(25, 50), Vector2(19, 12), Color("8a6f66"))
+				c.draw_rect(Rect2(at + Vector2(0, 50), Vector2(50, 12)), col)
+				if (k + w) % 3 == 0: c.draw_line(at + Vector2(38, 44), at + Vector2(42, 16 + 5 * sin(clock * 0.5)), Color("8a6f66"), 6.0)
+		c.draw_rect(Rect2(x - 170, y + 60, 12, 12), Color("56698a"))
+
+
+func _on(e: Dictionary) -> void:
+	if e.type in ["super_flash", "round_end"] and rail > 5600.0: coming = mini(coming, 26)
+
+
+func _alive() -> void:
+	if rail <= 5600.0:
+		rail += 34.0
+		return
+	coming -= 1
+	if coming <= 0 and not Acceso.still():
+		coming = 1300 + randi() % 700
+		rail = 0.0
+		if game: Sfx.play("train", 1.0, -8.0)

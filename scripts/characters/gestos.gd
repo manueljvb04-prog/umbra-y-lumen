@@ -86,6 +86,19 @@ static func add(c: CharacterData) -> void:
 			# Baraja sin mirar
 			var mix_ := {"hf": Vector2(36, 12), "hb": Vector2(40, 34), "sw": -40.0, "fan": 0.3}
 			idle = [[12, mix_], [20, Anims.full(mix_, {"hb": Vector2(40, 6)})], [28, mix_], [36, Anims.full(mix_, {"hb": Vector2(40, 6)})], [44, mix_], [52, Anims.full(mix_, {"hb": Vector2(40, 6)})], [74, {}]]
+		"misiva":
+			# Se cuadra, saluda a la visera y reparte cartas al público
+			var salute := {"hb": Vector2(34, -46), "head": -6.0, "lean": -6.0, "hip": hip + Vector2(0, -6), "ff": Vector2(14, 0), "fb": Vector2(-14, 0), "face": "happy"}
+			var throw_ := {"hb": Vector2(60, -62), "hf": Vector2(-34, -30), "sw": -120.0, "lean": -12.0, "head": -12.0, "face": "shout"}
+			win = [salute, Anims.full(salute, {"sq": Vector2(1.02, 0.98)}), throw_, Anims.full(throw_, {"hb": Vector2(40, -78), "hip": hip + Vector2(0, -8), "sq": Vector2(0.96, 1.05)})]
+			beat = 18
+			# «Firme aquí»: enseña el papel y da golpecitos con el dedo
+			var sign_ := {"hf": Vector2(56, 2), "sw": 82.0, "hb": Vector2(66, -10), "lean": 8.0, "head": 4.0}
+			tease = [[10, sign_], [18, Anims.full(sign_, {"hb": Vector2(72, 4)})], [26, sign_], [34, Anims.full(sign_, {"hb": Vector2(72, 4), "face": "shout"})], [46, sign_]]
+			# Mira la hora y rebusca en la bolsa
+			var look := {"hb": Vector2(34, -20), "head": 14.0, "lean": 6.0, "face": "calm"}
+			var dig := {"hf": Vector2(40, 10), "hb": Vector2(44, 34), "sw": 84.0, "head": 20.0, "lean": 14.0, "face": "calm"}
+			idle = [[12, look], [26, look], [38, dig], [46, Anims.full(dig, {"hb": Vector2(48, 24)})], [54, dig], [62, Anims.full(dig, {"hb": Vector2(48, 24)})], [76, {"hb": Vector2(46, -40), "head": -6.0, "face": "happy"}]]
 		"lumen", "umbra":
 			var bow := {"lean": 40.0, "head": 12.0, "hf": Vector2(-44, 20), "hb": Vector2(60, 16), "hip": hip + Vector2(-6, 8), "face": "happy"}
 			var arms := {"hf": Vector2(-60, -50), "hb": Vector2(70, -56), "lean": -10.0, "head": -10.0, "face": "shout"}

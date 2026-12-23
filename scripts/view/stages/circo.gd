@@ -67,7 +67,10 @@ func _crowd(c: Layer) -> void:
 			var x := -1110.0 + i * 92.0 + (46.0 if r % 2 else 0.0)
 			var s := Ink.noise(i * 7 + r * 31)
 			var hop := absf(sin(t * 0.5 + (PI * 0.5 if (i + r) % 2 else 0.0))) * (4.0 + 7.0 * s)
-			var at := Vector2(x, y - 20 - hop)
+			# Con los combos se ponen en pie, cada uno cuando le parece
+			var stand := clampf(maxf(thrill, 1.0 if party > 0 else 0.0) * 2.0 - s, 0.0, 1.0)
+			var at := Vector2(x, y - 20 - hop * (1.0 + stand) - 26.0 * stand)
+			if stand > 0.05: c.draw_rect(Rect2(x - 27, at.y + 40, 54, 40 * stand), col)
 			# Hombros anchos y cuello: que parezcan personas
 			Ink.disc(c, at + Vector2(0, 38), Vector2(36, 25), col)
 			c.draw_rect(Rect2(at.x - 6, at.y + 6, 12, 14), col)
@@ -76,8 +79,8 @@ func _crowd(c: Layer) -> void:
 			if s > 0.66:
 				c.draw_rect(Rect2(at.x - 11, at.y - 34, 22, 24), col)
 				c.draw_rect(Rect2(at.x - 19, at.y - 13, 38, 5), col)
-			elif s < 0.3:
-				var up := -30.0 if (int(beat() / 4.0) + i) % 3 == 0 else 8.0
+			if s < 0.3 or stand > 0.6:
+				var up := -30.0 if stand > 0.6 or (int(beat() / 4.0) + i) % 3 == 0 else 8.0
 				for q: float in [-1.0, 1.0]: c.draw_line(at + Vector2(q * 26, 32), at + Vector2(q * 32, up), col, 9.0)
 	glow(c, Vector2(0, -40), Vector2(1400, 120), Color(1.0, 0.85, 0.65, 0.5))
 
@@ -156,3 +159,13 @@ func _confetti(c: Layer) -> void:
 		var x := -1050.0 + i * 82.0 + sin(clock * 0.03 + i) * 22.0
 		var y := fposmod(clock * (0.9 + 0.5 * Ink.noise(i)) + i * 97.0, 620.0) - 600.0
 		c.draw_line(Vector2(x, y), Vector2(x, y) + Vector2.from_angle(clock * 0.06 + i) * 8.0, Color(cols[i % 4], 0.75), 5.0)
+
+
+func _on(e: Dictionary) -> void:
+	if e.type == "round_end":
+		# Sombreros al aire
+		for i in 14: toss({"kind": "hat", "pos": Vector2(randf_range(-900, 900), -220), "vel": Vector2(randf_range(-2, 2), randf_range(-13, -8)), "grav": 0.3, "life": 70, "size": randf_range(10, 14), "col": Color("6a4042")})
+
+
+func _alive() -> void:
+	heckle(-230.0)
