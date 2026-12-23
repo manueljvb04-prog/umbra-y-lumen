@@ -35,6 +35,7 @@ var play: ReplayHud              # solo al ver una repetición
 var finale := 0                  # frames del cierre de película; 0 = no hay
 var killer := ""                 # con qué se ha dado el último K.O.
 var trial_wait := 0              # frames hasta recolocar en los retos
+var tower := {}                  # piso de la Torre, si toca
 var forced: Array = [-1, -1]     # entradas inyectadas (pruebas)
 
 
@@ -48,11 +49,13 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 		game.boss = true
 		game.need = 1
 	cast = [p1, p2]
+	game.tower = tower
 	if mode in ["cpu", "versus", "online"]: cron = Cronica.new()
 	if mode in ["cpu", "versus"]:
 		tape = Grabacion.new()
 		tape.info = {"a": p1, "b": p2, "tints": tints.duplicate(), "place": place, "grand": game.grand, "chaos": game.chaos, "seed": game.chaos_seed, "people": 2 if mode == "versus" else 1,
 			"when": Time.get_datetime_string_from_system(false, true).left(16), "print": Grabacion.rules_print(), "fav": false}
+		if not tower.is_empty(): tape.info.tower = tower.duplicate(true)
 	game.setup(a, b, mode == "training")
 	entrance = Entrance.new(self)
 	set_place(place)
@@ -244,7 +247,7 @@ func _camera(snap: bool) -> void:
 	var top := minf(a.pos.y, b.pos.y)
 	var y := -238.0 / zoom + minf(0.0, top + 150.0) * (0.96 if game.on("luna") else 0.72)
 	var goal := Vector2(x, y)
-	cam.position = goal if snap else cam.position.lerp(goal, 0.16)
+	cam.position = goal if snap else cam.position.lerp(goal, 0.16 if not Acceso.soft() else 0.4)      # en suave, sin que la pelea dé tirones
 	cam.zoom = Vector2.ONE * zoom
 	shake *= 0.86
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * Acceso.shake()
@@ -253,7 +256,7 @@ func _camera(snap: bool) -> void:
 func _event(e: Dictionary) -> void:
 	if e.type == "hit" and e.ko:
 		killer = e.by
-	if e.type == "round_end" and e.how == "ko" and mode in ["cpu", "versus", "replay"] and game.match_winner >= 0 and (killer.begins_with("super") or (game.boss and e.winner == 0)):
+	if e.type == "round_end" and e.how == "ko" and mode in ["cpu", "versus", "replay"] and game.match_winner >= 0 and (killer.begins_with("super") or (game.boss and e.winner == 0)) and (tower.is_empty() or tower.kind != ""):
 		finale = 1
 	if training:
 		training.on_hit(e)
@@ -300,6 +303,10 @@ func _event(e: Dictionary) -> void:
 			elif e.kind == "parade":
 				for i in 5:
 					Sfx.play("bones", 0.9 + 0.12 * (i % 3), -3.0, 0.1 + i * 0.42)
+		"perk":
+			Sfx.play({"as": "zap_luck", "saludo": "huge", "red": "boing"}[e.id])
+			if e.id == "red": Sfx.play("bell", 1.2)
+			shake = maxf(shake, 9.0)
 		"cut": Sfx.play("cut", randf_range(0.95, 1.05), -2.0)
 		"boss_down":
 			shake = 18.0
@@ -324,7 +331,7 @@ func _event(e: Dictionary) -> void:
 			if e.rule == "cambio":
 				for i in 2: _reform(i)
 		"round_start":
-			stage.modulate = Color.WHITE
+			stage.modulate = Color.WHITE if tower.is_empty() else _air()
 			# Asalto nuevo: el Proyeccionista vuelve a su primer acto
 			for i in views.size():
 				if views[i].puppet.key != game.fighters[i].data.key:
@@ -378,13 +385,14 @@ func _event(e: Dictionary) -> void:
 			if e.sound in ["light", "slash", "heavy", "huge", "whip", "chain"]:
 				Sfx.play(e.sound, randf_range(0.94, 1.06), -6.0)
 		"move":
-			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai", "pluck", "order_doll", "gala", "cut", "card", "dice", "shuffle", "slots"] or (e.sound == "whip" and not game.fighters[e.fighter].move.hits.size() > 0):
+			if e.sound in ["cast_light", "cast_dark", "cast_water", "net", "cast_volt", "blink", "cast_earth", "quake", "cast_soul", "order", "cast_fire", "trapeze", "cannon", "sway", "kiai", "pluck", "order_doll", "gala", "cut", "card", "dice", "shuffle", "slots"] or (e.sound == "whip" and _move_of(e.fighter, e.id) and _move_of(e.fighter, e.id).hits.is_empty()):
 				Sfx.play(e.sound, randf_range(0.97, 1.03), -4.0)
 			if e.sound == "blink":
 				fx.handle({"type": "blink", "pos": e.pos + Vector2(0, -95), "dir": game.fighters[e.fighter].facing * game.fighters[e.fighter].move_dir})
 		"super_flash":
 			Sfx.play("super")
-			var snd: String = game.fighters[e.fighter].move.sound
+			var mv: Move = game.fighters[e.fighter].move
+			var snd: String = mv.sound if mv else ""      # le han podido cortar en este mismo frame
 			Sfx.play(snd, 1.0, 0.0, 0.62)
 			views[e.fighter].flash(Color.WHITE)
 		"ink_cancel":
@@ -419,6 +427,12 @@ func _event(e: Dictionary) -> void:
 
 
 ## Luz del escenario según las reglas que mandan.
+## La ficha de un golpe por su nombre. Cuando llega el aviso, quien lo daba puede haber
+## recibido otro y ya no estar en él.
+func _move_of(i: int, id: String) -> Move:
+	return game.fighters[i].data.moves.get(id)
+
+
 func _air() -> Color:
 	var c := Color.WHITE
 	for r: String in game.rules:
@@ -504,11 +518,13 @@ func _note(events: Array) -> void:
 	var people := [cpus[0] == null, cpus[1] == null]
 	for e: Dictionary in events:
 		if tape and e.type == "round_start": tape.marks.append(maxi(0, tape.ticks - 1))
-		if mode in ["cpu", "versus"]: Trofeos.watch(cron, game, e, people)
+		if mode in ["cpu", "versus"] and tower.is_empty(): Trofeos.watch(cron, game, e, people)
 		if e.type == "match_end" and tape:
-			Trofeos.finish(cron, e.winner, people, cast)
+			# En la Torre las mejoras harían trampa, y solo se graba la caída
+			if tower.is_empty(): Trofeos.finish(cron, e.winner, people, cast)
+			else: Trofeos.climb(cron)
 			tape.info.winner = e.winner
-			tape.save()
+			if tower.is_empty() or e.winner != 0: tape.save()
 			tape = null
 
 

@@ -1186,7 +1186,7 @@ func _club(p: Dictionary, t: int) -> void:
 	Ink.dot(c, Vector2(-15, 0), 3.5, pal.trim)
 	# La llama siempre sube, gire como gire la maza
 	c.draw_set_transform_matrix(_x * Transform2D(0.0, _flame_at(p, L)))
-	Ink.flame(c, Vector2(0, 8), 14.0, 40.0, t / 3, pal.hair, pal.gem, 4.5)
+	Ink.flame(c, Vector2(0, 8), 14.0, 40.0, Acceso.tick(t, 3), pal.hair, pal.gem, 4.5)
 
 
 func _flame_at(p: Dictionary, L: float) -> Vector2:
@@ -1198,7 +1198,7 @@ func _head_fire(face: String, t: int) -> void:
 	var skin: Color = pal.skin
 	# Llamas de atrás hacia delante
 	for q: Array in [[Vector2(-26, 2), 13.0, 40.0, 0], [Vector2(-18, -14), 16.0, 52.0, 1], [Vector2(14, -20), 14.0, 44.0, 2], [Vector2(-2, -18), 18.0, 66.0, 3]]:
-		Ink.flame(c, q[0], q[1], q[2], t / 3 + q[3], pal.hair, pal.hair_hi, 5.0, -0.22)
+		Ink.flame(c, q[0], q[1], q[2], Acceso.tick(t, 3) + q[3], pal.hair, pal.hair_hi, 5.0, -0.22)
 	Ink.blob(c, [Vector2(-26, 6), Vector2(-26, -14), Vector2(-10, -28), Vector2(14, -27), Vector2(29, -12), Vector2(29, 8), Vector2(24, 24), Vector2(10, 34), Vector2(-8, 30), Vector2(-20, 20)], skin, 5.0)
 	_soft([Vector2(-21, 6), Vector2(-21, -10), Vector2(-13, -20), Vector2(-14, 2), Vector2(-7, 24), Vector2(-16, 17)], skin.darkened(0.14))
 	# Patilla en punta y oreja con aro
@@ -1429,8 +1429,8 @@ func _torso_volt(t: int) -> void:
 func _baton(ln: float, t: int) -> void:
 	var L: float = rig.blade_to
 	if ln > 4.0:
-		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L + ln, 0), 13.0, t / 2, 11.0, pal.glow)
-		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L + ln * 0.8, 0), 20.0, t / 2 + 50, 4.0, pal.gem, false)
+		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L + ln, 0), 13.0, Acceso.tick(t, 2), 11.0, pal.glow)
+		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L + ln * 0.8, 0), 20.0, Acceso.tick(t, 2) + 50, 4.0, pal.gem, false)
 	c.draw_line(Vector2(-18, 0), Vector2(L - 8, 0), Ink.INK, 13.0)
 	c.draw_line(Vector2(-16, 0), Vector2(16, 0), pal.cloth_hi, 6.0)
 	c.draw_line(Vector2(18, 0), Vector2(L - 10, 0), pal.steel, 6.0)
@@ -1442,7 +1442,7 @@ func _baton(ln: float, t: int) -> void:
 	Ink.dot(c, Vector2(L - 7, -3), 3.5, Color.WHITE)
 	if t % 14 < 6:
 		var a := noise_angle(t / 14)
-		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L - 4, 0) + Vector2.from_angle(a) * 27.0, 6.0, t / 3, 3.0, pal.gem, false)
+		Ink.bolt(c, Vector2(L - 4, 0), Vector2(L - 4, 0) + Vector2.from_angle(a) * 27.0, 6.0, Acceso.tick(t, 3), 3.0, pal.gem, false)
 
 
 static func noise_angle(i: int) -> float:
@@ -1753,7 +1753,7 @@ func _head_volt(face: String, t: int) -> void:
 		c.draw_line(q + Vector2(-6, -1), q + Vector2(6, 2), pal.trim, 2.8)
 	Ink.ellipse(c, tip, Vector2(7, 7), pal.glow, 4.0)
 	if t % 22 < 7:
-		Ink.bolt(c, tip, tip + Vector2.from_angle(noise_angle(t / 22 + 9)) * 26.0, 6.0, t / 3, 3.0, pal.gem, false)
+		Ink.bolt(c, tip, tip + Vector2.from_angle(noise_angle(t / 22 + 9)) * 26.0, 6.0, Acceso.tick(t, 3), 3.0, pal.gem, false)
 
 
 ## Cabeza en radiografía: calavera sobre negro con lo que distingue a cada uno.

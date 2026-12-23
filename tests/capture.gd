@@ -10,6 +10,9 @@ var place := "sala"
 
 
 func _ready() -> void:
+	# Sin robar el foco ni taparle la pantalla a nadie
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+	DisplayServer.window_set_position(Vector2i(-4000, 200))
 	Prefs.enabled = false
 	var a := OS.get_cmdline_user_args()
 	out = a[1]
@@ -20,6 +23,11 @@ func _ready() -> void:
 		await sheet(what.get_slice(":", 1))
 	else:
 		await call(what)
+	# Fuera las portadas y repeticiones de mentira
+	for dir: String in [Grabacion.folder(), Hemeroteca.folder()]:
+		if dir.begins_with("user://") or not DirAccess.dir_exists_absolute(dir): continue
+		for f in DirAccess.get_files_at(dir): DirAccess.remove_absolute(dir.path_join(f))
+		DirAccess.remove_absolute(dir)
 	get_tree().quit()
 
 
@@ -1219,6 +1227,7 @@ func tramas() -> void:
 func flashes(only := -1) -> void:
 	# [personaje, golpe, tinta, rival]
 	var shows := [["voltia", "super"], ["voltia", "236H"], ["aurelio", "super"], ["morvane", "super"], ["fortuna", "super"], ["flambe", "super"], ["lumen", "super"], ["salitre", "super"], ["toki", "super"], ["osario", "super"], ["kaze", "super"], ["filomena", "super"], ["lumen", "U"], ["lumen", "623H"], ["aurelio", ""], ["demo", ""]]
+	if OS.get_cmdline_user_args().size() > 2: shows = shows.filter(func(q: Array) -> bool: return q[0] in OS.get_cmdline_user_args())
 	place = "sala"
 	for soft in ([0, 1] if only < 0 else [only]):
 		if soft: Acceso.calm()
@@ -1368,3 +1377,243 @@ func flashes_base() -> void:
 func flashes0() -> void: await flashes(0)
 func flashes1() -> void: await flashes(1)
 
+
+
+## Busca para el vídeo un primer piso movido y de unos seis segundos. Sin gráficos.
+func reparto() -> void:
+	var found: Array = []
+	for who: String in ["aurelio", "voltia", "flambe", "kaze", "fortuna", "salitre"]:
+		for s in 60:
+			seed(s)
+			var t := Torre.start(who, 0)
+			var m := Match.new()
+			m.tower = t.setup()
+			m.setup(CharacterData.load_by_key(who), CharacterData.load_by_key(t.foe.key))
+			var a := CpuPlayer.new(m.fighters[0], 2, s + 1)
+			var b := CpuPlayer.new(m.fighters[1], t.foe.level, s + 501)
+			var used := {}
+			var hits := 0
+			var combo := 0
+			var from := 0
+			while m.phase != Match.Phase.ROUND_END and m.tick_no < 700:
+				m.tick(a.read(), b.read())
+				if m.phase == Match.Phase.FIGHT and from == 0: from = m.tick_no
+				for e in m.take_events():
+					if e.type == "move": used[str(e.fighter) + e.id] = 1
+					if e.type == "hit": hits += 1
+				combo = maxi(combo, m.fighters[1].combo_hits)
+			var secs := (m.tick_no - from) / 60.0
+			if m.phase == Match.Phase.ROUND_END and m.match_winner == 0 and secs > 5.0 and secs < 7.6: found.append([used.size() * 2 + combo * 2 + hits, who, s, t.foe.key, snappedf(secs, 0.1), combo, used.size()])
+	found.sort()
+	found.reverse()
+	for f: Array in found.slice(0, 8): print("REPARTO ", f)
+
+
+## El vídeo: de la portada a la pelea. Uso: --write-movie <archivo.avi> … -- trailer <carpeta> <quién> <semilla>
+func trailer() -> void:
+	var who: String = OS.get_cmdline_user_args()[2]
+	var s := int(OS.get_cmdline_user_args()[3])
+	for k: String in ["general", "efectos"]: Sfx.set_level(k, 10, false)
+	Sfx.set_level("musica", 7, false)
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	var hold := func(n: int) -> void:
+		for i in n: await get_tree().physics_frame
+	var idle := func() -> void:
+		while m.iris.busy(): await get_tree().physics_frame
+	var press := func(b: int) -> void: m.menu.input(b, 0, false, false)
+	await hold.call(62)
+	for i in 4:
+		press.call(Controls.DOWN)
+		await hold.call(11)
+	await hold.call(10)
+	press.call(Controls.L)
+	await hold.call(70)
+	press.call(Controls.L)
+	await idle.call()
+	await hold.call(34)
+	while m.menu.picks[0] != Menu.ROSTER.find(who):
+		press.call(Controls.RIGHT if Menu.ROSTER.find(who) < 6 else (Controls.DOWN if m.menu.picks[0] < 6 else Controls.RIGHT))
+		await hold.call(10)
+	await hold.call(18)
+	seed(s)
+	press.call(Controls.L)
+	await idle.call()
+	await hold.call(88)
+	press.call(Controls.L)
+	await idle.call()
+	var b: Battle = m.battle
+	b.cpus[0] = CpuPlayer.new(b.game.fighters[0], 2, s + 1)
+	b.cpus[1].rng.seed = s + 501
+	while b.game.phase != Match.Phase.ROUND_END: await get_tree().physics_frame
+	print("TRAILER ko en ", b.game.tick_no, " gana ", b.game.match_winner)
+	await hold.call(112)
+	b.game.phase_frame = 214
+	while m.menu.screen != "tower_pick": await get_tree().physics_frame
+	await hold.call(62)
+	press.call(Controls.RIGHT)
+	await hold.call(60)
+
+
+## Pantallas de la Torre con una subida ya avanzada.
+func torre() -> void:
+	seed(12)
+	Sfx.music("")
+	for k: Array in [["salitre", 14], ["kaze", 11], ["aurelio", 9], ["osario", 6]]: Prefs.write("torre", k[0], k[1])
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	m.mode = "tower"
+	var t := Torre.start("salitre", 0)
+	t.perks = {"fuerza": 3, "corazon": 2, "fuego": 1, "caldo": 2, "red": 1, "as": 2, "armadura": 2, "patines": 1, "topo": 1, "erizo": 1}
+	t.beaten = ["kaze", "toki", "aurelio", "voltia", "osario", "flambe", "fortuna", "morvane", "filomena"]
+	t.left = 0.62
+	t.meter = 45.0
+	var show := func(n: int, name_: String) -> void:
+		t.floor_ = n
+		t._meet()
+		m.tower = t
+		m.menu.tower = t
+		m.menu.picks[0] = 2
+		m.menu.open("tower_map")
+		m.menu.climbing = name_ == "tor_1_sube"
+		m.menu.page_age = 38
+		m.menu.visible = true
+		for i in 3: await get_tree().process_frame
+		await snap(name_)
+	await show.call(8, "tor_1_sube")
+	await show.call(10, "tor_2_jefe")
+	await show.call(15, "tor_3_reflejo")
+	t.save()
+	m.menu.open("tower")
+	for i in 3: await get_tree().process_frame
+	await snap("tor_4_portada")
+	t.offers = ["red", "fuerza", "corazon"]
+	t.offers = ["topo", "corazon", "pajita"]
+	m.menu.open("tower_pick")
+	m.menu.page_age = 60
+	m.menu.index = 1
+	for i in 3: await get_tree().process_frame
+	await snap("tor_5_cartas")
+	for id: String in Torre.PERKS: Prefs.write("torre_vistas", id, id not in ["cristal", "rebajas"])
+	m.menu.open("tower_book")
+	for i in 3: await get_tree().process_frame
+	await snap("tor_6_libro")
+	for id: String in ["piso5", "maleta", "combo", "rayo"]: Trofeos.award(id, true)
+	m.menu.open("trophies")
+	for i in 3: await get_tree().process_frame
+	await snap("tor_7_trofeos")
+	m.menu.page = 1
+	for i in 3: await get_tree().process_frame
+	await snap("tor_8_cifras")
+	# Peleas: el gigante del 5 y el reflejo del 15
+	for n: int in [5, 15]:
+		t.floor_ = n
+		t._meet()
+		m._on_menu("tower_go", null)
+		m.iris.finish()
+		m.iris.r = 850.0
+		var b: Battle = m.battle
+		b.set_physics_process(false)
+		b.cpus[0] = CpuPlayer.new(b.game.fighters[0], 2, 9)
+		for i in 100: b.advance()
+		await _shot(b, "tor_9_%d_rotulo" % n)
+		for i in 420: b.advance()
+		await _shot(b, "tor_9_%d" % n)
+	t.record = true
+	m._tower_fall(1)
+	m.menu.page_age = 60
+	for i in 40: await get_tree().process_frame
+	await snap("tor_a_necro")
+
+
+## Busca un combate completo que luzca, sin gráficos. Uso: duelos x <quién> <rival> <semillas>
+func duelos() -> void:
+	var a_ := OS.get_cmdline_user_args()
+	var found: Array = []
+	var t0 := Time.get_ticks_msec()
+	for s in int(a_[4]):
+		if Time.get_ticks_msec() - t0 > 80000: break
+		var m := Match.new()
+		m.grand = true
+		m.setup(CharacterData.load_by_key(a_[2]), CharacterData.load_by_key(a_[3]))
+		var c := [CpuPlayer.new(m.fighters[0], 2, s + 1), CpuPlayer.new(m.fighters[1], 2, s + 9001)]
+		var landed := [{}, {}]
+		var combo := [0, 0]
+		var supers := [0, 0]
+		var killer := ""
+		while m.phase != Match.Phase.MATCH_END and m.tick_no < 4600:
+			m.tick(c[0].read(), c[1].read())
+			for e in m.take_events():
+				if e.type == "hit":
+					landed[1 - e.fighter][e.by] = 1
+					combo[1 - e.fighter] = maxi(combo[1 - e.fighter], e.combo)
+					if e.ko: killer = e.by
+				if e.type == "super_flash": supers[e.fighter] += 1
+		if m.phase != Match.Phase.MATCH_END or m.match_winner < 0: continue
+		var score: int = mini(landed[0].size(), landed[1].size()) * 3 + landed[0].size() * 2 + mini(supers[0], 2) * 4 + mini(supers[1], 2) * 3 + mini(combo[0] + combo[1], 20) + (10 if killer.begins_with("super") else 0) + (6 if m.match_winner == 0 else 0) + (6 if m.round_no == 3 else 0)
+		found.append([score, a_[3], s, "gana %d" % m.match_winner, "asaltos %d" % m.round_no, "%.0fs" % (m.tick_no / 60.0), "combos %s" % [combo], "supers %s" % [supers], "acierta %d y %d" % [landed[0].size(), landed[1].size()], killer])
+	found.sort()
+	found.reverse()
+	for f: Array in found.slice(0, 3): print("DUELO ", f)
+
+
+## Vídeo de un 2 jugadores entero, desde la portada. Los dos los lleva la máquina.
+## Uso: --write-movie <archivo.avi> … -- duelo <carpeta> <quién> <rival> <semilla> <escenario>
+func duelo() -> void:
+	var a_ := OS.get_cmdline_user_args()
+	var s := int(a_[4])
+	for k: String in ["general", "efectos"]: Sfx.set_level(k, 10, false)
+	Sfx.set_level("musica", 7, false)
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	var hold := func(n: int) -> void:
+		for i in n: await get_tree().physics_frame
+	var idle := func() -> void:
+		while m.iris.busy(): await get_tree().physics_frame
+	await hold.call(70)
+	for i in 2:
+		m.menu.input(Controls.DOWN, 0, false, false)
+		await hold.call(16)
+	await hold.call(12)
+	m.menu.input(Controls.L, 0, false, false)
+	await idle.call()
+	await hold.call(40)
+	for p in 2:
+		var want := Menu.ROSTER.find(a_[2 + p])
+		while m.menu.picks[p] != want:
+			var now: int = m.menu.picks[p]
+			var b := Controls.DOWN if now / Menu.PER_ROW != want / Menu.PER_ROW else (Controls.RIGHT if want > now else Controls.LEFT)
+			m.menu.input(b if p == 0 else 0, b if p == 1 else 0, false, false)
+			await hold.call(14)
+		await hold.call(26)
+		m.menu.input(Controls.L if p == 0 else 0, Controls.L if p == 1 else 0, false, false)
+		await hold.call(22)
+	while m.menu.index != Stage.NAMES.keys().find(a_[5]) + 1:
+		m.menu.input(Controls.DOWN, 0, false, false)
+		await hold.call(13)
+	await hold.call(46)
+	m.menu.input(Controls.L, 0, false, false)
+	await idle.call()
+	var bt: Battle = m.battle
+	bt.cpus = [CpuPlayer.new(bt.game.fighters[0], 2, s + 1), CpuPlayer.new(bt.game.fighters[1], 2, s + 9001)]
+	while not bt.over: await get_tree().physics_frame
+	print("DUELO gana ", bt.game.match_winner, " en ", bt.game.tick_no, " con ", bt.killer)
+	await hold.call(210)
+
+
+func exhibicion() -> void:
+	var m: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	m.iris.r = 850.0
+	seed(4)
+	m.idle = m.BORED
+	while m.battle == null: await get_tree().physics_frame
+	for i in 170: await get_tree().physics_frame
+	await snap("exh_0")
+	for i in 760:
+		await get_tree().physics_frame
+		m.stirred = false
+		if m.battle == null: return print("EXH se acabó en ", i)
+	await snap("exh_1")
+	print("EXH sigue: ", m.battle.game.tick_no, " vida ", m.battle.game.fighters[0].hp, " y ", m.battle.game.fighters[1].hp)

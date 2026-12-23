@@ -111,6 +111,7 @@ Para hacer cargable un golpe: `hold` en `move.gd` y las versiones `id+` e `id++`
 | Pantalla de escenarios | `scripts/ui/menu.gd` y la miniatura en `scripts/ui/preview.gd` |
 | Tutorial | `scripts/core/ensayo.gd` (lecciones) y `scripts/ui/ensayo_hud.gd` |
 | Periódico | `scripts/characters/prensa.gd` (textos), `scripts/core/cronica.gd` (datos) y `scripts/ui/periodico.gd` |
+| Torre infinita | `scripts/core/torre.gd` (mejoras y dificultad), `scripts/ui/torre_ui.gd` y `scripts/ui/iconos.gd` |
 | Hemeroteca e historias | `scripts/core/hemeroteca.gd` y `scripts/characters/historias.gd` (las 33 escenas) |
 | Trofeos y repeticiones | `scripts/core/trofeos.gd`, `scripts/core/grabacion.gd` y `scripts/ui/replay_hud.gd` |
 | Modo Caos | `scripts/core/caos.gd` (reglas) y `scripts/ui/ruleta.gd` (ruleta y dibujos) |

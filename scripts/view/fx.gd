@@ -4,6 +4,7 @@ extends Node2D
 
 var game: Match
 var clock := 0
+var lit := [-99, -99]            # último fogonazo de golpe sobre cada uno
 var wob := 0.0                   # reloj de las ondulaciones
 var parts: Array[Dictionary] = []
 var show_boxes := false
@@ -20,10 +21,13 @@ func add(d: Dictionary) -> void:
 func handle(e: Dictionary) -> void:
 	match e.type:
 		"hit":
+			# En suave, una ráfaga de golpes no enciende un fogonazo por golpe
+			var again: bool = Acceso.soft() and clock - int(lit[e.fighter]) < 26
+			if not again: lit[e.fighter] = clock
 			var big: float = 34.0 + e.level * 11.0
 			var col := _elem(e.element)
-			add({"kind": "burst", "pos": e.pos, "size": big, "col": col, "life": 13, "rot": randf() * TAU})
-			add({"kind": "streak", "pos": e.pos, "size": big * 1.9, "col": col, "life": 10, "rot": (0.0 if e.dir > 0 else PI)})
+			if not again: add({"kind": "burst", "pos": e.pos, "size": big, "col": col, "life": 13, "rot": randf() * TAU})
+			if not again: add({"kind": "streak", "pos": e.pos, "size": big * 1.9, "col": col, "life": 10, "rot": (0.0 if e.dir > 0 else PI)})
 			for i in 4 + e.level * 2:
 				var a := randf_range(-1.1, 1.1) + (0.0 if e.dir > 0 else PI)
 				add({"kind": {"dark": "shadow", "light": "spark4", "volt": "zig", "earth": "chunk", "soul": "wisp", "fire": "tongue", "petal": "petal", "wood": "chunk", "luck": "chip"}.get(e.element, "drop"), "pos": e.pos,
@@ -980,37 +984,45 @@ func _firework(p: Projectile, fade: float) -> void:
 # --- Los muertos de Osario ---------------------------------------------------
 
 const BONE := Color("efe8d2")
+# El desfile pasa por encima de todos: en suave va translúcido y en tonos medios, sin blanco contra negro
+var bone_ := BONE
+var line_ := Ink.INK
+
+
+func _bead(at: Vector2, r: Vector2, w: float) -> void:
+	Ink.disc(self, at, r + Vector2(w, w) * 0.5, line_)
+	Ink.disc(self, at, r - Vector2(w, w) * 0.5, bone_)
 
 
 func _bone(a: Vector2, b: Vector2, w := 6.0) -> void:
-	draw_line(a, b, Ink.INK, w + 6.0)
-	for q: Vector2 in [a, b]: Ink.dot(self, q, w * 0.5 + 4.0, Ink.INK)
-	draw_line(a, b, BONE, w)
-	for q: Vector2 in [a, b]: Ink.dot(self, q, w * 0.5 + 1.0, BONE)
+	draw_line(a, b, line_, w + 6.0)
+	for q: Vector2 in [a, b]: Ink.dot(self, q, w * 0.5 + 4.0, line_)
+	draw_line(a, b, bone_, w)
+	for q: Vector2 in [a, b]: Ink.dot(self, q, w * 0.5 + 1.0, bone_)
 
 
 ## Calavera de goma con ojos de tarta. "open" abre la mandíbula.
 func _skull(at: Vector2, s: float, open: float, look := Vector2(2, 1)) -> void:
-	Ink.ellipse(self, at + Vector2(6, 21 + open * 9.0) * s, Vector2(13, 9) * s, BONE, 5.0)
-	Ink.ellipse(self, at, Vector2(26, 24) * s, BONE, 5.5)
-	draw_rect(Rect2(at + Vector2(-5, 14) * s, Vector2(24, 9) * s), BONE)
+	_bead(at + Vector2(6, 21 + open * 9.0) * s, Vector2(13, 9) * s, 5.0)
+	_bead(at, Vector2(26, 24) * s, 5.5)
+	draw_rect(Rect2(at + Vector2(-5, 14) * s, Vector2(24, 9) * s), bone_)
 	for e: Array in [[Vector2(1, -1), 8.0], [Vector2(18, -1), 6.5]]:
-		Ink.disc(self, at + e[0] * s, Vector2(e[1], 10.0) * s, Ink.INK)
+		Ink.disc(self, at + e[0] * s, Vector2(e[1], 10.0) * s, line_)
 		Ink.dot(self, at + (e[0] + look) * s, 3.4 * s, _elem("soul").lightened(0.35))
-	Ink.disc(self, at + Vector2(11, 12) * s, Vector2(2.6, 3.6) * s, Ink.INK)
+	Ink.disc(self, at + Vector2(11, 12) * s, Vector2(2.6, 3.6) * s, line_)
 	for k in 4:
-		draw_line(at + Vector2(-2 + k * 6, 17) * s, at + Vector2(-2 + k * 6, 24) * s, Ink.INK, 2.4)
+		draw_line(at + Vector2(-2 + k * 6, 17) * s, at + Vector2(-2 + k * 6, 24) * s, line_, 2.4)
 
 
 func _ribs(neck: Vector2, hip: Vector2, w: float) -> void:
-	draw_line(neck, hip, Ink.INK, 13.0)
-	draw_line(neck, hip, BONE, 6.5)
+	draw_line(neck, hip, line_, 13.0)
+	draw_line(neck, hip, bone_, 6.5)
 	var n := (hip - neck).normalized().orthogonal()
 	for k in 3:
 		var q := neck.lerp(hip, 0.16 + k * 0.23)
 		var r := w * (1.0 - k * 0.16)
-		draw_line(q - n * r, q + n * r, Ink.INK, 11.0)
-		draw_line(q - n * r, q + n * r, BONE, 5.5)
+		draw_line(q - n * r, q + n * r, line_, 11.0)
+		draw_line(q - n * r, q + n * r, bone_, 5.5)
 
 
 ## Ánima en Pena: sábana de luz con un grillete roto y la cadena aún enganchada a Osario.
@@ -1126,6 +1138,9 @@ func _parade(p: Projectile, fade: float) -> void:
 		return
 	var glow: Color = glows[p.owner.index]
 	draw_set_transform(p.pos, 0.0, Vector2(p.facing, 1))
+	if Acceso.soft():
+		bone_ = Color("a39c88", 0.5)
+		line_ = Color("5d574d", 0.5)
 	Ink.disc(self, Vector2(0, 5), Vector2(190, 13), Color(glow, 0.35 * grow))
 	for i in 4:
 		var t := wob * 0.24 + i * PI * 0.5
@@ -1147,17 +1162,19 @@ func _parade(p: Projectile, fade: float) -> void:
 			var hand := elbow + Vector2(q * 10 + 8, -34.0 * (1.0 if q * sin(t) > 0.0 else -0.7))
 			_bone(neck + Vector2(0, 6), elbow, 5.0)
 			_bone(elbow, hand, 5.0)
-			Ink.ellipse(self, hand, Vector2(8, 8), BONE, 4.0)
+			_bead(hand, Vector2(8, 8), 4.0)
 		_skull(neck + Vector2(-2, -28), 0.86, absf(sin(t * 2.0)))
 		if i == 3:
 			# El que abre la marcha lleva chistera
 			var hat := neck + Vector2(4, -50)
 			Ink.shape(self, PackedVector2Array([hat + Vector2(-16, 0), hat + Vector2(-18, -32), hat + Vector2(16, -34), hat + Vector2(14, 0)]), Color("2b3331"), 5.0)
-			draw_line(hat + Vector2(-27, 1), hat + Vector2(25, 0), Ink.INK, 11.0)
+			draw_line(hat + Vector2(-27, 1), hat + Vector2(25, 0), line_, 11.0)
 			draw_line(hat + Vector2(-15, -7), hat + Vector2(13, -8), glow, 5.0)
 	draw_set_transform(Vector2.ZERO)
 	if clock % 3 == 0 and p.dying == 0:
 		add({"kind": "wisp", "pos": p.pos + Vector2(randf_range(-160, 160), -6), "vel": Vector2(0, -randf_range(2, 6)), "size": randf_range(7, 13), "life": 20, "col": glow})
+	bone_ = BONE
+	line_ = Ink.INK
 
 
 ## Tormenta Perfecta: una nube con muy mal genio descarga sobre el rival.

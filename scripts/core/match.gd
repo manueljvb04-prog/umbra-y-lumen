@@ -42,6 +42,7 @@ var rules: Array = []            # las que ya mandan
 var giant := 0                   # a quién le toca crecer
 var swapped := false             # cada uno lleva el personaje del otro
 var own: Array = []              # la ficha que eligió cada jugador
+var tower := {}                  # piso de la Torre infinita: ver Torre.setup()
 var locked := false              # sin control: intro y fin de ronda
 var freeze := 0                  # pausa global (super, corte de tinta)
 var freeze_owner := -1
@@ -60,6 +61,10 @@ func setup(a: CharacterData, b: CharacterData, is_training := false) -> void:
 	fighters[1].opp = fighters[0]
 	own = [a, b]
 	if chaos: need = Caos.TO_WIN
+	if not tower.is_empty():
+		need = 1
+		rules = tower.rules
+		for i in 2: Torre.gear(fighters[i], tower.sides[i])
 	start_round()
 
 
@@ -473,7 +478,7 @@ func spawn_projectile(f: Fighter, d: Dictionary) -> void:
 	p.owner = f
 	p.src = f.move.id if f.move else ""
 	p.facing = f.facing
-	p.scale = f.damage_scale
+	p.scale = f.damage_scale * (1.0 + f.perk("eco") / 100.0)
 	var off: Vector2 = d.get("offset", Vector2(90, -120))
 	p.pos = Vector2(f.pos.x + off.x * f.facing * f.size, f.pos.y + off.y)
 	if d.get("track", false):
@@ -567,6 +572,7 @@ func _rounds() -> void:
 				var w := fighters[round_winner]
 				if not w.airborne() and w.state != Fighter.St.KO:
 					w.set_state(Fighter.St.WIN)
+			if not tower.is_empty() and phase_frame > 100 and _wants_skip(): phase_frame = 215
 			if phase_frame >= 215:
 				if match_winner >= 0 or wins[0] >= need or wins[1] >= need:
 					phase = Phase.MATCH_END
@@ -611,6 +617,7 @@ func begin_turn(i: int, keep := 0) -> void:
 
 ## Vida que le queda, de 0 a 1, contando el acto que aún no ha salido.
 func _left(f: Fighter) -> float:
+	if f.full_hp > 0: return float(f.hp + (f.origin.second_hp if f.act == 0 else 0)) / f.full_hp
 	if f.origin.second and f.origin.second_hp > 0:
 		return float(f.hp + (f.origin.second_hp if f.act == 0 else 0)) / (f.origin.hp + f.origin.second_hp)
 	return float(f.hp) / f.data.hp

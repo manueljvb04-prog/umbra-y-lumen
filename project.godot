@@ -23,6 +23,10 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 
+[input_devices]
+
+joypads/ignore_joypad_on_unfocused_application=true
+
 [physics]
 
 common/physics_ticks_per_second=60

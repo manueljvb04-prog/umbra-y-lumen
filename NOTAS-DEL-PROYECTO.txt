@@ -19,7 +19,9 @@ cosas, el estado actual y lo que falta.
 
 2. ESTADO ACTUAL
 ----------------
-Publicado en GitHub: 1.0.0.
+Publicado en GitHub: 1.1.0.
+
+Probado y descartado: voces de balbuceo hechas por ordenador en las historias. No gustaron.
 
 Versiones:
 - 0.1.0  Aurelio y Morvane, CPU, dos jugadores, entrenamiento y online.
@@ -45,6 +47,10 @@ Versiones:
          Historias cruzadas del Arcade (rivales nuevos: Salitre y Fortuna, Voltia y Toki,
          Osario y Kaze) y accesibilidad con aviso de destellos. En la portada, el
          entrenamiento y los retos pasan a APRENDER, y lo demás a EXTRAS.
+- 1.1.0  La Torre infinita (28 mejoras, guardianes, necrológicas y 4 trofeos), modo exhibición,
+         destellos suaves más calmados en Osario y Flambé, y el mando ya no maneja el juego
+         desde otra ventana. No es compatible online con la 1.0.0, y las repeticiones de esa
+         versión no se pueden ver.
 
 
 3. PENDIENTE
@@ -183,14 +189,17 @@ ACCESIBILIDAD (scripts/core/acceso.gd)
   prueba que falla si se cuela uno.
   Medido en la sala blanca con tests/capture.tscn (flashes0 normal, flashes1 suave,
   flashes_base solo movimiento), en destellos por segundo de una zona amplia: el super de
-  Voltia pasa de 15 a 6, el de Aurelio de 13 a 5 y el de Lumen de 12 a 4,5; casi todos los
-  demás bajan también. Siguen altos en suave: Flambé (12, casi igual que en normal; 11 son del
-  propio vuelo y la cámara, sin efectos) y Osario (8,5 de 13,5; sin efectos marca 1, así que
-  es su desfile de esqueletos). Salitre no mejora, pero ya era bajo (2). Un combate normal
-  entre máquinas queda en 7,5 (8 en normal). La norma WCAG 2.3.1 pide no pasar de 3: en suave
-  NO se cumple en la mayoría de los supers. PENDIENTE: Osario y Flambé.
+  Voltia pasa de 15 a 6, el de Aurelio de 13 a 5 y el de Lumen de 12 a 4,5; el de
+  Osario de 13,5 a 6 y el de Flambé de 12,5 a 9,5. El resto queda en 6 o menos. Lo de Flambé es
+  el propio vuelo de los dos cuerpos, no fogonazos: para bajarlo más habría que cambiar el
+  golpe. La norma WCAG 2.3.1 pide no pasar de 3: en suave NO se cumple en la mayoría de los
+  supers. El medidor también cuenta como destello un dibujo con mucho contraste que se mueve.
   Es un medidor casero, no una certificación: no prometer que el juego sea seguro para
   personas con epilepsia fotosensible.
+
+MODO EXHIBICIÓN (Main._show_off)
+  Solo desde la portada, a un asalto y con quien esté desbloqueado. No cuenta para trofeos ni
+  repeticiones ni periódico, y no salta con el movimiento reducido.
 
 EL ENSAYO - Tutorial (scripts/core/ensayo.gd, scripts/ui/ensayo_hud.gd)
   Diez lecciones en el teatro: Don Astilla grita y Filomena se disculpa. Cada una se supera
@@ -202,6 +211,20 @@ EL PERIÓDICO - La Gaceta del Celuloide (scripts/characters/prensa.gd, scripts/u
   Prensa elige entre los dos motivos más llamativos: por los pelos, impecable, con burla, a
   tiempo, premio gordo, cada regla del caos... Todos los textos están en prensa.gd y se pueden
   retocar. Los apodos llevan artículo; evitar adjetivos que tengan que concordar.
+
+TORRE INFINITA (scripts/core/torre.gd, scripts/ui/torre_ui.gd, scripts/ui/iconos.gd)
+  Un combate a un asalto por piso, una sola vida, y la vida y la tinta se arrastran. Al ganar
+  se recupera un 20 % y se elige una de tres mejoras, o un bocadillo que cura el 40 %.
+  Guardianes: gigante en el 5 y el 25, tu reflejo con tus mejoras en el 15 y el 35, y El
+  Proyeccionista cada diez. En los pisos acabados en 3 y en 8 manda una regla del Modo Caos.
+  Los rivales llevan mejoras desde el 6. La subida se guarda sola entre piso y piso.
+  Torre.PERKS tiene el texto y la cifra de cada mejora: al cambiarla cambian los dos. Lo que
+  hace en combate está en Fighter preguntando perk("fuerza").
+  No depende de la dificultad del menú, para que las marcas se puedan comparar.
+  Medido con la máquina en difícil (220 subidas, todos los luchadores): mediana piso 10, una de
+  cada cuatro no pasa del 7, la mejor llegó al 19. Para repetirlo:
+  tests.tscn -- climb <semilla> <subidas> [quién] [-v]
+  Las repeticiones de la Torre solo guardan la caída, con las mejoras que se llevaban.
 
 HEMEROTECA (scripts/core/hemeroteca.gd)
   Guarda sola las 30 últimas portadas en user://portadas, más las recortadas (favoritas).

@@ -9,6 +9,7 @@ var mode := "cpu"
 var last_pair := ["aurelio", "morvane"]
 var last_tints := [0, 0]
 var arcade: Arcade
+var tower: Torre
 var tutor := Training.school()   # la clase de El Ensayo
 var last_tape: Grabacion         # la del último combate
 var after_scene := func() -> void: pass   # qué viene detrás de la escena en marcha
@@ -18,6 +19,9 @@ var fresh := false               # combate recién elegido: toca presentación
 var place := "sala"              # escenario del combate en marcha
 var net := Online.new()
 var training := Training.new()   # opciones y grabación sobreviven al cambio de personaje
+const BORED := 1500              # 25 segundos sin tocar nada en la portada
+var stirred := false             # alguien acaba de pulsar algo
+var idle := 0                    # frames que lleva la portada sola
 var queued: Array = []           # inicio online a la espera de que acabe la transición
 var prev := [0, 0]
 var prev_keys := {}
@@ -96,6 +100,11 @@ func _ready() -> void:
 	net.left.connect(_net_left)
 
 
+## Solo pulsaciones nuevas: un stick con holgura o un gatillo a medias no cuentan.
+func _input(e: InputEvent) -> void:
+	if (e is InputEventKey or e is InputEventJoypadButton or e is InputEventMouseButton) and e.is_pressed() and not e.is_echo(): stirred = true
+
+
 func _edge(k: Key) -> bool:
 	var on := Input.is_physical_key_pressed(k)
 	var e: bool = on and not prev_keys.get(k, false)
@@ -132,6 +141,16 @@ func _physics_process(_d: float) -> void:
 		queued = []
 		iris.go(Vector2(640, 380), start_battle)
 		return
+	var touched: bool = stirred or e[0] | e[1] != 0 or enter or esc
+	stirred = false
+	if mode == "demo" and battle:
+		if touched: _end_show()
+		return
+	idle = idle + 1 if menu.visible and menu.screen == "title" and not touched else 0
+	# Parpadeos y temblores que nadie ha pedido: con el movimiento reducido, no
+	if idle > BORED and not Acceso.still():
+		_show_off()
+		return
 	if menu.visible:
 		menu.input(e[0], e[1], enter, esc)
 	elif battle:
@@ -147,7 +166,7 @@ func _physics_process(_d: float) -> void:
 				menu.training = training
 				menu.picks = [Menu.ROSTER.find(last_pair[0]), Menu.ROSTER.find(last_pair[1])]
 			menu.training = {"trials": school, "tutorial": tutor}.get(mode, training)
-			menu.open({"online": "net_pause", "training": "train", "trials": "trial_pause", "arcade": "arcade_pause", "tutorial": "lesson_pause"}.get(mode, "pause"))
+			menu.open({"online": "net_pause", "training": "train", "trials": "trial_pause", "arcade": "arcade_pause", "tower": "tower_pause", "tutorial": "lesson_pause"}.get(mode, "pause"))
 		elif mode == "trials":
 			_trial_keys(f1, f3, lab)
 		elif mode == "tutorial":
@@ -159,6 +178,27 @@ func _physics_process(_d: float) -> void:
 			_training_keys(f1, f2, f3, lab)
 		elif f1:
 			battle.fx.show_boxes = not battle.fx.show_boxes
+
+
+## Modo exhibición: si nadie toca nada, la máquina echa un combate a un asalto.
+func _show_off() -> void:
+	idle = 0
+	var pool := range(Menu.ROSTER.size()).filter(func(k: int) -> bool: return not menu.shut(k)).map(func(k: int) -> String: return Menu.ROSTER[k])
+	pool.shuffle()
+	mode = "demo"
+	last_pair = [pool[0], pool[1]]
+	last_tints = [0, 0]
+	place = Stage.NAMES.keys()[Menu.ROSTER.find(pool[randi() % 2])]
+	fresh = true
+	iris.go(Vector2(640, 380), start_battle)
+
+
+func _end_show() -> void:
+	iris.go(Vector2(640, 380), func() -> void:
+		_drop_battle()
+		mode = "cpu"
+		Sfx.music("title")
+		menu.open("title"))
 
 
 func _replay_keys(e: int, enter: bool, esc: bool) -> void:
@@ -200,6 +240,7 @@ func _start_replay(t: Grabacion, at := 0, old: ReplayHud = null) -> void:
 	battle.play = p
 	battle.game.chaos = t.info.chaos
 	battle.game.chaos_seed = t.info.seed
+	battle.tower = t.info.get("tower", {}).duplicate(true)
 	add_child(battle)
 	battle.start(t.info.a, t.info.b, "replay", 1, t.info.place, t.info.grand, t.info.tints)
 	if at > 0: battle.seek(at)
@@ -256,6 +297,7 @@ func _on_menu(what: String, value: Variant) -> void:
 			menu.for_training = mode == "training"
 			menu.for_trials = mode == "trials"
 			menu.for_arcade = mode == "arcade"
+			menu.for_tower = mode == "tower"
 			menu.picks = [0, 1]
 			iris.go(Vector2(640, 380), func() -> void: menu.open("select"))
 		"chaos":
@@ -321,6 +363,24 @@ func _on_menu(what: String, value: Variant) -> void:
 			place = arcade.stage()
 			fresh = not value
 			iris.go(Vector2(640, 380), start_battle)
+		"tower_new", "tower_resume":
+			mode = "tower"
+			tower = Torre.start(value, menu.tint(0)) if what == "tower_new" else Torre.resume()
+			if tower == null: return
+			menu.tower = tower
+			menu.picks[0] = Menu.ROSTER.find(tower.who)
+			tower.save()
+			iris.go(Vector2(640, 380), func() -> void:
+				_drop_battle()
+				Sfx.music("title")
+				menu.open("tower_map" if tower.offers.is_empty() else "tower_pick"))
+		"tower_go":
+			last_pair = [tower.who, tower.foe.key]
+			last_tints = [tower.tint, tower.foe.tint]
+			place = tower.place()
+			fresh = tower.foe.kind == "boss"
+			iris.go(Vector2(640, 380), start_battle)
+		"tower_quit": _tower_fall(1, true)
 		"trial":
 			# El rival es siempre el mismo: así un reto mide igual para todos
 			var who: String = Menu.ROSTER[menu.picks[0]]
@@ -471,6 +531,38 @@ func _arcade_result(w: int) -> void:
 		menu.open("continue"))
 
 
+## Piso superado: a elegir mejora.
+func _tower_up() -> void:
+	tower.ticks += battle.game.tick_no
+	tower.combo = maxi(tower.combo, battle.cron.best_combo[0])
+	tower.win(battle.game)
+	tower.save()
+	Trofeos.tower(tower)
+	iris.go(Vector2(640, 380), func() -> void:
+		_drop_battle()
+		Sfx.music("title")
+		menu.open("tower_pick"))
+
+
+## Se acabó la subida, por K.O. o por rendirse. La Gaceta publica la necrológica.
+func _tower_fall(w: int, quit := false) -> void:
+	tower.ticks += battle.game.tick_no
+	tower.combo = maxi(tower.combo, battle.cron.best_combo[0])
+	tower.best(tower.who, tower.floor_)
+	Torre.forget()
+	var foe_: Fighter = battle.game.fighters[1]
+	menu.note = ""
+	menu.paper.show_news(Prensa.obituary(tower, foe_.data.key, quit), "" if quit else Voces.win(foe_.data.key, tower.who if tower.who != Arcade.PRIZE else "lumen"))
+	Hemeroteca.archive(menu.paper.news, menu.paper.quote, menu.paper.number)
+	var all := Grabacion.list() if not quit else []
+	last_tape = all[0] if not all.is_empty() and all[0].info.has("tower") else null
+	menu.last_tape = last_tape
+	battle.paused = true
+	film_mat.set_shader_parameter("drama", 0.0)
+	menu.visible = true
+	menu.open("tower_end")
+
+
 ## Cierra la edición: el periódico cuenta el combate que acaba de terminar.
 func _press(w: int) -> void:
 	var c := battle.cron if battle.cron else Cronica.new()
@@ -491,11 +583,13 @@ func start_battle() -> void:
 	if mode in ["training", "trials", "tutorial"]:
 		training.frozen = false
 		battle.training = {"trials": school, "tutorial": tutor}.get(mode, training)
+	if mode == "tower": battle.tower = tower.setup()
+	if mode == "demo": battle.game.need = 1
 	add_child(battle)
 	if mode == "chaos":
 		battle.game.chaos = true
 		battle.game.chaos_seed = randi() & 0x7FFFFFFF
-	battle.start(last_pair[0], last_pair[1], {"trials": "training", "tutorial": "training", "arcade": "cpu", "chaos": "versus" if menu.two_players else "cpu"}.get(mode, mode), arcade.level() if mode == "arcade" else menu.level, place, fresh, last_tints)
+	battle.start(last_pair[0], last_pair[1], {"trials": "training", "tutorial": "training", "arcade": "cpu", "tower": "cpu", "chaos": "versus" if menu.two_players else "cpu"}.get(mode, mode), arcade.level() if mode == "arcade" else (int(tower.foe.level) if mode == "tower" else (2 if mode == "demo" else menu.level)), place, fresh, last_tints)
 	fresh = false
 	battle.finished.connect(_on_finished)
 	if mode == "online":
@@ -507,6 +601,9 @@ func start_battle() -> void:
 
 
 func _on_finished(w: int) -> void:
+	if mode == "demo":
+		_end_show()
+		return
 	if mode == "tutorial":
 		iris.go(Vector2(640, 380), func() -> void:
 			_drop_battle()
@@ -515,6 +612,10 @@ func _on_finished(w: int) -> void:
 		return
 	if mode == "arcade":
 		_arcade_result(w)
+		return
+	if mode == "tower":
+		if w == 0: _tower_up()
+		else: _tower_fall(w)
 		return
 	menu.winner_name = "EMPATE" if w < 0 else "GANA " + battle.game.fighters[w].data.display_name
 	menu.winner_key = "" if w < 0 else battle.game.fighters[w].data.key

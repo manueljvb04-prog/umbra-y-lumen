@@ -147,7 +147,16 @@ static func _remember(k: int, pts: PackedVector2Array, corners: bool) -> Array:
 		for i in n:
 			if absf((pts[i] - pts[i - 1]).angle_to(pts[(i + 1) % n] - pts[i])) > 0.5:
 				sharp.append(pts[i])
-	var e := [pts, Geometry2D.triangulate_polygon(pts), line, sharp]
+	var body_ := pts
+	var tris := Geometry2D.triangulate_polygon(pts)
+	if tris.is_empty():
+		# El contorno se cruza consigo mismo (la punta de una llama): se rellena ya desenredado
+		for q: PackedVector2Array in Geometry2D.offset_polygon(pts, 0.05):
+			var t := Geometry2D.triangulate_polygon(q)
+			if t.size() > tris.size():
+				tris = t
+				body_ = q
+	var e := [body_, tris, line, sharp]
 	_cache[k] = e
 	return e
 

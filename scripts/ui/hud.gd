@@ -11,6 +11,7 @@ var combo_dmg := [0, 0]
 var combo_age := [999, 999]
 var counter_age := [999, 999]
 var kime_age := [999, 999]
+var perk_cry := {}               # aviso de una mejora: {side, text, age}
 var card := {}                   # rótulo central {text, sub, age, life}
 var net_info := ""
 var net_wait := false
@@ -135,7 +136,9 @@ func handle(e: Dictionary) -> void:
 		"round_card":
 			if not b.game.training:
 				var last: bool = b.game.wins[0] == b.game.need - 1 and b.game.wins[1] == b.game.need - 1
-				show_card("ÚLTIMA SESIÓN" if b.game.boss else "RONDA FINAL" if last else "RONDA %d" % e.round, Caos.title(b.game.rules) if b.game.chaos else "%s  contra  %s" % [b.game.fighters[0].data.display_name.capitalize(), b.game.fighters[1].data.display_name.capitalize()], 92)
+				if b.mode == "demo": show_card("EXHIBICIÓN", "%s  contra  %s" % [b.game.fighters[0].data.display_name.capitalize(), b.game.fighters[1].data.display_name.capitalize()], 92)
+				elif not b.tower.is_empty(): show_card("PISO %d" % b.tower.floor, Caos.title(b.game.rules) if not b.game.rules.is_empty() else {"giant": "¡Guardián!", "mirror": "Contra tu reflejo", "boss": "La cabina del Proyeccionista"}.get(b.tower.kind, b.game.fighters[1].data.display_name.capitalize()), 92)
+				else: show_card("ÚLTIMA SESIÓN" if b.game.boss else "RONDA FINAL" if last else "RONDA %d" % e.round, Caos.title(b.game.rules) if b.game.chaos else "%s  contra  %s" % [b.game.fighters[0].data.display_name.capitalize(), b.game.fighters[1].data.display_name.capitalize()], 92)
 		"fight":
 			if not b.game.training:
 				show_card("¡EN GUARDIA!", "", 44)
@@ -150,6 +153,7 @@ func handle(e: Dictionary) -> void:
 		"hit": hurt_shake[e.fighter] = 7.0 * Acceso.shake()
 		"counter": counter_age[e.fighter] = 0
 		"kime": kime_age[e.fighter] = 0
+		"perk": perk_cry = {"side": e.fighter, "text": {"as": "¡AS!", "saludo": "¡HOLA!", "red": "¡A LA RED!"}[e.id], "age": 0}
 
 
 func step() -> void:
@@ -169,6 +173,9 @@ func step() -> void:
 				combo_age[i] = 0
 			combo_show[i] = o.combo_hits
 			combo_dmg[i] = o.combo_damage
+	if not perk_cry.is_empty():
+		perk_cry.age += 1
+		if perk_cry.age > 60: perk_cry = {}
 	if not card.is_empty():
 		card.age += 1
 		if card.age >= card.life:
@@ -210,9 +217,12 @@ func _draw() -> void:
 	_timer()
 	for i in 2:
 		_combo(i)
+	if not b.tower.is_empty(): _climb()
 	if not speech.is_empty():
 		_speech()
-	if b.game.phase == Match.Phase.INTRO and b.game.phase_frame > 20 and b.game.phase_frame < b.game.show_frames():
+	if b.mode == "demo":
+		if Acceso.blink(clock, 90, 62): Ink.text_center(self, Vector2(640, 640), "Pulsa cualquier botón", 27, Color("ffd97a"), 10)
+	elif b.game.phase == Match.Phase.INTRO and b.game.phase_frame > 20 and b.game.phase_frame < b.game.show_frames():
 		Ink.text_center(self, Vector2(640, 700), "Pulsa un golpe para saltar", 19, Ink.PAPER, 8, Ink.body())
 	if net_info != "":
 		_net()
@@ -265,7 +275,7 @@ func _side(i: int) -> void:
 			var alive := (first and f.hp > 0) if k == 0 else (first or f.hp > 0)
 			Ink.shape(self, PackedVector2Array([o + Vector2(-15, -11), o + Vector2(15, -11), o + Vector2(15, 11), o + Vector2(-15, 11)]), Color("3a2c30"), 4.0)
 			draw_rect(Rect2(o + Vector2(-9, -7), Vector2(18, 14)), (Color("ffe9a0") if k == 0 else Color("b066ff")) if alive else Color("1c1417"))
-	for k in (b.game.need if not b.game.boss else 0):
+	for k in (b.game.need if not b.game.boss and b.tower.is_empty() else 0):
 		var at := Vector2(_mx(i, 548 - k * 34) if b.game.need < 3 else _mx(i, 556 - k * 29), 90)
 		Ink.shape(self, Ink.star(at, 6.5, 14.0 if b.game.need < 3 else 12.5, 5, -PI / 2), Ink.GOLD if b.game.wins[i] > k else Color("3a2c30"), 4.5)
 	# Cargas de velocidad: tres rayos que se van llenando
@@ -277,7 +287,8 @@ func _side(i: int) -> void:
 		Ink.shape(self, z, Color("ffe45c") if lit and clock % 50 > 4 else Color("2b2024").lerp(Color("5aa2f5"), u * 0.75), 3.5)
 	# Placas de roca
 	for k in f.data.plates_max:
-		var o := Vector2(_mx(i, 462 - k * 32), 94)
+		# Si ya hay rayos, cartas o fotogramas, las placas van detrás
+		var o := Vector2(_mx(i, 462 - k * 32 - f.data.charge_max / Fighter.CHARGE * 38 - (40 if f.data.key == "fortuna" else 0) - (80 if f.origin.second else 0)), 94)
 		var slab := PackedVector2Array([o + Vector2(-9, -15), o + Vector2(6, -17), o + Vector2(12, -4), o + Vector2(8, 14), o + Vector2(-6, 17), o + Vector2(-12, 3)])
 		Ink.shape(self, slab, Color("c98a55") if f.plates > k else Color("3a2c30"), 4.0)
 		if f.plates > k:
@@ -319,6 +330,21 @@ func _side(i: int) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(_mx(i, x0 + 1), y + 3), Vector2(_mx(i, x0 + maxf(2, w - 2)), y + 3), Vector2(_mx(i, x0 + maxf(2, w - 9)), y + 19), Vector2(_mx(i, x0 - 5), y + 19)]), col)
 	var tw := Ink.body().get_string_size("TINTA", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	Ink.text(self, Vector2(38 if i == 0 else 1242 - tw, 660), "TINTA", 18, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Ink.body())
+
+
+## En la Torre: el piso bajo el reloj y lo que lleva puesto cada uno.
+func _climb() -> void:
+	Ink.text_center(self, Vector2(640, 142), "PISO %d" % b.tower.floor, 21, Color("ffd97a"), 8)
+	for i in 2:
+		var bag: Dictionary = b.tower.sides[i].perks
+		var n := 0
+		for id: String in bag:
+			Iconos.badge(self, id, bag[id], Vector2(_mx(i, 142 + (n % 13) * 31), 142 + (n / 13) * 33), 0.38)
+			n += 1
+	if not perk_cry.is_empty():
+		var k := minf(1.0, perk_cry.age / 6.0)
+		var who: int = perk_cry.side
+		_tilted(Vector2(_mx(who, 190), 226), -0.07 if who == 0 else 0.07, perk_cry.text, int(38 + 26 * (1.0 - k)), Color("ffd75e"))
 
 
 func _timer() -> void:

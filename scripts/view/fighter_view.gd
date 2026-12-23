@@ -371,7 +371,7 @@ func _draw() -> void:
 	Ink.disc(self, Vector2(f.pos.x + shift.x, 6), Vector2(66 * k * puppet.rig.scale * girth, 11 * k), Color(0.1, 0.07, 0.08, 0.42 * k))
 	var elem: Color = puppet.pal.glow
 	for g: Array in ghosts:
-		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.haze, 0.35 + 0.65 * g[2] / 12.0))
+		_silhouette(g[0], g[1], elem.darkened(0.1).lerp(Stage.haze, 0.35 + 0.65 * g[2] / 12.0 if not Acceso.soft() else 0.8 + 0.2 * g[2] / 12.0))
 	# Con el Kime preparado, brilla
 	if f.zanshin > 0 and (f.zanshin > 40 or Acceso.blink(clock, 8, 4)):
 		_silhouette(pose, xform(), Color("f3a0b8").lerp(Color.WHITE, 0.4 + 0.3 * sin(clock * 0.25)), 15.0)

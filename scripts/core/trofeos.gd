@@ -21,6 +21,10 @@ const LIST := [
 	["arcade", "Fin", "Termina el Arcade"],
 	["invicto", "A la primera toma", "Termina el Arcade sin continuar"],
 	["dificil", "Sesión golfa", "Termina el Arcade en difícil"],
+	["piso5", "Con vistas", "Vence al primer guardián de la Torre"],
+	["piso10", "Ático", "Vence a El Proyeccionista en la Torre"],
+	["piso20", "Por encima de las nubes", "Supera el piso 20 de la Torre"],
+	["maleta", "Exceso de equipaje", "Lleva diez mejoras distintas en una subida"],
 	["ensayo", "Astilla, satisfecho", "Completa El Ensayo"],
 	["retos", "Matrícula de honor", "Completa todos los retos de combos"],
 ]
@@ -93,6 +97,19 @@ static func finish(c: Cronica, w: int, people: Array, cast: Array) -> void:
 	add("gana_" + String(cast[w]))
 	if not people[1 - w]: add("victorias")
 	if Menu.ROSTER.all(func(k: String) -> bool: return number("gana_" + k) > 0): award("elenco")
+
+
+## En la Torre solo cuentan las cifras y sus propios trofeos.
+static func climb(c: Cronica) -> void:
+	add("combates")
+	add("segundos", c.ticks / 60)
+
+
+static func tower(t: Torre) -> void:
+	add("pisos")
+	if t.floor_ > 5: award("piso5")
+	if t.floor_ > 10: award("piso10")
+	if t.floor_ > 20: award("piso20")
 
 
 static func arcade(a: Arcade) -> void:

@@ -84,13 +84,15 @@ func _draw() -> void:
 	if news.is_empty(): return
 	draw_rect(Rect2(10, 14, W, H), Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(0, 0, W, H), Color("ece2c6"))
+	var grief: bool = news.facts.has("tower")
+	if grief: draw_rect(Rect2(9, 9, W - 18, H - 18), BLACK, false, 7.0)      # edición de luto
 	# Papel viejo
 	for i in 60: Ink.dot(self, Vector2(W * Ink.noise(i * 3), H * Ink.noise(i * 7 + 1)), 1.0 + 2.5 * Ink.noise(i), Color(0.5, 0.4, 0.25, 0.1))
 	draw_line(Vector2(0, H / 2.0), Vector2(W, H / 2.0), Color(0.4, 0.32, 0.2, 0.18), 3.0)
 	Ink.text_center(self, Vector2(W / 2.0, 56), "LA GACETA DEL CELULOIDE", 43, BLACK, 0)
 	_rule(68, 4.0)
 	Ink.text(self, Vector2(30, 87), "N.º %d  ·  %s" % [number, date], 15, BLACK, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
-	Ink.text_center(self, Vector2(W / 2.0, 87), "Diario de golpes y sucesos", 15, BLACK, 0, Ink.body())
+	Ink.text_center(self, Vector2(W / 2.0, 87), "Edición de luto" if grief else "Diario de golpes y sucesos", 15, BLACK, 0, Ink.body())
 	Ink.text_right(self, Vector2(W - 30, 87), "Precio: dos dientes", 15, BLACK, 0, Ink.body())
 	_rule(95)
 	# Titular, en una o dos líneas
@@ -107,6 +109,7 @@ func _draw() -> void:
 	var facts: Dictionary = news.facts
 	draw_rect(Rect2(28, 242, 456, 266), BLACK, false, 4.0)
 	var cap := "Foto: el momento exacto en que dejó de tener gracia." if facts.winner < 0 else "%s posa ante lo que queda de %s." % [Prensa.NAME[facts.g], Prensa.NAME[facts.p]]
+	if grief: cap = "%s, en el momento de bajarse." % Prensa.NAME[facts.p] if facts.tower.quit else "D. E. P. %s, tal y como llegó a la acera." % Prensa.NAME[facts.p]
 	Ink.text(self, Vector2(30, 522), cap, 13, GREY, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 	# Crónica
 	var x := 504.0
@@ -123,7 +126,19 @@ func _draw() -> void:
 	_para(Vector2(cols[0], 562), "«%s»" % quote if quote != "" else news.weather, 266.0, 16, BLACK, 4)
 	_label(Vector2(cols[1], 556), "LAS CIFRAS")
 	var rows := ["Marcador: %d a %d" % [facts.score[0], facts.score[1]], "Duración: %s" % Arcade.clock(int(facts.total) * 60), "Mejor combo: %d golpes" % facts.combo, "Mayor paliza: %d de daño" % facts.damage]
+	if grief: rows = ["Piso: %d" % facts.tower.floor, "Rivales vencidos: %d" % facts.score[0], "Tiempo peleando: %s" % Arcade.clock(int(facts.total) * 60), "Mejor combo: %d golpe%s" % [facts.combo, "" if facts.combo == 1 else "s"]]
 	for i in rows.size(): Ink.text(self, Vector2(cols[1], 579 + i * 18), rows[i], 15, BLACK, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+	if grief:
+		# Lo que llevaba en los bolsillos
+		_label(Vector2(cols[2], 556), "LLEVABA ENCIMA")
+		var bag: Dictionary = facts.tower.perks
+		if bag.is_empty(): _para(Vector2(cols[2], 562), "Nada. Ni las llaves.", 240.0, 15)
+		var n := 0
+		for id: String in bag:
+			if Torre.PERKS.has(id) and n < 16:
+				Iconos.badge(self, id, bag[id], Vector2(cols[2] + 13 + (n % 8) * 30, 580 + (n / 8) * 32), 0.36)
+				n += 1
+		return
 	var ad: Array = news.ads[0]
 	_label(Vector2(cols[2], 556), "ANUNCIOS")
 	var ay := 562.0 + _para(Vector2(cols[2], 562), "%s: %s" % ad, 240.0, 15, BLACK, 3)

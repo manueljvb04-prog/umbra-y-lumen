@@ -59,7 +59,16 @@ var luck := 1                    # semilla de la suerte: forma parte del estado,
 var origin: CharacterData        # ficha del primer acto
 var act := 0                     # acto en que está (solo El Proyeccionista pasa al 1)
 var burn := 0                    # frames que me quedan ardiendo
-var size := 1.0                  # talla: solo cambia en el Modo Caos
+var size := 1.0                  # talla: solo cambia en el Modo Caos y en la Torre
+# La Torre: mejoras (nombre -> nivel) y lo que traen puesto
+var perks := {}
+var might := 1.0                 # fuerza del rival según el piso
+var full_hp := 0                 # vida entera, contando los dos actos; 0 = fuera de la Torre
+var start_left := 1.0            # con cuánta de esa vida empieza el piso
+var perk_clock := 0
+var opened := false              # ya ha dado su primer golpe del piso
+var saved := false               # ya ha gastado la Red de seguridad
+var safe := 0                    # frames intocable después de gastarla
 var swing_x := 0.0               # punto del que cuelga el trapecio
 var swung := false               # ya lo ha usado en este salto
 var puddle_x := 0.0              # charco de Salitre
@@ -106,6 +115,11 @@ func reset_round(x: float) -> void:
 	data = origin
 	act = 0
 	hp = data.hp
+	if full_hp > 0: hp = maxi(1, int(data.hp * start_left))
+	perk_clock = 0
+	opened = false
+	saved = false
+	safe = 0
 	card = 0
 	hitstop = 0
 	stun = 0
@@ -115,7 +129,7 @@ func reset_round(x: float) -> void:
 	burn = 0
 	zanshin = 0
 	swung = false
-	plates = 0
+	plates = perk("armadura")
 	charge = mini(data.charge_max, CHARGE * 2)
 	super_jump = false
 	trapped = false
@@ -175,7 +189,13 @@ func actionable() -> bool:
 	return state in [St.IDLE, St.WALK, St.CROUCH, St.RUN, St.SKID, St.AIR]
 
 
+## Cifra de una mejora de la Torre a su nivel; 0 si no la lleva.
+func perk(id: String) -> int:
+	return Torre.val(id, perks.get(id, 0)) if not perks.is_empty() else 0
+
+
 func invulnerable(against_air := false) -> bool:
+	if safe > 0: return true
 	match state:
 		St.DOWN, St.WAKEUP, St.TECH, St.GRAB, St.THROWN, St.KO, St.WIN, St.INTRO:
 			return true
@@ -296,7 +316,9 @@ func tick() -> void:
 		return
 	frame += 1
 	var before := vel.x
-	if game.chaos and not game.locked:
+	if not perks.is_empty() and not game.locked and hp > 0: _perk_tick()
+	if safe > 0: safe -= 1
+	if not game.rules.is_empty() and not game.locked:
 		if game.on("tinta"): meter = MAX_METER
 		if game.on("fuego") and burn < 63: burn = 126
 	if throw_protect > 0:
@@ -311,7 +333,7 @@ func tick() -> void:
 		zanshin -= 1
 	if burn > 0:
 		burn -= 1
-		if burn % 7 == 0 and hp > 1 and not game.locked:
+		if burn % (opp.perk("fuego") if opp.perks.has("fuego") else 7) == 0 and hp > 1 and not game.locked:
 			hp -= 1                # el fuego no remata: siempre deja un punto
 	if charge < data.charge_max:
 		# Moverse deprisa recarga el triple.
@@ -347,6 +369,35 @@ func tick() -> void:
 	if pos.y >= GROUND and vel.y >= 0.0:
 		pos.y = GROUND
 		_on_ground()
+
+
+## Lo que hacen las mejoras por su cuenta mientras se pelea.
+func _perk_tick() -> void:
+	perk_clock += 1
+	var soup := perk("caldo")
+	if soup > 0 and perk_clock % (60 / soup) == 0: hp = mini(data.hp, hp + 1)
+	var mole := perk("topo")
+	if mole > 0 and perk_clock % (mole * 60) == 0 and not opp.invulnerable():
+		game.spawn_projectile(self, {"kind": "pillar", "grounded": true, "track": true, "clashes": false, "offset": Vector2.ZERO, "box": Rect2(-42, -190, 84, 190), "life": 40, "delay": 17,
+			"hit": {"damage": 55, "level": 3, "push": 6.0, "chip": 0.1, "element": "earth", "launch": Vector2(1, -15)}})
+
+
+## Por cuánto se multiplica el daño que me hace "a", contando las mejoras de los dos.
+func _edge(a: Fighter, counter: bool) -> float:
+	var k := a.might
+	if a.perks.is_empty() and perks.is_empty(): return k
+	k *= 1.0 + (a.perk("fuerza") + a.perk("cristal")) / 100.0
+	if hp < data.hp * 0.35: k *= 1.0 + a.perk("remate") / 100.0
+	if a.hp * 3 < a.data.hp: k *= 1.0 + a.perk("furia") / 100.0
+	if counter: k *= 1.0 + a.perk("contrapie") / 100.0
+	if not a.opened and a.perks.has("saludo"):
+		k *= 1.0 + a.perk("saludo") / 100.0
+		game.emit({"type": "perk", "id": "saludo", "fighter": a.index, "pos": pos + Vector2(0, -140)})
+	a.opened = true
+	if a.perks.has("as") and a.roll(100) < a.perk("as"):
+		k *= 2.0
+		game.emit({"type": "perk", "id": "as", "fighter": a.index, "pos": pos + Vector2(0, -140)})
+	return k * (1.0 - perk("piel") / 100.0)
 
 
 func _fall(g: float) -> void:
@@ -605,8 +656,13 @@ func _try_attack(where: String) -> bool:
 	return true
 
 
+## Lo que cuesta de verdad algo que se paga con tinta.
+func price(cost: float) -> float:
+	return cost * (1.0 - perk("rebajas") / 100.0)
+
+
 func _can_afford(id: String) -> bool:
-	return meter >= data.moves[id].cost and charge >= data.moves[id].charge
+	return meter >= price(data.moves[id].cost) and charge >= data.moves[id].charge
 
 
 ## Tirada de 0 a n-1. Mezcla el momento exacto en que se pide, así que depende de cuándo
@@ -699,7 +755,9 @@ func _effect(type: String) -> void:
 			puddle_time = 0
 			face_opponent()
 			return
-		"taunt": gain_meter(12.0)
+		"taunt":
+			gain_meter(12.0)
+			hp = mini(data.hp, hp + perk("ovacion"))
 		"command":
 			for p in game.undead_of(self):
 				p.obey(move.effect)
@@ -760,7 +818,7 @@ func start_move(id: String) -> void:
 	move = data.moves[id]
 	contact = ""
 	hits_done = {}
-	meter -= move.cost
+	meter -= price(move.cost)
 	if not move.swing.is_empty():
 		# Se cuelga: el trapecio pende por delante y devuelve las opciones de aire
 		swung = true
@@ -886,8 +944,8 @@ func _try_cancels(in_hitstop: bool) -> bool:
 	# Corte de Tinta (roman cancel): cancela cualquier ataque que haya conectado.
 	var ink := buf.pressed(Controls.CANCEL) or (buf.held(Controls.M) and buf.held(Controls.H)
 		and buf.pressed(Controls.M, 3) and buf.pressed(Controls.H, 3))
-	if ink and contact != "" and meter >= CANCEL_COST and move.kind != "super":
-		meter -= CANCEL_COST
+	if ink and contact != "" and meter >= price(CANCEL_COST) and move.kind != "super":
+		meter -= price(CANCEL_COST)
 		buf.consume_attacks()
 		hitstop = 0
 		game.ink_cancel(self)
@@ -1107,9 +1165,9 @@ func _apply_block(hit: HitData, attacker: Fighter, dir: int, scale: float, at: V
 		vel.y = minf(vel.y, -3.0)
 	hitstop = hit.hitstop()
 	guard_flash = 8
-	var chip := int(hit.damage * hit.chip * scale)
+	var chip := int(hit.damage * hit.chip * scale * attacker.might) if not perks.has("paraguas") else 0
 	hp = maxi(1, hp - chip)
-	gain_meter(hit.damage * 0.05)
+	gain_meter(hit.damage * (0.05 if not perks.has("paraguas") else 0.15))
 	attacker.gain_meter(hit.damage * 0.06 * hit.meter)
 	game.emit({"type": "block", "pos": at, "element": hit.element, "level": hit.level})
 
@@ -1123,15 +1181,23 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 		combo_prorate = hit.proration
 	combo_hits += 1
 	# Escalado: cada golpe del combo hace un 9% menos, con suelo del 25%.
-	var prorate := maxf(0.25, (combo_prorate if combo_hits > 1 else 1.0) * _decay(combo_hits - 1))
+	var prorate := maxf(0.25, (combo_prorate if combo_hits > 1 else 1.0) * _decay(combo_hits - 1, attacker.perk("carrerilla") / 1000.0 if attacker.perks.has("carrerilla") else 0.91))
 	var dmg := maxi(1, int(round(hit.damage * scale * prorate * (1.1 if counter else 1.0)
 		* (2.0 if game.on("cristal") else 1.0) * (1.0 if attacker.size == 1.0 else (0.88 if attacker.size > 1.0 else 1.35))
-		* (1.2 if attacker.power > 0 else 1.0) * (0.85 if attacker.doll and attacker.doll.broken() else 1.0))))
+		* (1.2 if attacker.power > 0 else 1.0) * (0.85 if attacker.doll and attacker.doll.broken() else 1.0) * _edge(attacker, counter))))
 	if attacker.power > 0:
 		attacker.hp = mini(attacker.data.hp, attacker.hp + int(dmg * 0.3))
 	combo_damage += dmg
 	burn = maxi(burn, hit.burn)
+	if attacker.perks.has("fuego"): burn = maxi(burn, 120)
+	if attacker.perks.has("pajita") and attacker.hp > 0: attacker.hp = mini(attacker.data.hp, attacker.hp + int(ceil(dmg * attacker.perk("pajita") / 100.0)))
+	if perks.has("erizo") and attacker.hp > 1: attacker.hp = maxi(1, attacker.hp - int(dmg * perk("erizo") / 100.0))
 	hp -= dmg
+	if hp <= 0 and perks.has("red") and not saved:
+		saved = true
+		safe = 80
+		hp = maxi(1, data.hp * perk("red") / 100)
+		game.emit({"type": "perk", "id": "red", "fighter": index, "pos": pos + Vector2(0, -140)})
 	if game.training:
 		hp = maxi(hp, 1)
 	hp = maxi(hp, 0)
@@ -1187,10 +1253,10 @@ func apply_hit(hit: HitData, attacker: Fighter, dir: int, scale: float, at: Vect
 
 
 ## 0.91^n con multiplicaciones: pow() puede variar entre sistemas y rompería el online.
-static func _decay(n: int) -> float:
+static func _decay(n: int, keep := 0.91) -> float:
 	var out := 1.0
 	for i in mini(n, 40):
-		out *= 0.91
+		out *= keep
 	return out
 
 

@@ -210,7 +210,7 @@ static func fingerprint() -> int:
 			parts.append_array([id, m.startup, m.active, m.recovery, m.cost, m.friction, str(m.motion), str(m.invuln), str(m.armor), str(m.gatling), str(m.projectile), m.landing])
 			for h: HitData in m.hits:
 				parts.append_array([h.from, h.to, h.damage, h.level, h.guard, h.push, h.launch, h.air_launch, h.untech_bonus, str(h.boxes)])
-	for path: String in ["core/fighter", "core/match", "core/projectile", "core/input_buffer", "core/hit_data", "core/move",
+	for path: String in ["core/fighter", "core/match", "core/projectile", "core/input_buffer", "core/hit_data", "core/move", "core/torre",
 			"characters/aurelio", "characters/morvane", "characters/salitre", "characters/voltia", "characters/toki", "characters/osario", "characters/flambe", "characters/kaze", "characters/filomena", "core/doll", "characters/fortuna", "characters/proyeccionista", "core/character_data"]:
 		path = "res://scripts/%s.gd" % path
 		if FileAccess.file_exists(path):

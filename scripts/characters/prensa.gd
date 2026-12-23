@@ -87,6 +87,35 @@ const ADS := [["SE VENDE", "Ancla. Un solo uso. Razón: Tío Salitre."], ["SE BU
 	["ALQUILO", "Moái como perchero. No se queja."], ["CINE", "Hoy: la misma de siempre. Final distinto."], ["SE OFRECE", "Villano para bodas y bautizos. Risa incluida."], ["LUZ", "Electricista muy rápida. No parpadee."]]
 
 
+## Necrológicas de la Torre: {f} es el piso y {t} los que se dejaron atrás.
+const FALL := {
+	"portal": [["NO PASA DEL PORTAL", "SE CAE SUBIENDO EL ESCALÓN"],
+		["{p} se propuso conquistar la Torre infinita y conquistó el felpudo.", "La subida duró un piso. El ascensorista ni se había puesto la gorra."]],
+	"record": [["¡QUÉ ALTO! ¡Y QUÉ CAÍDA!", "NADIE HABÍA CAÍDO DESDE TAN ARRIBA"],
+		["{p} llegó al piso {f}, más lejos que nadie. La bajada también fue de récord.", "Piso {f}: marca histórica. {p} no pudo comentarla porque aún estaba cayendo."]],
+	"giant": [["LE QUEDABA GRANDE", "UN GUARDIÁN LE CIERRA LA PUERTA"],
+		["En el piso {f} esperaba {g}, talla extragrande. {p} subió por la escalera y bajó por la ventana."]],
+	"mirror": [["PIERDE CONTRA SÍ MISMO", "SU REFLEJO PEGABA MÁS FUERTE"],
+		["En el piso {f}, {p} se encontró con {p}. Ganó {p}. {p} no se lo explica."]],
+	"boss": [["SE LE ACABÓ LA PELÍCULA", "CORTAN LA LUZ EN EL PISO {f}"],
+		["El Proyeccionista esperaba en el piso {f} con el final ya escrito. Era triste."]],
+	"quit": [["SE BAJA EN MARCHA", "DESCUBRE QUE HABÍA SALIDA"],
+		["{p} miró hacia arriba, miró hacia abajo y se acordó de que tenía algo al fuego.", "Piso {f}. {p} se rindió con mucha elegancia y bastante prisa."]],
+	"normal": [["{PN} YA NO SUBE MÁS", "DESCENSO SIN ASCENSOR", "BAJA {f} PISOS DE GOLPE"],
+		["Tras superar {t}, {p} se topó con {g} y comprobó que bajar es mucho más rápido.", "{p} deja un vacío enorme, sobre todo en la ventana del piso {f}.", "Los vecinos del piso {f} oyeron un golpe. Los del {t2}, otro. Y así hasta el portal."]],
+}
+
+
+static func obituary(t: Torre, killer: String, quit: bool) -> Dictionary:
+	var kind: String = "quit" if quit else ("portal" if t.floor_ == 1 else ("record" if t.record and t.floor_ > 5 else (t.foe.kind if t.foe.kind != "" else "normal")))
+	var p := t.who if t.who != Arcade.PRIZE else "lumen"
+	var f := {"winner": 1, "g": killer, "p": p, "how": "ko", "by": "", "left": 1.0, "secs": 0, "total": t.ticks / 60, "roll": 0, "rules": [], "taunted": false, "score": [t.floor_ - 1, 0], "perfect": false,
+		"comeback": false, "combo": t.combo, "damage": 0, "jumps": 0, "boss": false, "swapped": false, "tower": {"floor": t.floor_, "perks": t.perks.duplicate(), "quit": quit}}
+	var past := "un piso" if t.floor_ == 2 else "%d pisos" % (t.floor_ - 1)
+	var fill := func(s: String) -> String: return _fill(s.replace("{f}", str(t.floor_)).replace("{t2}", str(t.floor_ - 1)).replace("{t}", past), f)
+	return {"topic": "torre", "headline": fill.call(_pick(FALL[kind][0])), "lead": fill.call(_pick(FALL[kind][1])), "color": _pick(WIN[killer]) if not quit else "", "coda": _pick(LOSE[p]), "weather": _pick(WEATHER), "ads": [], "facts": f}
+
+
 ## Los motivos que se cumplen, del más llamativo al más corriente.
 static func reasons(f: Dictionary) -> Array:
 	if f.winner < 0: return ["empate"]

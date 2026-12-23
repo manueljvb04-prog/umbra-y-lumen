@@ -33,6 +33,8 @@ func _ready() -> void:
 		"chaos": chaos(int(args[1]) if args.size() > 1 else 0)
 		"boss": boss(int(args[1]) if args.size() > 1 else 1)
 		"training": training()
+		"tower": await tower()
+		"climb": climb(int(args[1]), int(args[2]), args[3] if args.size() > 3 and not args[3].begins_with("-") else "")
 		"flow": await flow()
 		"net": net(int(args[1]) if args.size() > 1 else 1)
 		"lobby": await lobby(args[1])
@@ -1339,8 +1341,8 @@ func flow() -> void:
 	add_child(main)
 	await _wait(40)
 	ok(main.menu.screen == "title" and main.menu.visible, "arranca en la portada")
-	for i in 5: await _tap(KEY_S)
-	ok(main.menu.index == 5, "el menú baja con S")
+	for i in 6: await _tap(KEY_S)
+	ok(main.menu.index == 6, "el menú baja con S")
 	await _tap(KEY_J)
 	ok(main.menu.screen == "learn", "Aprender agrupa tutorial, práctica y retos")
 	await _tap(KEY_S)
@@ -1526,6 +1528,16 @@ func flow() -> void:
 	ok(Sfx.song == "circo", "suena la del circo")
 	main._on_menu("place", "dojo")
 	ok(Sfx.song == "dojo", "y cambia al cambiar de escenario")
+	# Avisos de un golpe que ya se ha cortado: no tienen que dar error
+	var loose: Fighter = main.battle.game.fighters[0]
+	loose.set_state(Fighter.St.HIT)
+	var known := 0
+	for id: String in loose.data.moves:
+		main.battle._event({"type": "move", "id": id, "pos": Vector2.ZERO, "fighter": 0, "sound": loose.data.moves[id].sound})
+		known += 1
+	main.battle._event({"type": "super_flash", "fighter": 0, "pos": Vector2.ZERO})
+	main.battle._event({"type": "swing", "pos": Vector2.ZERO, "fighter": 0, "sound": "whip"})
+	ok(known > 20 and loose.move == null, "golpes cortados en el mismo frame")
 	main._drop_battle()
 	# Modo Caos contra la CPU: menú, ruleta y partida
 	main.menu.open("title")
@@ -2756,7 +2768,7 @@ func extras() -> void:
 	ok(Trofeos.has("retos"), "todos los retos")
 	var ids := {}
 	for t: Array in Trofeos.LIST: ids[t[0]] = true
-	ok(ids.size() == 20, "veinte trofeos distintos")
+	ok(ids.size() == 24, "veinticuatro trofeos distintos")
 	Prefs._file = ConfigFile.new()
 	Trofeos.fresh.clear()
 
@@ -2890,4 +2902,351 @@ func _calmness() -> void:
 	ok(main.menu.screen == "settings" and main.menu.index == 5, "y se vuelve a su sitio")
 	main.queue_free()
 	for o: Array in Acceso.OPTIONS: Acceso.put(o[0], 0)
+	await _wait(3)
+
+
+## Combate de la Torre con las mejoras que se pidan, ya empezado.
+func tower_match(mine: Dictionary, theirs := {}, a := "aurelio", b := "morvane", gap := 150.0, left := 1.0) -> Match:
+	var m := Match.new()
+	m.tower = {"floor": 3, "kind": "", "rules": [], "sides": [{"perks": mine, "hp": 1.0, "might": 1.0, "size": 1.0, "left": left, "meter": 0.0}, {"perks": theirs, "hp": 1.0, "might": 1.0, "size": 1.0, "left": 1.0, "meter": 0.0}]}
+	m.setup(CharacterData.load_by_key(a), CharacterData.load_by_key(b))
+	m._begin_fight()
+	m.fighters[0].pos.x = -gap / 2
+	m.fighters[1].pos.x = gap / 2
+	return m
+
+
+## Daño de un golpe concreto con esas mejoras.
+func _bite(mine: Dictionary, theirs := {}, prep := Callable(), id := "5M", who := "aurelio") -> int:
+	var m := tower_match(mine, theirs, who)
+	if prep.is_valid(): prep.call(m)
+	var was := m.fighters[1].hp
+	m.fighters[0].start_move(id)
+	var low := was
+	for t in 130:
+		m.tick(0, 0)
+		low = mini(low, m.fighters[1].hp)
+	return was - low
+
+
+func tower() -> void:
+	# --- Lo que hace cada mejora
+	var base := _bite({})
+	ok(base > 10, "golpe de referencia: %d" % base)
+	var near := func(v: int, k: float, what: String) -> void: ok(absf(v - base * k) <= 1.5, "%s: %d, y se esperaba %.0f" % [what, v, base * k])
+	near.call(_bite({"fuerza": 1}), 1.12, "fuerza")
+	near.call(_bite({"fuerza": 4}), 1.48, "fuerza al máximo")
+	near.call(_bite({}, {"piel": 3}), 0.73, "piel")
+	near.call(_bite({"cristal": 1}), 2.0, "cristal")
+	near.call(_bite({"saludo": 1}), 3.0, "saludo")
+	near.call(_bite({"saludo": 1}, {}, func(m: Match) -> void: m.fighters[0].opened = true), 1.0, "el saludo es una vez")
+	near.call(_bite({"remate": 1}, {}, func(m: Match) -> void: m.fighters[1].hp = 200), 1.35, "remate")
+	near.call(_bite({"remate": 1}), 1.0, "remate con vida de sobra")
+	near.call(_bite({"furia": 2}, {}, func(m: Match) -> void: m.fighters[0].hp = 200), 1.6, "furia")
+	near.call(_bite({"encoger": 1}), 1.35, "encoger")
+	near.call(_bite({"contrapie": 2}, {}, func(m: Match) -> void: m.fighters[1].start_move("5H")), 1.1 * 1.6, "contrapié")
+	var luck := [0, 0]
+	for i in 200:
+		var v := _bite({"as": 3}, {}, func(m: Match) -> void: m.fighters[0].luck = 1000 + i * 7919)
+		luck[int(v > base * 1.5)] += 1
+	ok(luck[1] > 40 and luck[1] < 90, "el as sale %d de 200" % luck[1])
+	ok(_bite({"fuego": 1}) > base + 20 and _bite({"fuego": 2}) > _bite({"fuego": 1}) + 10, "fuego: %d y %d" % [_bite({"fuego": 1}), _bite({"fuego": 2})])
+	ok(_bite({"eco": 2}, {}, Callable(), "236M") > _bite({}, {}, Callable(), "236M") * 1.4, "puntería")
+	var m := tower_match({"pajita": 3}, {}, "aurelio", "morvane", 150.0, 0.5)
+	ok(m.fighters[0].hp == m.fighters[0].data.hp / 2, "empieza con la vida que traía")
+	var was := m.fighters[0].hp
+	m.fighters[0].start_move("5H")
+	play(m, [[0, 0, 60]])
+	ok(m.fighters[0].hp > was + 5, "la pajita cura %d" % (m.fighters[0].hp - was))
+	m = tower_match({}, {"erizo": 2})
+	m.fighters[0].start_move("5H")
+	play(m, [[0, 0, 60]])
+	ok(m.fighters[0].hp < m.fighters[0].data.hp - 10, "el erizo pincha")
+	m = tower_match({"caldo": 3}, {}, "aurelio", "morvane", 600.0, 0.5)
+	was = m.fighters[0].hp
+	play(m, [[0, 0, 300]])
+	ok(absi(m.fighters[0].hp - was - 30) <= 1, "el caldo da %d en cinco segundos" % (m.fighters[0].hp - was))
+	m = tower_match({"corazon": 2, "muelles": 2, "patines": 2, "tintero": 1, "armadura": 2})
+	var f := m.fighters[0]
+	ok(f.data.hp == 1300 and f.hp == 1300 and f.data.air_jumps == 3 and f.plates == 2 and absf(f.data.walk_f - 4.8 * 1.24) < 0.01, "corazón, muelles, patines y cacerola")
+	ok(CharacterData.load_by_key("aurelio").hp == 1000, "la ficha de verdad no se toca")
+	m = tower_match({"cristal": 1})
+	ok(m.fighters[0].data.hp == 670, "el pacto quita un tercio de vida")
+	m = tower_match({"rebajas": 1})
+	m.fighters[0].meter = 36.0
+	ok(m.fighters[0]._can_afford("super"), "super de rebajas")
+	m.fighters[0].start_move("super")
+	ok(absf(m.fighters[0].meter - 1.0) < 0.01, "y cobra lo rebajado")
+	m = tower_match({"ovacion": 1}, {}, "aurelio", "morvane", 700.0, 0.5)
+	was = m.fighters[0].hp
+	m.fighters[0].start_move("taunt")
+	play(m, [[0, 0, 100]])
+	ok(m.fighters[0].hp == was + 70, "la ovación cura %d" % (m.fighters[0].hp - was))
+	m = tower_match({"red": 1})
+	m.fighters[0].hp = 5
+	m.fighters[1].start_move("5H")
+	play(m, [[0, 0, 30]])
+	ok(m.fighters[0].hp == 150 and m.fighters[0].saved and m.phase == Match.Phase.FIGHT, "la red salva con %d" % m.fighters[0].hp)
+	play(m, [[0, 0, 200]])
+	m.fighters[0].hp = 5
+	m.fighters[0].pos.x = m.fighters[1].pos.x - 120
+	m.fighters[1].start_move("5H")
+	play(m, [[0, 0, 40]])
+	ok(m.phase == Match.Phase.ROUND_END and m.match_winner == 1, "pero solo una vez, y a un asalto")
+	m = tower_match({"topo": 2}, {}, "aurelio", "morvane", 800.0)
+	play(m, [[0, 0, 360]])
+	ok(m.fighters[1].hp < m.fighters[1].data.hp, "el topo sale bajo el rival")
+	for guard in [false, true]:
+		m = tower_match({"paraguas": 1} if guard else {}, {}, "aurelio", "morvane", 260.0)
+		m.fighters[1].start_move("236M")
+		play(m, [[B, 0, 90]])
+		ok((m.fighters[0].hp == m.fighters[0].data.hp) == guard, "daño al cubrirse, con paraguas %s: %d" % [guard, m.fighters[0].data.hp - m.fighters[0].hp])
+	# Dos actos: la vida se reparte entre los dos
+	m = tower_match({}, {}, "proyec", "aurelio", 300.0, 0.5)
+	ok(absf(m._left(m.fighters[0]) - 0.5) < 0.01 and m.fighters[0].origin.second_hp == 220, "El Proyeccionista a media vida: %.2f" % m._left(m.fighters[0]))
+	# Textos: ninguna cifra a medias
+	for id: String in Torre.PERKS:
+		for lvl in range(1, Torre.PERKS[id].v.size() + 1): ok(not "{" in Torre.text(id, lvl) and Torre.text(id, lvl).length() < 75, id + ": " + Torre.text(id, lvl))
+
+	var knot := Ink._remember(-77, PackedVector2Array([Vector2(0, 0), Vector2(40, 40), Vector2(40, 0), Vector2(0, 60)]), true)
+	ok(not knot[1].is_empty() and knot[2].size() == 5, "una figura que se cruza también se rellena")
+
+	# --- La subida
+	seed(5)
+	var t := Torre.start("salitre", 2)
+	ok(t.floor_ == 1 and t.foe.key != "salitre" and t.foe.level == 0 and t.foe.perks.is_empty() and t.offers.is_empty(), "primer piso")
+	var seen := {}
+	var kinds := {}
+	for n in range(1, 41):
+		ok(t.floor_ == n, "piso %d" % n)
+		if t.foe.kind != "": kinds[n] = t.foe.kind
+		if t.foe.kind == "mirror":
+			var same: Dictionary = t.perks.duplicate()
+			same.erase("trebol")
+			same.erase("fiambrera")
+			ok(t.foe.perks == same and t.foe.key == "salitre", "el reflejo copia las mejoras")
+		var w := Match.new()
+		w.tower = t.setup()
+		w.setup(CharacterData.load_by_key("salitre"), CharacterData.load_by_key(t.foe.key))
+		w.fighters[0].hp = maxi(1, w.fighters[0].hp / 2)
+		t.win(w)
+		ok(t.left <= 1.0 and t.left > 0.2, "vida al subir %.2f" % t.left)
+		if t.offers.is_empty(): t.snack()
+		else:
+			for id: String in t.offers: seen[id] = true
+			ok(t.offers.size() == t.offers.reduce(func(acc: Dictionary, id: String) -> Dictionary: acc[id] = 1; return acc, {}).size(), "cartas distintas")
+			t.take(n % t.offers.size())
+		for id: String in t.perks: ok(t.perks[id] <= Torre.PERKS[id].v.size(), "nivel de " + id)
+		ok(not (t.perks.has("estiron") and t.perks.has("encoger")), "o alto o bajo")
+	ok(kinds == {5: "giant", 10: "boss", 15: "mirror", 20: "boss", 25: "giant", 30: "boss", 35: "mirror", 40: "boss"}, "guardianes: %s" % [kinds])
+	ok(seen.size() > 22, "se ven casi todas: %d" % seen.size())
+	ok(Torre.mark("salitre") == 41 and Torre.top() == 41, "marca")
+	# Se guarda y se retoma igual, también al leerla del disco
+	t.save()
+	var disk := ConfigFile.new()
+	disk.parse(Prefs._file.encode_to_text())
+	Prefs._file = disk
+	var u := Torre.resume()
+	ok(u != null and u.setup() == t.setup() and u.floor_ == t.floor_ and u.bag == t.bag and u.beaten == t.beaten and u.deals == t.deals, "se retoma tal cual")
+	Torre.forget()
+	ok(Torre.resume() == null, "al caer se borra")
+	# Un reparto de más por guardián, y nada gratis
+	t = Torre.start("kaze", 0)
+	t.deal()
+	for i in 40:
+		t.deal()
+		ok(not "eco" in t.offers, "Kaze no lanza nada: sin puntería")
+	ok(t.reroll() and not t.reroll(), "un solo reparto de partida")
+	# Necrológicas de todos los tipos
+	for k: Array in [[1, "", false], [4, "", false], [5, "giant", false], [15, "mirror", false], [20, "boss", false], [7, "", true]]:
+		t.floor_ = k[0]
+		t.foe.kind = k[1]
+		t.record = false
+		for i in 6:
+			var n := Prensa.obituary(t, "kaze" if k[1] == "mirror" else "toki", k[2])
+			ok(not "{" in n.headline + n.lead and n.facts.tower.floor == k[0], "necrológica: " + n.headline)
+	Prefs._file = ConfigFile.new()
+	Prefs.write("acceso", "avisado", true)
+	await _tower_flow()
+	await _show_flow()
+
+
+## La Torre desde el menú, con el teclado.
+func _tower_flow() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _wait(30)
+	main.menu.index = 4
+	await _tap(KEY_J)
+	ok(main.menu.screen == "tower" and main.menu.items()[0] == "NUEVA SUBIDA", "pantalla de la Torre")
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.menu.screen == "select" and main.menu.for_tower, "elegir quién sube")
+	main.menu.picks[0] = 3
+	await _tap(KEY_J)
+	await _wait(90)
+	ok(main.menu.screen == "tower_map" and main.tower.who == "voltia", "al pie de la Torre")
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.battle != null and main.battle.game.tower.floor == 1 and main.battle.game.need == 1 and not main.menu.visible, "primer combate")
+	if main.battle == null: return
+	await _tap(KEY_ESCAPE)
+	ok(main.menu.screen == "tower_pause" and main.battle.paused, "pausa")
+	main.menu.index = 3
+	await _tap(KEY_J)
+	ok(main.menu.screen == "tower_pause" and main.menu.sure, "rendirse pide confirmación")
+	await _tap(KEY_ESCAPE)
+	ok(not main.battle.paused, "sigue")
+	# Gana el piso
+	var g: Match = main.battle.game
+	g._begin_fight()
+	g.fighters[0].hp = 440
+	g.fighters[1].hp = 0
+	await _wait(330)
+	ok(main.menu.screen == "tower_pick" and main.tower.floor_ == 2 and main.tower.offers.size() == 3 and main.battle == null, "a elegir carta")
+	ok(absf(main.tower.left - 0.7) < 0.02, "media vida más el descanso: %.2f" % main.tower.left)
+	ok(Grabacion.list().is_empty() and Hemeroteca.list().is_empty(), "ganar un piso no llena los archivos")
+	await _wait(25)
+	var old: Array = main.tower.offers.duplicate()
+	await _tap(KEY_I if Controls.binds[0][Controls.DASH].has(KEY_I) else Controls.binds[0][Controls.DASH][0])
+	ok(main.tower.deals == 0 and main.tower.offers != old, "reparte otras")
+	await _wait(25)
+	await _tap(KEY_D)
+	var want: String = main.tower.offers[1]
+	await _tap(KEY_J)
+	ok(main.tower.perks == {want: 1} and main.menu.screen == "tower_map", "se la queda")
+	# Se va y vuelve
+	await _wait(20)
+	await _tap(KEY_ESCAPE)
+	await _wait(80)
+	ok(main.menu.screen == "title", "a la portada")
+	main.menu.open("tower")
+	await _wait(3)
+	ok(main.menu.items()[0] == "SEGUIR: PISO 2", "la subida espera")
+	await _tap(KEY_J)
+	await _wait(90)
+	ok(main.menu.screen == "tower_map" and main.tower.perks == {want: 1} and main.tower.floor_ == 2, "y sigue donde estaba")
+	await _tap(KEY_J)
+	await _wait(80)
+	if main.battle == null: return ok(false, "el segundo piso no empieza")
+	g = main.battle.game
+	ok(g.fighters[0].perks == {want: 1} and g.fighters[0].hp < g.fighters[0].data.hp, "con su mejora y su vida")
+	g._begin_fight()
+	g.fighters[0].hp = 0
+	await _wait(330)
+	ok(main.menu.screen == "tower_end" and main.menu.paper.news.topic == "torre" and Torre.resume() == null and Torre.mark("voltia") == 2, "necrológica y fin de la subida")
+	ok(Hemeroteca.list().size() == 1 and Grabacion.list().size() == 1 and "VER LA CAÍDA" in main.menu.items(), "la caída sí se guarda")
+	await _wait(20)
+	# La repetición lleva puestas las mejoras y acaba igual
+	main.menu.index = main.menu.items().find("VER LA CAÍDA")
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.battle != null and main.battle.play != null and main.battle.game.tower.floor == 2 and main.battle.game.fighters[0].perks == {want: 1}, "repetición de la Torre")
+	await _tap(KEY_ESCAPE)
+	await _wait(80)
+	ok(main.menu.screen == "tower_end" and main.menu.paper.visible, "y vuelta a la necrológica")
+	main.menu.index = 0
+	await _tap(KEY_J)
+	await _wait(90)
+	ok(main.menu.screen == "tower_map" and main.tower.floor_ == 1 and main.tower.perks.is_empty() and main.tower.who == "voltia", "otra subida")
+	await _tap(KEY_J)
+	await _wait(80)
+	await _tap(KEY_ESCAPE)
+	main.menu.index = 3
+	await _tap(KEY_J)
+	await _tap(KEY_J)
+	ok(main.menu.screen == "tower_end" and main.menu.last_tape == null, "rendirse también sale en la prensa")
+	main.queue_free()
+	await _wait(3)
+
+
+## Subidas de la máquina, para medir la dificultad. Uso: climb <semilla> <subidas> [quién]
+func climb(seed_: int, runs: int, only := "") -> void:
+	var ends: Array = []
+	var why := {}
+	var taken := {}
+	var worst := 0
+	var hurt := [0.0, 0.0]          # el peor combo recibido, en parte de la vida entera
+	var t0 := Time.get_ticks_msec()
+	for r in runs:
+		seed(seed_ * 1000 + r)
+		var who: String = only if only != "" else Menu.ROSTER[(seed_ * 3 + r) % Menu.ROSTER.size()]
+		var t := Torre.start(who, 0)
+		while t.floor_ < 60:
+			var m := Match.new()
+			m.tower = t.setup()
+			m.setup(CharacterData.load_by_key(who), CharacterData.load_by_key(t.foe.key))
+			if t.foe.kind == "boss": m.boss = true
+			var a := CpuPlayer.new(m.fighters[0], 2, seed_ * 100 + r * 60 + t.floor_)
+			var b := CpuPlayer.new(m.fighters[1], t.foe.level, seed_ * 777 + r * 60 + t.floor_)
+			var n := 0
+			while m.phase != Match.Phase.MATCH_END and n < 60 * 330:
+				n += 1
+				m.tick(a.read(), b.read())
+				var mine := m.fighters[0]
+				if t.floor_ <= 10: hurt[0] = maxf(hurt[0], float(mine.combo_damage) / mine.full_hp)
+				else: hurt[1] = maxf(hurt[1], float(mine.combo_damage) / mine.full_hp)
+				for f in m.fighters:
+					worst = maxi(worst, f.combo_damage)
+					if not is_finite(f.pos.x) or absf(f.pos.x) > Match.WALL or f.hp > f.data.hp: return ok(false, "estado imposible: %s %s %d/%d" % [f.data.key, f.pos, f.hp, f.data.hp])
+				m.events.clear()
+			if m.phase != Match.Phase.MATCH_END: return ok(false, "piso sin final: %s contra %s, %s" % [who, t.foe.key, m.tower])
+			if m.match_winner != 0: break
+			t.win(m)
+			if t.left < 0.45 or t.offers.is_empty(): t.snack()
+			else:
+				var i := randi() % t.offers.size()
+				taken[t.offers[i]] = taken.get(t.offers[i], 0) + 1
+				t.take(i)
+		ends.append([t.floor_, who.left(3), t.perks, t.foe.kind])
+		why[t.foe.kind if t.foe.kind != "" else "normal"] = why.get(t.foe.kind if t.foe.kind != "" else "normal", 0) + 1
+	var floors := ends.map(func(e: Array) -> int: return e[0])
+	floors.sort()
+	ok(floors[-1] < 60, "alguien sube sin fin")
+	if "-v" in OS.get_cmdline_user_args():
+		for e: Array in ends: print("RUN %s %d %s" % [e[1], e[0], ",".join(e[2].keys())])
+	print("CLIMB mediana %d · %s · caen ante %s · peor combo %d · recibido %.0f%% hasta el 10, %.0f%% después · %.0f s" % [floors[floors.size() / 2], ends.map(func(e: Array) -> String: return "%s %d" % [e[1], e[0]]), why, worst, hurt[0] * 100, hurt[1] * 100, (Time.get_ticks_msec() - t0) / 1000.0])
+
+
+## Modo exhibición: arranca solo, se va al tocar algo y no deja rastro.
+func _show_flow() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _wait(30)
+	var before := [Trofeos.number("combates"), Grabacion.list().size(), Hemeroteca.list().size()]
+	main.idle = main.BORED - 20
+	await _tap(KEY_S)
+	ok(main.idle < 10 and main.battle == null, "tocar algo pone el reloj a cero")
+	main.menu.open("learn")
+	main.idle = main.BORED
+	await _wait(10)
+	ok(main.battle == null and main.idle == 0, "solo cuenta en la portada")
+	main.menu.open("title")
+	Acceso.put("movimiento", 1)
+	main.idle = main.BORED
+	await _wait(60)
+	ok(main.battle == null, "con el movimiento reducido no arranca")
+	Acceso.put("movimiento", 0)
+	main.idle = main.BORED
+	await _wait(80)
+	ok(main.battle != null and main.battle.mode == "demo" and not main.menu.visible and main.battle.cpus[0] != null and main.battle.cpus[1] != null and main.battle.game.need == 1, "empieza la exhibición")
+	if main.battle == null: return
+	ok(not Arcade.PRIZE in main.last_pair and main.last_pair[0] != main.last_pair[1], "sin destripar a El Proyeccionista")
+	await _tap(KEY_G)
+	await _wait(80)
+	ok(main.battle == null and main.menu.screen == "title" and main.menu.visible, "cualquier tecla la quita")
+	main.idle = main.BORED
+	await _wait(80)
+	main.battle.game._begin_fight()
+	main.battle.game.fighters[1].hp = 0
+	await _wait(330)
+	ok(main.battle == null and main.menu.screen == "title" and Sfx.song == "title", "al acabar vuelve sola a la portada")
+	ok(before == [Trofeos.number("combates"), Grabacion.list().size(), Hemeroteca.list().size()], "ni cuenta, ni se graba, ni sale en la prensa")
+	await _tap(KEY_S)
+	await _wait(3)
+	main.menu.index = 1
+	await _tap(KEY_J)
+	await _wait(80)
+	ok(main.menu.screen == "select" and main.mode == "cpu", "y luego se juega como siempre")
+	main.queue_free()
 	await _wait(3)
