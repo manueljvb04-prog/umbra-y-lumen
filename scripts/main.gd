@@ -18,7 +18,7 @@ var school := Training.school()   # la práctica de los retos, con sus propias c
 var fresh := false               # combate recién elegido: toca presentación
 var place := "sala"              # escenario del combate en marcha
 var net := Online.new()
-var training := Training.new()   # opciones y grabación sobreviven al cambio de personaje
+var training := Training.new()   # las opciones sobreviven al cambio de personaje
 const BORED := 1500              # 25 segundos sin tocar nada en la portada
 var stirred := false             # alguien acaba de pulsar algo
 var idle := 0                    # frames que lleva la portada sola
@@ -281,7 +281,10 @@ func _training_keys(f1: bool, f2: bool, f3: bool, lab: Array) -> void:
 		elif held & Controls.DOWN: training.spot = 0
 		battle.reset_positions()
 	if lab[0]:
-		training.toggle_record()
+		# Con izquierda o derecha pulsada, cambia de hueco en vez de grabar
+		var way := Controls.read(0) & (Controls.LEFT | Controls.RIGHT)
+		if way and training.tape_mode != Training.Tape.RECORD: training.step_slot(1 if way & Controls.RIGHT else -1)
+		else: training.toggle_record()
 		Sfx.play("ui_ok")
 	if lab[1]:
 		training.toggle_play()

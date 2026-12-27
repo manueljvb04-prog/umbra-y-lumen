@@ -824,6 +824,7 @@ func training() -> void:
 		var o: Fighter = k[0].fighters[1]
 		up[0] = up[0] or (o.move != null and o.move.id == "623M"))
 	ok(up[0], "623 al levantarse")
+	_tapes(make, run)
 	# Escapar de agarres
 	for e in 2:
 		k = make.call({"escape": e}, "aurelio", "morvane", 90.0)
@@ -850,6 +851,150 @@ func training() -> void:
 	run.call(k, [[Controls.M, 2], [0, 48]])
 	ok(k[1].history.size() >= 2 and k[1].history[1][0] == Controls.M and k[1].history[1][1] == 2, "entradas en pantalla")
 	ok(k[1].last_move == "5M" and k[1].last_damage == 48 and k[0].advantage == 1, "datos del golpe: %s %d %+d" % [k[1].last_move, k[1].last_damage, k[0].advantage])
+
+
+## Grabaciones del rival: huecos, azar, respuesta y guardado.
+func _tapes(make: Callable, run: Callable) -> void:
+	var F := Training.FWD
+	var D := Controls.DOWN
+	var roll := func(l: Array) -> Array[int]:
+		var out: Array[int] = []
+		for q: Array in l:
+			for i in q[1]: out.append(q[0])
+		return out
+	var kinds := {"5L": roll.call([[Controls.L, 3], [0, 5]]), "623M": roll.call([[F, 3], [D, 3], [D | F, 3], [D | F | Controls.M, 3], [0, 5]]), "throw": roll.call([[Controls.THROW, 3]]), "U": roll.call([[Controls.U, 3]])}
+	# Tras bloquear, con el bloqueo apagado en las opciones: bloquea igual y responde en su primer frame libre
+	for id: String in kinds:
+		var k: Array = make.call({"when": 2, "guard": 0})
+		k[1].slots[2] = kinds[id]
+		k[1].on[2] = true
+		k[1].toggle_play()
+		k[0].fighters[0].start_move("5H")
+		var did := ["", 0, 0]
+		run.call(k, [[0, 60]], func() -> void:
+			var o: Fighter = k[0].fighters[1]
+			if o.state == Fighter.St.BLOCK: did[2] = k[0].tick_no
+			if o.move and did[0] == "":
+				did[0] = o.move.id
+				did[1] = k[0].tick_no - did[2])
+		ok(did[0] == id and did[1] <= 2 and k[0].fighters[1].hp >= 950 - 12 - (50 if id == "U" else 0), "grabado tras bloquear %s: %s a los %d" % [id, did[0], did[1]])
+	# Al levantarse, del suelo y también si se recupera en el aire; tras bloquear no
+	for c: Array in [[0, "623M"], [1, "623M"], [1, "5L"], [1, "throw"], [0, "throw"]]:
+		var tech: int = c[0]
+		var k: Array = make.call({"when": 1, "tech": tech})
+		k[1].slots[0] = kinds[c[1]]
+		k[1].on[0] = true
+		k[1].toggle_play()
+		if tech:
+			k[0].fighters[1].pos.y = -170
+			k[0].fighters[1].set_state(Fighter.St.AIR)
+			k[0].fighters[0].start_move("5M")
+		else: k[0].fighters[0].start_move("214M")
+		var up := [-1, "", -1]
+		run.call(k, [[0, 150]], func() -> void:
+			var o: Fighter = k[0].fighters[1]
+			if o.state in [Fighter.St.WAKEUP, Fighter.St.LAND]: up[0] = k[0].tick_no
+			if o.move and up[1] == "":
+				up[1] = o.move.id
+				up[2] = k[0].tick_no - up[0])
+		ok(up[0] > 0 and up[1] == c[1] and up[2] <= 2, "grabado al levantarse (%s) %s: %s a los %d" % ["en el aire" if tech else "suelo", c[1], up[1], up[2]])
+	var kb: Array = make.call({"when": 1, "guard": 1})
+	kb[1].slots[0] = kinds["5L"]
+	kb[1].on[0] = true
+	kb[1].toggle_play()
+	kb[0].fighters[0].start_move("5H")
+	var acts := [0]
+	run.call(kb, [[0, 60]], func() -> void: acts[0] += int(kb[0].fighters[1].move != null))
+	ok(acts[0] == 0, "al levantarse no es tras bloquear")
+	# Una cadena sin huecos se bloquea entera aunque el rival esté deseando responder
+	for id: String in kinds:
+		var k: Array = make.call({"when": 2})
+		k[1].slots[0] = kinds[id]
+		k[1].on[0] = true
+		k[1].toggle_play()
+		var said := [false, 0]
+		run.call(k, [[Controls.L, 2], [0, 7], [Controls.M, 2], [0, 10], [Controls.H, 2], [0, 14]], func() -> void:
+			var o: Fighter = k[0].fighters[1]
+			said[1] = maxi(said[1], o.combo_hits)
+			said[0] = said[0] or o.move != null and k[0].fighters[0].move != null and k[0].fighters[0].move.id != "5H")
+		ok(not said[0] and said[1] == 0, "cadena L > M > H bloqueada entera contra %s" % id)
+	# Con hueco entre dos golpes, se cuela
+	var kg: Array = make.call({"when": 2})
+	kg[1].slots[0] = kinds["5L"]
+	kg[1].on[0] = true
+	kg[1].toggle_play()
+	var cut := [false]
+	run.call(kg, [[Controls.L, 2], [0, 32], [Controls.H, 2], [0, 40]], func() -> void: cut[0] = cut[0] or kg[0].fighters[1].move != null)
+	ok(cut[0], "con hueco, responde")
+	# Al azar: salen todos los activados y ningún otro, con respiros distintos
+	seed(11)
+	var kr: Array = make.call({})
+	var tr: Training = kr[1]
+	for i in 4: tr.slots[i] = roll.call([[Controls.L << i, 2], [0, 6]])
+	tr.on = [true, true, false, true]
+	tr.toggle_play()
+	var seen := {}
+	var gaps := {}
+	var last := 0
+	for i in 5000:
+		var was := tr.playing
+		var bits := tr._playback(kr[0].fighters[1])
+		if tr.playing >= 0 and was < 0:
+			seen[tr.playing] = seen.get(tr.playing, 0) + 1
+			gaps[i - last] = true
+			last = i
+	ok(seen.keys().size() == 3 and not seen.has(2) and seen.values().min() > 15 and gaps.size() > 10, "al azar entre los activados: %s, %d ritmos" % [seen, gaps.size()])
+	tr.on = [false, true, false, false]
+	tr.toggle_play()
+	tr.toggle_play()
+	var line: Array = []
+	for i in 24: line.append(tr._playback(kr[0].fighters[1]))
+	ok(line.slice(0, 8) == Array(tr.slots[1]) and line.slice(0, 8) == line.slice(8, 16) and line.slice(8, 16) == line.slice(16, 24), "uno solo se repite sin pausas")
+	# Grabar desde el primer botón; si no se pulsa nada, no se pierde lo que había
+	var t2 := Training.new()
+	var m2 := new_match("aurelio", "morvane", 700)
+	var none := func() -> int: return 0
+	t2.load_slots("morvane")
+	t2.toggle_record()
+	for i in 40: t2.inputs(m2, 0, none)
+	ok(t2.waiting and t2.tape.is_empty(), "espera al primer botón")
+	for i in 5: t2.inputs(m2, Controls.L, none)
+	for i in 9: t2.inputs(m2, 0, none)
+	t2.toggle_record()
+	ok(t2.tape.size() == 14 and t2.tape[0] == Controls.L and t2.on[0], "graba desde ahí: %d" % t2.tape.size())
+	t2.toggle_record()
+	for i in 20: t2.inputs(m2, 0, none)
+	t2.toggle_record()
+	ok(t2.tape.size() == 14 and t2.tape_mode == Training.Tape.OFF, "arrepentirse no borra nada")
+	t2.change("start", 1)
+	t2.step_slot(1)
+	t2.toggle_record()
+	for i in 1200: t2.inputs(m2, D if i % 50 < 25 else 0, none)
+	ok(t2.slots[1].size() == Training.MAX_TAPE and t2.tape_mode == Training.Tape.OFF, "al momento, y se para a los 15 segundos")
+	t2.change("start", 1)
+	t2.toggle_slot(1)
+	# Se guardan por rival y vuelven igual
+	var t3 := Training.new()
+	t3.load_slots("morvane")
+	ok(str(t3.slots) == str(t2.slots) and t3.on == [true, false, false, false], "se guardan y se leen: %s" % [t3.on])
+	t3.load_slots("toki")
+	ok(t3.slots.all(func(t: Array) -> bool: return t.is_empty()), "cada rival tiene las suyas")
+	t3.toggle_play()
+	ok(t3.tape_mode == Training.Tape.OFF and "nada grabado" in t3.note_text, "sin grabaciones avisa")
+	t3.load_slots("morvane")
+	t3.toggle_slot(0)
+	t3.toggle_play()
+	ok(t3.tape_mode == Training.Tape.OFF and "activado" in t3.note_text, "sin huecos activados avisa de otra cosa")
+	t3.toggle_slot(0)
+	t3.toggle_record()
+	for i in 3: t3.inputs(m2, Controls.H, none)
+	t3.load_slots("toki")
+	t3.load_slots("morvane")
+	ok(t3.slots[0].size() == 3 and t3.tape_mode == Training.Tape.OFF, "cambiar de rival a media grabación la guarda")
+	for i in 4: t3.erase_slot(i)
+	t2.rival = ""
+	t2.load_slots("morvane")
+	ok(t2.pool().is_empty() and t2.slots[1].is_empty(), "borrar, borra")
 
 
 func puppets() -> void:
@@ -1446,6 +1591,40 @@ func _pad_tape(main: Node) -> void:
 	ok(low >= 30, "y el rival repite lo grabado, en bucle: %d" % low)
 	await _pad_tap(JOY_BUTTON_RIGHT_STICK)
 	ok(tr.tape_mode == Training.Tape.OFF, "R3 otra vez, y se queda quieto")
+	# Con una dirección, Grabar cambia de hueco
+	_pad(JOY_BUTTON_DPAD_LEFT, true)
+	await _pad_tap(JOY_BUTTON_BACK)
+	_pad(JOY_BUTTON_DPAD_LEFT, false)
+	ok(tr.slot == 3 and tr.tape_mode == Training.Tape.OFF and tr.tape.is_empty() and tr.pool() == [0], "izquierda y Select: hueco 4")
+	_pad(JOY_BUTTON_DPAD_RIGHT, true)
+	await _pad_tap(JOY_BUTTON_BACK)
+	_pad(JOY_BUTTON_DPAD_RIGHT, false)
+	ok(tr.slot == 0, "y vuelve al 1")
+	# La pantalla de grabaciones, con el teclado
+	await _tap(KEY_ESCAPE)
+	main.menu.index = main.menu.items().find("GRABACIONES DEL RIVAL")
+	await _tap(KEY_ENTER)
+	ok(main.menu.screen == "slots", "pantalla de grabaciones")
+	await _tap(KEY_D)
+	ok(tr.pool().is_empty(), "derecha: que no salga")
+	await _tap(KEY_D)
+	await _tap(KEY_S)
+	await _tap(KEY_ENTER)
+	ok(tr.slot == 1 and tr.pool() == [0], "Intro: grabar en el hueco 2")
+	await _tap(KEY_W)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_K)
+	ok(main.menu.sure and not tr.slots[0].is_empty(), "borrar pide confirmación")
+	await _tap(KEY_S)
+	ok(not main.menu.sure, "moverse la cancela")
+	for i in 3: await _tap(KEY_S)
+	await _tap(KEY_D)
+	ok(main.menu.index == 4 and tr.opts.when == 1, "cuándo salen")
+	await _tap(KEY_A)
+	await _tap(KEY_ESCAPE)
+	ok(main.menu.screen == "train" and main.menu.items()[main.menu.index] == "GRABACIONES DEL RIVAL", "Esc vuelve a donde estaba")
+	await _tap(KEY_ESCAPE)
+	ok(not main.menu.visible and tr.opts.when == 0, "y al combate")
 	# Reiniciar con el gatillo: en el sitio, en la esquina y sin perder lo grabado
 	var kept := tr.tape.size()
 	me.pos.x = 300.0
@@ -1625,7 +1804,7 @@ func flow() -> void:
 	t = main.battle.game.tick_no
 	await _tap(KEY_RIGHT)
 	ok(main.battle.stage.get_script().resource_path.ends_with("catedral.gd") and main.battle.game.tick_no == t, "cambio de escenario en plena práctica")
-	for i in 3: await _tap(KEY_DOWN)
+	for i in 4: await _tap(KEY_DOWN)
 	await _tap(KEY_ENTER)
 	ok(main.menu.screen == "settings", "ajustes desde la pausa")
 	var vol: int = Sfx.levels.general

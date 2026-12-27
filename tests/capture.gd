@@ -1886,12 +1886,37 @@ func mando() -> void:
 	bt.set_physics_process(false)
 	bt.forced = [0, 0]
 	for i in 60: bt.advance()
-	bt.training.toggle_play()
+	var tr := bt.training
+	tr.toggle_play()
 	await _shot(bt, "man_1")
-	bt.training.toggle_record()
-	for i in 90: bt.advance()
+	tr.toggle_record()
+	bt.advance()
 	await _shot(bt, "man_2")
-	bt.training.toggle_play()
+	var D := Controls.DOWN
+	var A := Controls.LEFT
+	for part: Array in [[[A, 22], [D, 6], [D | Controls.L, 3], [D, 12], [D | Controls.M, 3], [0, 30]], [[A, 3], [D, 3], [D | A, 3], [A | Controls.M, 3], [0, 50]], [[Controls.THROW, 3], [0, 20]]]:
+		if tr.tape_mode != Training.Tape.RECORD: tr.toggle_record()
+		for q: Array in part:
+			bt.forced[0] = q[0]
+			for i in q[1]: bt.advance()
+		if tr.slot == 0: await _shot(bt, "man_3")
+		tr.toggle_record()
+		tr.slot += 1
+	bt.forced[0] = 0
+	tr.toggle_slot(1)
+	tr.change("when", 1)
+	tr.toggle_play()
 	for i in 10: bt.advance()
-	await _shot(bt, "man_3")
+	await _shot(bt, "man_4")
+	m.menu.visible = true
+	m.menu.training = tr
+	m.menu.here = "sala"
+	m.menu.open("slots")
+	m.menu.index = 0
+	for i in 3: await get_tree().process_frame
+	await snap("man_5")
+	m.menu.open("train")
+	m.menu.index = 12
+	for i in 3: await get_tree().process_frame
+	await snap("man_6")
 	Controls.fake_pads = []

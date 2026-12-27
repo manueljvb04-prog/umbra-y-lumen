@@ -96,7 +96,7 @@ func _history(tr: Training) -> void:
 func _status(tr: Training) -> void:
 	var rec_ := Controls.lab_label(Controls.TAPE)
 	var play_ := Controls.lab_label(Controls.LOOP)
-	var hint := "Esc opciones · F2 postura · %s reiniciar · %s grabar rival · %s reproducir · F6 pausa" % [Controls.lab_label(Controls.RESET), rec_, play_]
+	var hint := "Esc opciones · F2 postura · %s reiniciar · %s grabar rival (dirección: otro hueco) · %s reproducir · F6 pausa" % [Controls.lab_label(Controls.RESET), rec_, play_]
 	if tr.frozen:
 		hint = "EN PAUSA · F7 avanza un frame · F6 continúa"
 	draw_rect(Rect2(392, 672, 496, 38), Color(Ink.INK, 0.8))
@@ -106,23 +106,40 @@ func _status(tr: Training) -> void:
 	else:
 		Ink.text_center(self, Vector2(640, 688), hint.left(split) + "  (con una dirección: esquina)", 14, Ink.PAPER, 0, Ink.body())
 		Ink.text_center(self, Vector2(640, 705), hint.substr(split + 3), 14, Ink.PAPER, 0, Ink.body())
-	if tr.tape_mode == Training.Tape.OFF:
-		if tr.note > 0:
-			var say := "Aún no hay nada grabado: pulsa %s para grabar" % rec_
-			var w := Ink.body().get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 36.0
-			draw_rect(Rect2(640 - w / 2, 626, w, 36), Color(Ink.INK, 0.9))
-			Ink.text_center(self, Vector2(640, 650), say, 18, Color("ffd97a"), 0, Ink.body())
-		return
+	if tr.note > 0:
+		var w := Ink.body().get_string_size(tr.note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 36.0
+		draw_rect(Rect2(640 - w / 2, 626, w, 36), Color(Ink.INK, 0.9))
+		Ink.text_center(self, Vector2(640, 650), tr.note_text, 18, Color("ffd97a"), 0, Ink.body())
+	_chips(tr)
+	if tr.tape_mode == Training.Tape.OFF: return
 	var rec := tr.tape_mode == Training.Tape.RECORD
-	var how := "Manejas al rival · %s: parar" % rec_
-	var wide := maxf(190.0, Ink.body().get_string_size(how, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28.0) if rec else 190.0
-	var at := Vector2(1290 - wide, 236)
-	draw_rect(Rect2(at.x - 26, at.y - 22, wide, 64 if rec else 42), Color(Ink.INK, 0.86))
+	var top := "RIVAL GRABADO"
+	var how := ""
 	if rec:
-		if clock % 40 < 26:
-			Ink.dot(self, at, 9.0, Color("e0402f"))
+		top = "LISTO PARA GRABAR" if tr.waiting else "GRABANDO %.1f" % (tr.tape.size() / 60.0)
+		how = "Empieza con tu primer botón" if tr.waiting else "Manejas al rival · %s: parar" % rec_
+	else:
+		var n := tr.pool().size()
+		how = ["En bucle", "Responde al levantarse", "Responde tras bloquear", "Al levantarse y al bloquear"][tr.opts.when] + (" · %d al azar" % n if n > 1 else "")
+	var wide := maxf(200.0, Ink.body().get_string_size(how, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28.0)
+	var at := Vector2(1290 - wide, 274)
+	draw_rect(Rect2(at.x - 26, at.y - 22, wide, 64), Color(Ink.INK, 0.86))
+	if rec:
+		if tr.waiting or Acceso.blink(clock, 40, 26): Ink.dot(self, at, 9.0, Color("e0402f") if not tr.waiting else Color("8a5048"))
 	else:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(-7, -9), at + Vector2(10, 0), at + Vector2(-7, 9)]), Color("8fc08a"))
-	Ink.text(self, at + Vector2(18, 7), "GRABANDO %.1f" % (tr.tape.size() / 60.0) if rec else "RIVAL GRABADO", 16, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
-	if rec:
-		Ink.text(self, at + Vector2(-12, 32), how, 14, Color("ffd97a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+	Ink.text(self, at + Vector2(18, 7), top, 16, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+	Ink.text(self, at + Vector2(-12, 32), how, 14, Color("ffd97a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+
+
+## Los cuatro huecos, siempre a la vista: llenos, activados y en cuál se graba.
+func _chips(tr: Training) -> void:
+	var x := 1264.0 - Training.SLOTS * 30.0
+	draw_rect(Rect2(x - 84, 212, Training.SLOTS * 30.0 + 92, 34), Color(Ink.INK, 0.8))
+	Ink.text(self, Vector2(x - 76, 234), "Huecos", 15, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+	for i in Training.SLOTS:
+		var r := Rect2(x + i * 30, 217, 24, 24)
+		var full: bool = not tr.slots[i].is_empty()
+		draw_rect(r, Color("5f9e5a") if full and tr.on[i] else (Color("6a5a5e") if full else Color("2e2327")))
+		if i == tr.slot: draw_rect(r.grow(1), Color("ff6a55"), false, 3.0)
+		Ink.text_center(self, r.get_center() + Vector2(0, 6), str(i + 1), 15, Ink.PAPER if full else Ink.PAPER.darkened(0.45), 0, Ink.body())

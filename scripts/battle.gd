@@ -87,6 +87,7 @@ func start(p1: String, p2: String, mode_: String, level := 1, place := "sala", g
 	if mode == "training":
 		if training == null:
 			training = Training.new()
+		if training.trial == null and training.ensayo == null: training.load_slots(p2)
 		training.clear()
 		training.place(game)
 	hud.setup(self)

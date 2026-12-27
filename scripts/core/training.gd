@@ -14,11 +14,18 @@ const OPTIONS := [
 	["meter", "BARRA DE FRAMES", ["NO", "SÍ"]],
 	["inputs", "ENTRADAS EN PANTALLA", ["NO", "SÍ"]],
 ]
-const DEFAULTS := {"stance": 0, "guard": 0, "react": 0, "tech": 1, "escape": 0, "ink": 0, "boxes": 0, "meter": 1, "inputs": 1}
+## Las grabaciones tienen su propia pantalla.
+const TAPE_OPTIONS := [
+	["when", "CUÁNDO SALEN", ["EN BUCLE", "AL LEVANTARSE", "TRAS BLOQUEAR", "AL LEVANTARSE Y AL BLOQUEAR"]],
+	["start", "EMPIEZA A GRABAR", ["CON EL PRIMER BOTÓN", "AL MOMENTO"]],
+]
+const SLOTS := 4
+const DEFAULTS := {"when": 0, "start": 0, "stance": 0, "guard": 0, "react": 0, "tech": 1, "escape": 0, "ink": 0, "boxes": 0, "meter": 1, "inputs": 1}
 const CPU := 3
 const FWD := 1 << 16
 const BACK := 1 << 17
 const MAX_TAPE := 900            # 15 segundos de grabación
+const BUTTONS := 0x7F            # los golpes, sin las direcciones
 const CELLS := 72
 
 enum Tape { OFF, RECORD, PLAY }
@@ -30,10 +37,18 @@ var trial: Trial                # reto en marcha, si lo hay
 var ensayo: Ensayo              # lección del tutorial, si la hay
 var frozen := false              # pausa frame a frame
 var spot := 0                    # -1 esquina izquierda, 0 centro, 1 derecha
-var tape: Array[int] = []        # entradas grabadas, relativas a hacia dónde mira
+var rival := ""                  # de quién son las grabaciones cargadas
+var slots: Array = _blank()      # entradas grabadas, relativas a hacia dónde mira
+var on := [false, false, false, false]   # huecos que entran al reproducir
+var slot := 0                    # hueco en el que se graba
+var tape: Array[int]:            # lo que hay en ese hueco
+	get: return slots[slot]
 var tape_mode: int = Tape.OFF
+var waiting := false             # grabando, pero aún no se ha pulsado nada
+var playing := -1                # hueco que está sonando
 var tape_at := 0
-var note := 0                    # frames que queda el aviso de que no hay nada grabado
+var note := 0                    # frames que le quedan al aviso
+var note_text := ""
 
 # Datos en pantalla
 var history: Array = []          # [bits, frames]
@@ -49,6 +64,10 @@ var _guard_yes := true
 var _since_hit := 999
 var _queue: Array = []
 var _reacted := -1
+var _next := -1                  # hueco que saldrá la próxima vez
+var _rest := 0                   # respiro entre dos grabaciones al azar
+var _from := -1                  # estado del rival cuando empezó a sonar
+var _teched := false
 
 
 func _init() -> void:
@@ -65,7 +84,7 @@ static func school() -> Training:
 
 
 func change(key: String, step: int) -> void:
-	for o: Array in OPTIONS:
+	for o: Array in OPTIONS + TAPE_OPTIONS:
 		if o[0] == key:
 			opts[key] = posmod(opts[key] + step, o[2].size())
 			Prefs.write("entrenamiento", key, opts[key])
@@ -82,9 +101,8 @@ func clear() -> void:
 	best_hits = 0
 	_queue.clear()
 	_since_hit = 999
-	if tape_mode == Tape.RECORD:
-		tape_mode = Tape.OFF
-	tape_at = 0
+	if tape_mode == Tape.RECORD: _stop_record()
+	_rewind()
 
 
 func place(game: Match) -> void:
@@ -128,34 +146,223 @@ func inputs(game: Match, mine: int, cpu: Callable) -> Array:
 	match tape_mode:
 		Tape.RECORD:
 			# Al grabar manejo yo al rival y mi luchador se queda quieto.
+			if waiting:
+				if mine == 0: return [0, 0]
+				_begin()
 			tape.append(to_rel(mine, d.facing))
-			if tape.size() >= MAX_TAPE:
-				tape_mode = Tape.OFF
+			if tape.size() >= MAX_TAPE: _stop_record()
 			return [0, mine]
 		Tape.PLAY:
-			if tape.is_empty():
-				tape_mode = Tape.OFF
-			else:
-				var rel := tape[tape_at]
-				tape_at = (tape_at + 1) % tape.size()
-				return [mine, to_abs(rel, d.facing)]
+			var rel := _playback(d)
+			if rel >= 0: return [mine, to_abs(rel, d.facing)]
 	if opts.stance == CPU:
 		return [mine, cpu.call()]
 	return [mine, to_abs(_dummy(game, d), d.facing)]
 
 
 func toggle_record() -> void:
-	if tape_mode == Tape.RECORD:
-		tape_mode = Tape.OFF
+	if tape_mode == Tape.RECORD: _stop_record()
 	else:
-		tape.clear()
 		tape_mode = Tape.RECORD
+		waiting = true
+		note = 0
+		if opts.start == 1: _begin()
 
 
 func toggle_play() -> void:
-	if tape.is_empty(): note = 130
-	tape_mode = Tape.OFF if tape_mode == Tape.PLAY or tape.is_empty() else Tape.PLAY
+	if tape_mode == Tape.RECORD: _stop_record()
+	if tape_mode == Tape.PLAY: tape_mode = Tape.OFF
+	elif not pool().is_empty(): tape_mode = Tape.PLAY
+	elif slots.all(func(t: Array) -> bool: return t.is_empty()): tell("Aún no hay nada grabado: pulsa %s para grabar" % Controls.lab_label(Controls.TAPE))
+	else: tell("Ningún hueco activado: actívalos en Esc > Grabaciones")
+	_rewind()
+
+
+func tell(text: String) -> void:
+	note = 130
+	note_text = text
+
+
+# --- Huecos ------------------------------------------------------------------
+
+static func _blank() -> Array:
+	var out: Array = []
+	for i in SLOTS:
+		var t: Array[int] = []
+		out.append(t)
+	return out
+
+
+## Carga las grabaciones de ese rival. Cada personaje tiene las suyas.
+func load_slots(key: String) -> void:
+	if key == rival: return
+	if tape_mode == Tape.RECORD: _stop_record()
+	rival = key
+	slots = _blank()
+	on = [false, false, false, false]
+	slot = 0
+	waiting = false
+	_rewind()
+	var saved: Variant = Prefs.read("grabaciones", key, {})
+	if saved is Dictionary and saved.has("t"):
+		for i in mini(SLOTS, saved.t.size()):
+			var runs: Array = saved.t[i]
+			for k in range(0, runs.size() - 1, 2):
+				for n in mini(int(runs[k + 1]), MAX_TAPE - slots[i].size()): slots[i].append(int(runs[k]))
+			on[i] = bool(saved.on[i]) and not slots[i].is_empty()
+	if tape_mode != Tape.OFF and pool().is_empty(): tape_mode = Tape.OFF
+
+
+## Se guardan por tramos: [entrada, frames, entrada, frames…]
+func save_slots() -> void:
+	if rival == "": return
+	var out: Array = []
+	for t: Array in slots:
+		var runs: Array = []
+		for bits: int in t:
+			if not runs.is_empty() and runs[-2] == bits: runs[-1] += 1
+			else: runs.append_array([bits, 1])
+		out.append(runs)
+	Prefs.write("grabaciones", rival, {"t": out, "on": on.duplicate()})
+
+
+func step_slot(by: int) -> void:
+	slot = posmod(slot + by, SLOTS)
+	tell("Grabas en el hueco %d%s" % [slot + 1, "" if tape.is_empty() else ": ya tiene algo, y se cambiará"])
+
+
+func toggle_slot(i: int) -> void:
+	if slots[i].is_empty(): return
+	on[i] = not on[i]
+	_rewind()
+	save_slots()
+
+
+func erase_slot(i: int) -> void:
+	slots[i].clear()
+	on[i] = false
+	_rewind()
+	save_slots()
+
+
+## Huecos que pueden salir al reproducir.
+func pool() -> Array:
+	return range(SLOTS).filter(func(i: int) -> bool: return on[i] and not slots[i].is_empty())
+
+
+func _begin() -> void:
+	waiting = false
+	tape.clear()
+
+
+func _stop_record() -> void:
+	tape_mode = Tape.OFF
+	# Sin haber pulsado nada, lo que hubiera en el hueco se queda como estaba
+	if waiting:
+		waiting = false
+		return
+	on[slot] = not tape.is_empty()
+	save_slots()
+
+
+func _rewind() -> void:
+	playing = -1
 	tape_at = 0
+	_next = -1
+	_rest = 0
+	_teched = false
+
+
+## Entrada grabada que toca en este frame, o -1 si el rival va por libre.
+func _playback(d: Fighter) -> int:
+	var all := pool()
+	if all.is_empty():
+		tape_mode = Tape.OFF
+		return -1
+	if playing >= 0 and not playing in all: _rewind()
+	if opts.when > 0:
+		# Si le interrumpen, la próxima respuesta empieza de cero
+		if playing >= 0 and d.state_serial != _from and d.state in [Fighter.St.BLOCK, Fighter.St.HIT, Fighter.St.AIR_HIT, Fighter.St.THROWN, Fighter.St.DOWN, Fighter.St.KO]: _rewind()
+		if playing < 0: _answer(d, all)
+	elif _rest > 0: _rest -= 1
+	elif playing < 0: playing = all[randi() % all.size()]
+	if playing < 0: return -1
+	var bits: int = slots[playing][tape_at]
+	tape_at += 1
+	if tape_at >= slots[playing].size():
+		tape_at = 0
+		if opts.when > 0 or all.size() > 1:
+			_rewind()
+			# Al azar y en bucle, un respiro distinto cada vez: si no, se vería venir
+			if opts.when == 0: _rest = randi_range(12, 50)
+	return bits
+
+
+## ¿Toca responder con lo grabado? Empieza lo justo antes para que el primer golpe salga en
+## cuanto el rival pueda moverse.
+func _answer(d: Fighter, all: Array) -> void:
+	if d.state == Fighter.St.TECH:
+		_teched = true
+		return
+	if d.hitstop > 0: return
+	if not _next in all: _next = all[randi() % all.size()]
+	var wakes: bool = opts.when in [1, 3]
+	var left := 99
+	if d.airborne():
+		if d.state != Fighter.St.AIR: _teched = false
+		# Cayendo tras recuperarse: el movimiento se hace en el aire y el golpe sale al pisar
+		elif _teched and wakes and not _jumps(slots[_next]): left = _to_floor(d) + 3
+		if left > _lead(slots[_next]): return
+	match d.state:
+		Fighter.St.WAKEUP:
+			if wakes: left = 16 - d.frame
+		Fighter.St.BLOCK:
+			if opts.when in [2, 3]: left = d.stun - d.frame
+			if _pinned(d.opp, left): return
+		Fighter.St.AIR: _teched = false
+		Fighter.St.IDLE, Fighter.St.WALK, Fighter.St.CROUCH, Fighter.St.LAND:
+			# Se recuperó en el aire: cuenta como levantarse
+			if _teched and wakes: left = 0
+			_teched = false
+	if left > _lead(slots[_next]) or _reacted == d.state_serial: return
+	_reacted = d.state_serial
+	_from = d.state_serial
+	playing = _next
+	tape_at = 0
+
+
+## Frames de movimiento que hay antes del primer golpe (un 236 o un 623, no un paseo).
+static func _lead(t: Array) -> int:
+	for i in mini(15, t.size()):
+		if t[i] & BUTTONS: return i + 1
+	return 1
+
+
+## Frames que le faltan para tocar el suelo.
+static func _to_floor(d: Fighter) -> int:
+	var y := d.pos.y
+	var v := d.vel.y
+	for n in 60:
+		v = minf(v + d.data.gravity, 22.0)
+		y += v
+		if y >= Fighter.GROUND: return n + 1
+	return 60
+
+
+## Si antes del primer golpe hay un salto, no se puede adelantar en el aire: saltaría otra vez.
+static func _jumps(t: Array) -> bool:
+	for i in mini(_lead(t), t.size()):
+		if t[i] & Controls.UP: return true
+	return false
+
+
+## El siguiente golpe llega antes de que pueda moverse: no hay hueco, hay que seguir cubriéndose.
+static func _pinned(o: Fighter, left: int) -> bool:
+	if o.state != Fighter.St.ATTACK: return false
+	for i in o.move.hits.size():
+		var h: HitData = o.move.hits[i]
+		if not o.hits_done.has(i) and h.to >= o.frame: return h.from - o.frame < left
+	return false
 
 
 func _dummy(game: Match, f: Fighter) -> int:
@@ -174,7 +381,8 @@ func _dummy(game: Match, f: Fighter) -> int:
 		if q[1] <= 0:
 			_queue.pop_front()
 		return q[0]
-	if opts.react > 0 and _reacted != f.state_serial and f.hitstop == 0:
+	var answers: bool = tape_mode == Tape.PLAY and opts.when > 0
+	if opts.react > 0 and not answers and _reacted != f.state_serial and f.hitstop == 0:
 		var left := 99
 		match f.state:
 			Fighter.St.BLOCK, Fighter.St.HIT: left = f.stun - f.frame
@@ -226,7 +434,10 @@ func _guard(game: Match, f: Fighter) -> int:
 		_guard_serial = o.state_serial
 		_guard_yes = randf() < 0.5
 	var yes := false
-	match opts.guard:
+	var guard: int = opts.guard
+	# Para responder tras bloquear, algo tiene que bloquear
+	if guard == 0 and tape_mode == Tape.PLAY: guard = [0, 0, 1, 3][opts.when]
+	match guard:
 		1: yes = true
 		2: yes = _since_hit < 90
 		3: yes = _guard_yes

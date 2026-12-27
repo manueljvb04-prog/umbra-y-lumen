@@ -177,7 +177,12 @@ func items() -> Array:
 		"train":
 			var list: Array = ["MI PERSONAJE", "RIVAL"]
 			for o: Array in Training.OPTIONS: list.append(o[1])
-			return list + ["ESCENARIO", "CONTINUAR", "MOVIMIENTOS", "AJUSTES", "MENÚ PRINCIPAL"]
+			return list + ["ESCENARIO", "GRABACIONES DEL RIVAL", "CONTINUAR", "MOVIMIENTOS", "AJUSTES", "MENÚ PRINCIPAL"]
+		"slots":
+			var list: Array = []
+			for i in Training.SLOTS: list.append("HUECO %d" % (i + 1))
+			for o: Array in Training.TAPE_OPTIONS: list.append(o[1])
+			return list + ["VOLVER"]
 		"access": return Acceso.OPTIONS.map(func(o: Array) -> String: return o[1]) + ["TODO EN SUAVE", "VOLVER"]
 		"warning": return ["SUAVIZAR DESTELLOS Y TEMBLOR", "JUGAR ASÍ"]
 		"remap":
@@ -331,6 +336,9 @@ func input(e1: int, e2: int, enter: bool, esc: bool) -> void:
 		return
 	if screen == "train":
 		_train_input(turn, yes, no)
+		return
+	if screen == "slots":
+		_slots_input(any, turn, yes, no)
 		return
 	if screen == "lesson_pause" and index == 2 and (turn != 0 or yes):
 		chosen.emit("lesson", training.ensayo.index + (turn if turn != 0 else 1))
@@ -495,12 +503,41 @@ func _train_input(turn: int, yes: bool, no: bool) -> void:
 	elif yes:
 		Sfx.play("ui_ok")
 		match index - first - 1:
-			0: chosen.emit("resume", null)
-			1:
+			0: open("slots")
+			1: chosen.emit("resume", null)
+			2:
 				list_who = picks[0]
 				open("moves")
-			2: _open_settings()
-			3: chosen.emit("title", null)
+			3: _open_settings()
+			4: chosen.emit("title", null)
+
+
+## Los cuatro huecos del rival: cuáles salen, en cuál se graba y cuándo responde.
+func _slots_input(any: int, turn: int, yes: bool, no: bool) -> void:
+	if any & (Controls.UP | Controls.DOWN): sure = false
+	if no or (yes and index == items().size() - 1):
+		Sfx.play("ui_ok")
+		open("train")
+		index = 3 + Training.OPTIONS.size()
+	elif index < Training.SLOTS:
+		var empty: bool = training.slots[index].is_empty()
+		if any & Controls.M and not empty:
+			# Borrar se pide dos veces
+			if sure: training.erase_slot(index)
+			sure = not sure
+			Sfx.play("ink" if not sure else "ui_move")
+		elif yes:
+			sure = false
+			training.slot = index
+			Sfx.play("ui_ok")
+		elif turn != 0:
+			sure = false
+			training.toggle_slot(index)
+			Sfx.play("ui_move", 0.6 if empty else 1.0)
+	elif turn != 0 or yes:
+		training.change(Training.TAPE_OPTIONS[index - Training.SLOTS][0], turn if turn != 0 else 1)
+		training._rewind()
+		Sfx.play("ui_move")
 
 
 func _remap_input(turn: int, yes: bool, no: bool) -> bool:
@@ -799,6 +836,7 @@ func _draw() -> void:
 		"warning": _warning()
 		"remap": _remap()
 		"train": _train()
+		"slots": _slots()
 		"hosting": _hosting()
 		"joining": _joining()
 		"net_pause": _panel_list("PARTIDA ONLINE", 520)
@@ -1342,19 +1380,95 @@ func _train() -> void:
 				_face(k, Vector2(484 + k * 34.5, mid - 7), picks[i] == k, tint(i) if picks[i] == k else 0, 1 if i == 0 else -1)
 			var who: String = "LUMEN" if ROSTER[picks[i]] == Arcade.PRIZE else chars[picks[i]].display_name.get_slice(" ", 1)
 			Ink.text(self, Vector2(888, mid), who, 20, Color("ecc05a"), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
-			y += 70.0
+			y += 66.0
 		elif i < 2 + Training.OPTIONS.size():
 			var o: Array = Training.OPTIONS[i - 2]
 			Ink.text(self, Vector2(300, y), it[i], 20, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
 			Ink.text_center(self, Vector2(820, y), "‹  " + o[2][training.opts[o[0]]] + "  ›", 20, Color("ecc05a") if on else Ink.PAPER, 6, Ink.body())
-			y += 31.0
+			y += 28.5
 		elif i == 2 + Training.OPTIONS.size():
 			Ink.text(self, Vector2(300, y), it[i], 20, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
 			Ink.text_center(self, Vector2(820, y), "‹  " + Stage.NAMES[here].to_upper() + "  ›", 20, Color("ecc05a") if on else Ink.PAPER, 6, Ink.body())
-			y += 40.0
+			y += 38.0
 		else:
-			Ink.text_center(self, Vector2(640, y), it[i], 23, col, 7)
-			y += 35.0
+			Ink.text_center(self, Vector2(640, y), it[i], 22, col, 7)
+			y += 32.5
+
+
+func _slots() -> void:
+	_panel(Rect2(150, 24, 980, 606))
+	Ink.text_center(self, Vector2(640, 78), "GRABACIONES", 38, Ink.PAPER, 0)
+	var who: String = "LUMEN" if training.rival == Arcade.PRIZE else CharacterData.load_by_key(training.rival).display_name if training.rival != "" else ""
+	Ink.text_center(self, Vector2(640, 108), "Del rival: " + who + ". Se guardan solas, y cada luchador tiene las suyas.", 18, Ink.GOLD, 0, Ink.body())
+	var it := items()
+	for i in it.size():
+		var on := i == index
+		var col := Ink.PAPER if on else Ink.PAPER.darkened(0.18)
+		if i < Training.SLOTS:
+			_slot_row(i, 136.0 + i * 82.0, on)
+		elif i < it.size() - 1:
+			var y := 500.0 + (i - Training.SLOTS) * 40.0
+			if on: Ink.shape(self, PackedVector2Array([Vector2(184, y - 25), Vector2(1098, y - 27), Vector2(1095, y + 11), Vector2(181, y + 9)]), Ink.BLOOD, 4.0)
+			var o: Array = Training.TAPE_OPTIONS[i - Training.SLOTS]
+			Ink.text(self, Vector2(212, y), it[i], 20, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Ink.body())
+			Ink.text_center(self, Vector2(820, y), "‹  " + o[2][training.opts[o[0]]] + "  ›", 20, Color("ecc05a") if on else Ink.PAPER, 6, Ink.body())
+		else:
+			if on: Ink.shape(self, PackedVector2Array([Vector2(520, 571), Vector2(762, 569), Vector2(759, 607), Vector2(517, 605)]), Ink.BLOOD, 4.0)
+			Ink.text_center(self, Vector2(640, 597), it[i], 23, col, 7)
+	var foot := "Izquierda y derecha para cambiar"
+	if index < Training.SLOTS:
+		foot = "Golpe medio otra vez para borrarlo del todo" if sure else ("Golpe ligero: grabar en este hueco" if training.slots[index].is_empty() else "Izquierda y derecha: que salga o no  ·  Golpe ligero: grabar en este  ·  Golpe medio: borrar")
+	elif index == it.size() - 1: foot = "Los huecos activados se turnan al azar"
+	draw_rect(Rect2(0, 660, 1280, 60), Color(0.07, 0.045, 0.06, 0.94))
+	Ink.text_center(self, Vector2(640, 696), foot, 18, Color("ff9a80") if sure else Ink.PAPER.darkened(0.1), 0, Ink.body())
+
+
+## Un hueco: si sale, cuánto dura y qué golpes lleva dentro.
+func _slot_row(i: int, y: float, on: bool) -> void:
+	var t: Array = training.slots[i]
+	var r := Rect2(186, y, 908, 72)
+	Ink.shape(self, PackedVector2Array([r.position, r.position + Vector2(r.size.x + 3, -2), r.end, r.position + Vector2(-3, r.size.y - 1)]), Ink.BLOOD if on else Color("33262b"), 4.0)
+	Ink.text(self, r.position + Vector2(24, 32), "HUECO %d" % (i + 1), 24, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
+	if training.slot == i:
+		Ink.dot(self, r.position + Vector2(33, 53), 7.0, Ink.INK)
+		Ink.dot(self, r.position + Vector2(33, 53), 5.0, Color("ff5a48"))
+		Ink.text(self, r.position + Vector2(46, 59), "se graba aquí", 15, Color("ffc9b8"), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+	if t.is_empty():
+		Ink.text(self, r.position + Vector2(220, 43), "Vacío", 20, Ink.PAPER.darkened(0.35), HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
+		return
+	var live: bool = training.on[i]
+	Ink.text_center(self, r.position + Vector2(812, 43), "‹  SALE  ›" if live else "‹  NO SALE  ›", 20, Color("a8e08a") if live else Ink.PAPER.darkened(0.3), 5, Ink.body())
+	# La tira: direcciones como raya y golpes como botones, en su momento
+	var x0 := r.position.x + 220.0
+	var w := 410.0
+	var mid := y + 38.0
+	draw_rect(Rect2(x0 - 8, y + 10, w + 16, 52), Color(Ink.INK, 0.75))
+	draw_line(Vector2(x0, mid), Vector2(x0 + w, mid), Color(1, 1, 1, 0.18), 2.0)
+	var z := w / maxf(60.0, t.size())
+	var prev := 0
+	var last_x := -99.0
+	for k in t.size():
+		var bits: int = t[k]
+		var x := x0 + k * z
+		var lift := (-13.0 if bits & Controls.UP else (13.0 if bits & Controls.DOWN else 0.0))
+		if bits & Training.FWD: draw_rect(Rect2(x, mid + lift - 2, z + 0.5, 4), Color("ffd97a"))
+		elif bits & Training.BACK: draw_rect(Rect2(x, mid + lift - 2, z + 0.5, 4), Color("8fb8e8"))
+		elif lift != 0.0: draw_rect(Rect2(x, mid + lift - 2, z + 0.5, 4), Color("d8cdb8"))
+		prev = bits
+	prev = 0
+	for k in t.size():
+		var hit: int = t[k] & ~prev & Training.BUTTONS
+		prev = t[k]
+		if hit == 0: continue
+		var x := maxf(x0 + k * z + 5, last_x + 20.0)
+		for q: Array in TrainingHud.BUTTONS:
+			if not hit & q[0] or x > x0 + w: continue
+			Ink.dot(self, Vector2(x, mid), 11.5, Ink.INK)
+			Ink.dot(self, Vector2(x, mid), 9.5, Color(q[2]))
+			Ink.text_center(self, Vector2(x, mid + 5), q[1], 13, Color.WHITE, 0, Ink.body())
+			last_x = x
+			x += 20.0
+	Ink.text(self, Vector2(x0 + w + 18, y + 43), "%.1f s" % (t.size() / 60.0), 18, Ink.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, 0, Ink.body())
 
 
 ## Cara de un personaje dentro de un medallón, para elegir rápido.
